@@ -85,7 +85,7 @@ commit = "derived"
 
 # Opt-in (2.9 GB): uv run fetch_data.py --with-caselaw
 [caselaw_openlegaldata]
-url = "https://huggingface.co/datasets/harshildarji/openlegaldata/resolve/main/cases.jsonl.gz"
+url = "https://huggingface.co/datasets/harshildarji/openlegaldata/resolve/main/data/cases.jsonl.gz"
 file = "openlegaldata_cases.jsonl.gz"
 licence = "ODbL 1.0"
 attribution = "Open Legal Data, via harshildarji/openlegaldata"

@@ -116,3 +116,21 @@ def test_seed_files_replace_their_tables_atomically():
 def test_unverified_building_index_is_labelled_secondary():
     assert "'secondary'" in (SEED_OUT / "14_building_index.sql").read_text()
     assert "'primary'" not in (SEED_OUT / "14_building_index.sql").read_text()
+
+
+CASELAW = RAW / "caselaw_openlegaldata" / MANIFEST_DATA["caselaw_openlegaldata"]["file"]
+
+
+@pytest.mark.skipif(not CASELAW.exists(), reason="opt-in: uv run fetch_data.py --with-caselaw")
+def test_court_decision_dump_has_the_segmented_fields():
+    import gzip
+    import itertools
+
+    recorded = json.loads(CHECKSUMS.read_text())
+    assert "caselaw_openlegaldata" in recorded
+    with gzip.open(CASELAW, "rt", encoding="utf-8") as handle:
+        sample = [json.loads(line) for line in itertools.islice(handle, 200)]
+    assert len(sample) == 200
+    keys = set().union(*sample)
+    assert {"tenor", "tatbestand"} <= keys
+    assert any(key.startswith("entscheidungsgr") for key in keys)
