@@ -20,6 +20,7 @@ import shapely
 from pypdf import PdfReader
 from pyproj import Transformer
 
+from clauses import CompoundSplitter, chunk_section
 from paths import MANIFEST, PLZ_BIN, RAW, SEED_OUT, STAGED
 
 MANIFEST_DATA = tomllib.loads(MANIFEST.read_text())
@@ -234,6 +235,44 @@ def gdv_clauses() -> pl.DataFrame:
     )
 
 
+def section_question(text: str) -> str:
+    """The questions a section opens with ("Was ist unter … zu verstehen?")."""
+    end = text.rfind("?", 0, 400)
+    return text[: end + 1] if end > 0 else ""
+
+
+EMBEDDING_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"  # 384 dimensions, Apache 2.0
+
+
+def embed(texts: list[str]) -> list[str]:
+    """Vectors as halfvec literals. Runs offline here; nothing embeds at request time (ADR 0008)."""
+    from fastembed import TextEmbedding
+
+    model = TextEmbedding(EMBEDDING_MODEL, cache_dir=str(RAW.parent / "models"))
+    return ["[" + ",".join(f"{value:.5f}" for value in vector) + "]" for vector in model.embed(texts, batch_size=32)]
+
+
+def gdv_chunks(sections: pl.DataFrame) -> pl.DataFrame:
+    """Sub-section chunks with compound parts and an embedding each."""
+    splitter = CompoundSplitter(sections["verbatim_text"].to_list())
+    rows, contexts = [], []
+    for section in sections.iter_rows(named=True):
+        source_id = section["clause_id"].split(":")[0]
+        question = section_question(section["verbatim_text"])
+        for chunk in chunk_section(section["section_ref"], section["verbatim_text"]):
+            context = "" if chunk.text.startswith(question) else question
+            extra = " ".join([*splitter.parts_of(f"{context} {chunk.text}"), context]).strip()
+            clause_id = f"{source_id}:{chunk.ref.replace(' ', '')}"
+            rows.append((clause_id, section["document"], section["product_line"], chunk.ref, chunk.text, extra))
+            contexts.append(f"{context} {chunk.text}".strip())
+    frame = pl.DataFrame(
+        rows,
+        schema=["clause_id", "document", "product_line", "section_ref", "verbatim_text", "lexemes_extra"],
+        orient="row",
+    )
+    return frame.with_columns(pl.Series("embedding", embed(contexts)))
+
+
 # --------------------------------------------------------------------------- Zensus
 
 
@@ -423,9 +462,9 @@ def main() -> int:
         f"{attribution['kostra_60min']}; PLZ: {attribution['plz_geometry']}",
     )
 
-    clauses = stage("gdv_clauses", gdv_clauses())
+    chunks = stage("gdv_chunks", gdv_chunks(stage("gdv_clauses", gdv_clauses())))
     write_seed(
-        "13_gdv_clauses.sql", "public_reference_gdv_clauses", clauses, "GDV model wordings (© GDV); local use only"
+        "13_gdv_clauses.sql", "public_reference_gdv_clauses", chunks, "GDV model wordings (© GDV); local use only"
     )
 
     grids = {

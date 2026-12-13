@@ -1,0 +1,293 @@
+[
+  {
+    "line": "hausrat",
+    "question": "Ist ein Rohrbruch durch Frost versichert?",
+    "expect": [
+      "A 5.3"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Was gilt bei Unterversicherung?",
+    "expect": [
+      "A 17.4",
+      "A 14"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Bis zu welcher Grenze sind Wertsachen und Bargeld versichert?",
+    "expect": [
+      "A 18"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Ab welcher Windstärke gilt ein Sturm als Sturm?",
+    "expect": [
+      "A 6.1"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Regen ist durch ein offenes Fenster eingedrungen, ist das versichert?",
+    "expect": [
+      "A 6.5"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Sind Schäden durch Überschwemmung und Rückstau versichert?",
+    "expect": [
+      "A 6.4",
+      "A 1"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Was ist ein Einbruchdiebstahl?",
+    "expect": [
+      "A 4.1"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Sind Sachen versichert, die aus dem verschlossenen Auto gestohlen werden?",
+    "expect": [
+      "A 4.2.1"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Was ist ein Trickdiebstahl an der Wohnungstür?",
+    "expect": [
+      "A 4.2.3"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Sind meine Sachen auch außerhalb der Wohnung versichert, zum Beispiel auf Reisen?",
+    "expect": [
+      "A 12"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Was passiert bei einem Umzug in eine neue Wohnung?",
+    "expect": [
+      "A 16"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Die Wohnung ist längere Zeit unbewohnt, was muss ich beachten?",
+    "expect": [
+      "A 23"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Muss ich im Winter heizen?",
+    "expect": [
+      "A 21"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Werden Hotelkosten ersetzt, wenn die Wohnung unbewohnbar ist?",
+    "expect": [
+      "A 13"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Sind Schäden durch Krieg oder Kernenergie ausgeschlossen?",
+    "expect": [
+      "A 2"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Wann wird die Entschädigung ausgezahlt?",
+    "expect": [
+      "A 20"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Was ist Vandalismus nach einem Einbruch?",
+    "expect": [
+      "A 4.3"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Gehört ein Kraftfahrzeug zum Hausrat?",
+    "expect": [
+      "A 9"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Was gilt, wenn gestohlene Sachen wieder auftauchen?",
+    "expect": [
+      "A 24"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "question": "Zahlt die Versicherung, wenn beim Putzen Wasser ausläuft?",
+    "expect": [
+      "A 5.4"
+    ]
+  },
+  {
+    "line": "wohngebaeude",
+    "question": "Sind Photovoltaikanlagen mitversichert?",
+    "expect": [
+      "A 7.6",
+      "A 7.7"
+    ]
+  },
+  {
+    "line": "wohngebaeude",
+    "question": "Wird Mietausfall ersetzt?",
+    "expect": [
+      "A 12"
+    ]
+  },
+  {
+    "line": "wohngebaeude",
+    "question": "Ist ein Rohrbruch außerhalb des Gebäudes versichert?",
+    "expect": [
+      "A 4.4"
+    ]
+  },
+  {
+    "line": "wohngebaeude",
+    "question": "Was ist der gleitende Neuwert?",
+    "expect": [
+      "A 13"
+    ]
+  },
+  {
+    "line": "wohngebaeude",
+    "question": "Was gilt beim Verkauf des Hauses?",
+    "expect": [
+      "A 23"
+    ]
+  },
+  {
+    "line": "wohngebaeude",
+    "question": "Welche Aufräumungs- und Abbruchkosten sind versichert?",
+    "expect": [
+      "A 11"
+    ]
+  },
+  {
+    "line": "wohngebaeude",
+    "question": "Was gilt für Wohnungseigentum und Teileigentum?",
+    "expect": [
+      "A 10"
+    ]
+  },
+  {
+    "line": "wohngebaeude",
+    "question": "Sind Schäden durch Hagel am Dach versichert?",
+    "expect": [
+      "A 5.2",
+      "A 5.3"
+    ]
+  },
+  {
+    "line": "wohngebaeude",
+    "question": "Wie wird die Selbstbeteiligung abgezogen?",
+    "expect": [
+      "A 9",
+      "A 17.8"
+    ]
+  },
+  {
+    "line": "privathaftpflicht",
+    "question": "Sind Mietsachschäden an der gemieteten Wohnung versichert?",
+    "expect": [
+      "A1-6.6"
+    ]
+  },
+  {
+    "line": "privathaftpflicht",
+    "question": "Bin ich versichert, wenn mein Hund jemanden beißt?",
+    "expect": [
+      "A1-6.9"
+    ]
+  },
+  {
+    "line": "privathaftpflicht",
+    "question": "Gilt die Haftpflicht auch im Ausland?",
+    "expect": [
+      "A1-6.14"
+    ]
+  },
+  {
+    "line": "privathaftpflicht",
+    "question": "Was ist die Forderungsausfalldeckung?",
+    "expect": [
+      "A3-1",
+      "A3-2",
+      "A3-3"
+    ]
+  },
+  {
+    "line": "privathaftpflicht",
+    "question": "Sind vorsätzlich verursachte Schäden versichert?",
+    "expect": [
+      "A1-7.1"
+    ]
+  },
+  {
+    "line": "privathaftpflicht",
+    "question": "Sind meine Kinder und mein Ehepartner mitversichert?",
+    "expect": [
+      "A1-2"
+    ]
+  },
+  {
+    "line": "privathaftpflicht",
+    "question": "Bin ich beim Gebrauch von Wasserfahrzeugen wie Segelbooten versichert?",
+    "expect": [
+      "A1-6.12"
+    ]
+  },
+  {
+    "line": "privathaftpflicht",
+    "question": "Wann verjähren Ansprüche aus dem Vertrag?",
+    "expect": [
+      "B4-4"
+    ]
+  },
+  {
+    "line": "privathaftpflicht",
+    "question": "Was passiert, wenn ich den Beitrag nicht rechtzeitig zahle?",
+    "expect": [
+      "B1-3",
+      "B1-4"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "tariff": "nordlicht-hausrat-komfort",
+    "question": "Ist Fahrraddiebstahl mitversichert?",
+    "expect": [
+      "BB 3",
+      "BB 1"
+    ]
+  },
+  {
+    "line": "hausrat",
+    "tariff": "nordlicht-hausrat-komfort",
+    "question": "Verzichtet der Versicherer bei grober Fahrlässigkeit auf eine Kürzung?",
+    "expect": [
+      "BB 4"
+    ]
+  }
+]

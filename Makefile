@@ -64,6 +64,7 @@ data:                 ## fetch public data, stage it, write seed SQL
 
 seed: up              ## load the catalogue (seed/static) and public data (seed/out)
 	@for f in seed/static/*.sql seed/out/*.sql; do [ -f $$f ] || continue; echo "loading $$f"; $(DC) exec -T db psql -q -v ON_ERROR_STOP=1 -U tarifkern -d tarifkern < $$f || exit 1; done
+	@$(DC) exec -T db psql -q -v ON_ERROR_STOP=1 -U tarifkern -d tarifkern -c "REFRESH MATERIALIZED VIEW clause_lexicon"
 
 db-reset:             ## drop the database volume, recreate the schema, reload seeds
 	$(DC) down -v

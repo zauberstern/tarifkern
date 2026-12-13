@@ -120,21 +120,26 @@ CREATE TABLE outbox_events (
 CREATE INDEX idx_outbox_pending ON outbox_events (next_attempt_at, outbox_id) WHERE status = 'PENDING';
 
 -- 8. Rules and clauses. Exact vector scan, no HNSW yet (ADR 0006).
+-- A rule is data: a condition over the facts of a claim, an effect, and the
+-- clauses it rests on. `citations` is [{clauseId, anchor}]; the anchor is a
+-- short phrase that must occur in the clause (checked for every verdict, INV-10).
 CREATE TABLE sbvr_rules (
-    rule_id          text PRIMARY KEY,
-    tariff_id        text NOT NULL REFERENCES carrier_tariffs (tariff_id),
-    peril_code       text NOT NULL,
-    condition_ast    jsonb NOT NULL,
-    sublimit_cents   bigint,
-    waiting_days     smallint NOT NULL DEFAULT 0,
-    cited_clause_ids text[] NOT NULL
+    rule_id       text PRIMARY KEY,
+    tariff_id     text NOT NULL REFERENCES carrier_tariffs (tariff_id),
+    peril_code    text NOT NULL,
+    kind          text NOT NULL CHECK (kind IN ('COVER', 'EXCLUSION', 'SUBLIMIT', 'REDUCTION')),
+    condition_ast jsonb NOT NULL,
+    effect        jsonb NOT NULL,
+    citations     jsonb NOT NULL CHECK (jsonb_typeof(citations) = 'array' AND jsonb_array_length(citations) > 0)
 );
 CREATE INDEX idx_sbvr_tariff_peril ON sbvr_rules (tariff_id, peril_code);
 
+-- What a tariff agrees beyond the model wording (limits, waivers, extra perils).
 CREATE TABLE tariff_clauses (
     clause_id     text PRIMARY KEY,
     tariff_id     text NOT NULL REFERENCES carrier_tariffs (tariff_id),
     product_line  text NOT NULL CHECK (product_line IN ('hausrat', 'wohngebaeude', 'privathaftpflicht')),
+    document      text NOT NULL,
     section_ref   text NOT NULL,
     verbatim_text text NOT NULL,
     lexemes_extra text NOT NULL DEFAULT '',
@@ -191,15 +196,52 @@ CREATE TABLE public_reference_plz_profile (
     mean_rent_sqm     numeric(6, 2) CHECK (mean_rent_sqm > 0)
 );
 
+-- Model wordings in sub-section chunks. `lexemes_extra` holds the parts of
+-- German compounds and the question the section answers (ADR 0006, 0008).
 CREATE TABLE public_reference_gdv_clauses (
     clause_id     text PRIMARY KEY,
     document      text NOT NULL,
     product_line  text NOT NULL CHECK (product_line IN ('hausrat', 'wohngebaeude', 'privathaftpflicht')),
     section_ref   text NOT NULL,
     verbatim_text text NOT NULL,
-    search_vector tsvector GENERATED ALWAYS AS (to_tsvector('german', verbatim_text)) STORED
+    lexemes_extra text NOT NULL DEFAULT '',
+    search_vector tsvector GENERATED ALWAYS AS (
+        setweight(to_tsvector('german', verbatim_text), 'B') ||
+        setweight(to_tsvector('german', lexemes_extra), 'C')
+    ) STORED,
+    embedding     halfvec(384)
 );
 CREATE INDEX idx_gdv_clauses_fts ON public_reference_gdv_clauses USING gin (search_vector);
+
+-- Statute text the rules cite (official works, § 5 UrhG). Applies to every line.
+CREATE TABLE public_reference_statutes (
+    clause_id     text PRIMARY KEY,
+    document      text NOT NULL,
+    section_ref   text NOT NULL,
+    verbatim_text text NOT NULL,
+    source_url    text NOT NULL,
+    search_vector tsvector GENERATED ALWAYS AS (setweight(to_tsvector('german', verbatim_text), 'B')) STORED
+);
+
+-- Everything a verdict may cite and a search may find. `tariff_id` is NULL for
+-- text that applies to every tariff of the line, `product_line` is NULL for statutes.
+CREATE VIEW clause_corpus AS
+    SELECT clause_id, NULL::text AS tariff_id, product_line, document, section_ref, verbatim_text, search_vector, embedding
+    FROM public_reference_gdv_clauses
+    UNION ALL
+    SELECT clause_id, NULL, NULL, document, section_ref, verbatim_text, search_vector, NULL::halfvec(384)
+    FROM public_reference_statutes
+    UNION ALL
+    SELECT clause_id, tariff_id, product_line, document, section_ref, verbatim_text, search_vector, embedding
+    FROM tariff_clauses;
+
+-- In how many clauses each word stem occurs: rare words weigh more in a search,
+-- and a typed compound is matched against the stems it starts or ends with.
+-- Refreshed by `make seed`.
+CREATE MATERIALIZED VIEW clause_lexicon AS
+    SELECT word AS lexeme, ndoc FROM ts_stat('SELECT search_vector FROM public.clause_corpus')
+    WITH NO DATA;
+CREATE UNIQUE INDEX idx_clause_lexicon ON clause_lexicon (lexeme);
 
 CREATE TABLE public_reference_building_index (
     year               smallint PRIMARY KEY,

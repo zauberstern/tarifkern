@@ -85,6 +85,24 @@ def test_gdv_wordings_are_split_into_sections_with_known_content():
     assert not re.search(r"[a-zäöüß]- (?!und|oder|bzw)[a-zäöüß]", underinsurance)
 
 
+def test_chunks_are_verbatim_pieces_of_their_section_with_search_help():
+    sections = {row["clause_id"]: row["verbatim_text"] for row in staged("gdv_clauses").iter_rows(named=True)}
+    chunks = staged("gdv_chunks")
+    assert chunks["clause_id"].n_unique() == chunks.height
+    assert chunks.height > 4 * len(sections)
+    for chunk in chunks.iter_rows(named=True):
+        source, ref = chunk["clause_id"].split(":")
+        top = re.match(r"[AB]\d+(?:-\d+)?", ref)[0]
+        assert chunk["verbatim_text"] in sections[f"{source}:{top}"], chunk["clause_id"]
+        assert chunk["embedding"].count(",") == 383
+
+    by_id = {row["clause_id"]: row for row in chunks.iter_rows(named=True)}
+    underinsurance = by_id["gdv_vhb_2022:A17.4"]
+    assert underinsurance["verbatim_text"].startswith("A 17.4 Feststellung und Berechnung einer Unterversicherung")
+    assert "versicherung" in underinsurance["lexemes_extra"].split()  # part of "Unterversicherung"
+    assert "Wie wird die Entschädigung ermittelt?" in underinsurance["lexemes_extra"]  # the section's question
+
+
 @pytest.mark.parametrize(
     ("name", "column"),
     [
