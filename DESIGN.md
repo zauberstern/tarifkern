@@ -1,7 +1,7 @@
 # TARIFKERN — Architecture & Engineering Specification
 
 **Designation:** `TARIFKERN-NG-2026` — German P&C tariff comparison, progressive quote streaming and verifiable advisory record
-**Revision:** 3 (2026-12-13). Revision 2 was reviewed against primary sources; the review record is in `docs/history/`, the decisions in `docs/adr/`.
+**Revision:** 4 (2026-12-13; amendments in ADRs 0007–0011). Revision 2 was reviewed against primary sources; the review record is in `docs/history/`, the decisions in `docs/adr/`.
 **Pinned baseline:** PHP `8.5.13`, Symfony `7.4 LTS`, FrankenPHP `1.14.1` (bundled Mercure `1.1.7`), PostgreSQL `18` + pgvector `0.8.7`, Valkey `8.1.13`, Rust stable (`wasm32-unknown-unknown` + native), React `19`, Vite `8`, Tailwind `4`
 **Scope:** German *Sachversicherung* triad — *Hausrat*, *Wohngebäude*, *Privathaftpflicht*
 
@@ -69,9 +69,9 @@ Every invariant maps to a test or a database constraint.
 | **INV-01** Money | All monetary amounts are 64-bit integer euro-cents (`Cents`). No float in monetary arithmetic; negative or overflowing values cannot be constructed. | PHPStan L10, `Cents` constructor, PG `CHECK` |
 | **INV-02** Split-tax conservation | Four regimes. Standard: 19% VersSt. Hausrat: 19% total, 85% of it VersSt / 15% FeuerschSt. Wohngebäude: 19% total, 86 / 14. Feuer: 22% total, 60 / 40. Total tax is rounded half-even first, fire tax rounded half-even, insurance tax is the residual. `versTax + fireTax = totalTax` and `net + totalTax = gross` for every input. | Exhaustive PHPUnit over 1..99,999 net cents per regime; PG `CHECK`; mutation testing |
 | **INV-03** Deductible monotonicity and advice | For a fixed risk and tariff, a higher deductible never raises the net premium. The advisor evaluates expected cost plus worst-case mean-CVaR on the tariff's discrete deductible menu using quoted premium differences, and reports the break-even claim-free horizon between adjacent options. | PHPUnit + fast-check |
-| **INV-04** Kernel determinism | The Monte Carlo kernel uses a seeded counter-based PRNG and the `libm` crate for transcendentals. For a given seed and input, the wasm32 and native builds return identical bits. The pure-PHP reference adapter agrees on the PRNG stream exactly and on quantile outputs within a documented tolerance. | Shared golden-value tests (cargo + Vitest), PHP tolerance test |
+| **INV-04** Kernel determinism | The Monte Carlo kernel uses a seeded counter-based PRNG and the `libm` crate for transcendentals. For a given seed and input, the wasm32 and native builds return identical bits. Sample statistics agree with closed-form means and variances. There is no PHP mirror (ADR 0007). | Shared golden-value tests (cargo + Vitest), closed-form tests in Rust |
 | **INV-05** Statutory trap flags | (a) § 75 VVG underinsurance when the sum insured is below the tariff's waiver threshold (customary market value 650 EUR/m², configurable per tariff), with the proportional payout reduction; (b) missing gross-negligence waiver (§ 81 VVG); (c) Wohngebäude renewal: effect of declining the annual adjustment on the underinsurance waiver; (d) natural-hazard cover gap, with the October 2026 federal discussion paper described as a proposal. | 14-case base-choice PHPUnit suite |
-| **INV-06** Pareto soundness | No frontier tariff dominates another; every non-frontier tariff is dominated by at least one frontier tariff; every tariff carries a deterministic explain tree. | fast-check + PHPUnit |
+| **INV-06** Pareto soundness | No frontier tariff dominates another; every non-frontier tariff is dominated by at least one frontier tariff; every tariff carries a deterministic explain tree. Objectives: gross premium, coverage score, open trap warnings, deductible (ADR 0011). | fast-check + PHPUnit |
 | **INV-07** Quote integrity and § 78 guard | A bind presents a quote token whose HMAC-SHA256 signature verifies and whose expiry has not passed (`PRICE_DRIFT_DETECTED` otherwise). Overlapping `(policyholder, risk location, line, period)` among active policies is rejected by the database (`23P01`). | Token tests; PG `WITHOUT OVERLAPS`; integration test |
 | **INV-08** Exactly-once binding | Same `(idempotency_key, payload_hash)` returns the existing result; same key with a different hash returns `409`. Attempt state moves `INITIATED → CARRIER_PENDING → BOUND \| FAILED` under a monotonic fencing token and version check. A failed attempt never blocks a new attempt for the same risk. | PG `UNIQUE`, conditional update, concurrency test |
 | **INV-09** Advisory hash chain | Each advisory event stores `event_hash = SHA256(prev_hash ‖ canonical_json(payload))`. Any single-byte change is detected. Payloads contain no personal data, only salted references. | Chain tamper test |
@@ -91,9 +91,9 @@ Every invariant maps to a test or a database constraint.
 ### DDL notes (`infra/postgres/init.sql` is authoritative)
 - `uuidv7()` keys for index locality.
 - `search_vector` is declared `STORED`; PostgreSQL 18 defaults generated columns to virtual, which cannot be GIN-indexed. A test checks `attgenerated = 's'`.
-- **Binding is two tables (ADR 0003).** `policy_binding_attempts` owns idempotency key, payload hash, status, fencing token and failures. `active_policies` holds only bound contracts and carries `UNIQUE (policyholder_id, risk_location_hash, coverage_line, valid_period WITHOUT OVERLAPS)`; a row is inserted in the same transaction that marks the attempt `BOUND`.
+- **Binding is two tables (ADR 0003).** `policy_binding_attempts` owns idempotency key, payload hash, status, fencing token, failures and what the outbox worker needs to bind (tariff, line, period, risk location hash, carrier reference). `active_policies` holds only bound contracts and carries `UNIQUE (policyholder_id, risk_location_hash, coverage_line, valid_period WITHOUT OVERLAPS)`; a row is inserted in the same transaction that marks the attempt `BOUND`.
 - **Personal data is one table (ADR 0004).** `policyholders` holds the PII; other tables reference `policyholder_id` only.
-- **Clause search is exact (ADR 0006).** With a few thousand clause chunks, a filtered exact cosine scan on `halfvec(384)` is faster than an approximate index and has full recall. No HNSW index until the table passes 100,000 rows. Lexical search uses the `german` configuration plus a `lexemes_extra` column of pre-split compound parts, because the stock configuration stems but does not decompound. Fusion is weighted reciprocal rank (k = 60).
+- **Clause search is exact (ADR 0006).** With a few thousand clause chunks, a filtered exact cosine scan on `halfvec(384)` is faster than an approximate index and has full recall. No HNSW index until the table passes 100,000 rows. Lexical search uses the `german` configuration plus a `lexemes_extra` column of pre-split compound parts, because the stock configuration stems but does not decompound. Free-text questions are searched lexically; vector similarity is used only between stored vectors, and reciprocal-rank fusion (k = 60) only when both rankings exist (ADR 0008).
 - `public_reference_*` tables hold attributed public data: BaFin complaints, BKA burglary rates by district, PLZ heavy-rain class.
 
 ---
@@ -102,16 +102,17 @@ Every invariant maps to a test or a database constraint.
 
 ### Topology
 - **`backend/`** PHP 8.5 + Symfony 7.4 on FrankenPHP worker mode. Intake validation, pricing, traps, prover, persistence, advisory export.
-- **Mercure hub** (built into FrankenPHP/Caddy, Go). Holds all browser streams with `Last-Event-ID` replay. PHP only publishes.
+- **Mercure hub** (built into FrankenPHP/Caddy, Go). Holds all browser streams. PHP only publishes.
 - **Messenger consumers** (same image, separate service). Bounded pool that performs carrier fan-out and outbox processing.
+- **Carrier simulator** (same image, separate `carriers` service, namespace `App\Simulator`). Eight fictional carriers over real HTTP, with switchable faults (ADR 0010).
 - **`rust-kernel/`** `tarifkern-core`, no async runtime, built to WASM for the browser and natively for tests. No FFI (ADR 0002).
 - **`frontend/`** React 19, strict TypeScript, Vite, Tailwind 4. No `dangerouslySetInnerHTML`.
 
 ### Quote streaming flow (ADR 0001)
-1. `POST /api/v1/quotes/searches` with the non-personal risk profile → validates, canonicalises, returns `202` with `searchId`, Mercure topic and a short-lived subscriber JWT.
-2. The browser opens `EventSource` on the hub for that topic.
-3. A consumer takes the search, checks cache and singleflight, calls carriers concurrently with `HttpClient::stream()`, and publishes `quote`, `carrier_degraded`, `pareto_leader_changed` and `quote_complete` events as results arrive.
-4. Reconnects replay from `Last-Event-ID` at the hub.
+1. `POST /api/v1/quotes/searches` with the non-personal risk profile → validates, canonicalises, returns `202` with `searchId`, Mercure topic and events URL, and sets a short-lived subscriber cookie scoped to that topic.
+2. The browser opens `EventSource` on the hub for that topic, then fetches the event log once and de-duplicates by sequence number (ADR 0009).
+3. A consumer takes the search, checks cache and singleflight, calls carriers concurrently with `HttpClient::stream()`, recomputes the tax split from each carrier's net premium (a carrier whose stated gross disagrees is rejected as `SchemaRejected`), and logs and publishes `quote`, `carrier_degraded`, `pareto_leader_changed` and `quote_complete` events as results arrive.
+4. A reconnecting or late browser reads the event log again; nothing depends on hub history.
 
 ### Security baseline
 - Image build asserts PHP ≥ 8.5.13 and FrankenPHP ≥ 1.14.1 (the releases that close the 2026 advisories against both).
@@ -128,7 +129,7 @@ Every invariant maps to a test or a database constraint.
 
 | Module | Layer | Hidden knowledge | Public interface | Path |
 | --- | --- | --- | --- | --- |
-| **StatutoryPricingKernel** | `Domain/Pricing` | Integer-cent split-tax arithmetic, deductible evaluation on discrete menus, trap rules | `PricingKernel::priceAndAudit(RiskProfile, TariffSpec): AuditedQuote` | `backend/src/Domain/Pricing/` |
+| **StatutoryPricingKernel** | `Domain/Pricing` | Integer-cent split-tax arithmetic, deductible evaluation on discrete menus, trap rules | `PricingKernel::priceAndAudit(RiskProfile, TariffSpec, PlzFacts, Cents $carrierNet): AuditedQuote` | `backend/src/Domain/Pricing/` |
 | **ParetoAdvisoryEngine** | `Domain/Advisory` | Skyline dominance, explain trees, hash chaining | `ParetoSkylineRanker::rank(...)`, `AdvisoryChain::append(...)` | `backend/src/Domain/Advisory/` |
 | **InsurerMesh** | `Application` + `Infrastructure` | Carrier adapters incl. chaos variants, circuit breakers, singleflight, Mercure publishing | `QuoteSearchHandler::handle(QuoteSearch): void` | `backend/src/Application/QuoteSearch/`, `backend/src/Infrastructure/{Insurer,Valkey,Mercure}/` |
 | **GroundedClauseProver** | `Domain/Rules` + `Infrastructure/Postgres` | Rule AST evaluation, hybrid clause retrieval, verbatim citation check | `VerifyClauseHandler::verify(TariffId, ClaimQuestion): ClauseVerdict` | `backend/src/Domain/Rules/` |

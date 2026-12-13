@@ -1,0 +1,10 @@
+[
+  { "name": "keys are sorted bytewise", "input": { "b": 1, "a": 2, "B": 3 }, "canonical": "{\"B\":3,\"a\":2,\"b\":1}" },
+  { "name": "nested maps and lists", "input": { "z": [3, { "y": null, "x": true }], "a": "s" }, "canonical": "{\"a\":\"s\",\"z\":[3,{\"x\":true,\"y\":null}]}" },
+  { "name": "unicode and slashes stay unescaped", "input": { "t": "Wohngebäude / §75 € 😀" }, "canonical": "{\"t\":\"Wohngebäude / §75 € 😀\"}" },
+  { "name": "control characters are escaped", "input": { "t": "a\n\t\"\\\u0001" }, "canonical": "{\"t\":\"a\\n\\t\\\"\\\\\\u0001\"}" },
+  { "name": "line separators stay unescaped", "input": { "t": "a b" }, "canonical": "{\"t\":\"a b\"}" },
+  { "name": "empty collection is a list", "input": { "e": [] }, "canonical": "{\"e\":[]}" },
+  { "name": "large and negative integers", "input": { "n": 9007199254740991, "m": -5 }, "canonical": "{\"m\":-5,\"n\":9007199254740991}" },
+  { "name": "numeric-looking keys sort as strings", "input": { "10": 1, "9": 2, "a": 3 }, "canonical": "{\"10\":1,\"9\":2,\"a\":3}" }
+]

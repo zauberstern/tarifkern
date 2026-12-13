@@ -4,7 +4,7 @@ APP := $(DC) exec -T app
 FE  := cd frontend &&
 RK  := cd rust-kernel &&
 
-.PHONY: bootstrap up down arch static test-fast test mutation gates wasm e2e verify data seed spike-ffi
+.PHONY: bootstrap up down arch static test-fast test mutation gates wasm e2e verify data seed db-reset spike-ffi
 
 bootstrap:            ## one-time setup: deps, plugins, WASM, frontend build
 	scripts/bootstrap.sh
@@ -35,6 +35,7 @@ test-fast: up         ## unit tests, no database
 	$(RK) cargo test -q
 
 test: up              ## unit + PostgreSQL integration
+	@$(APP) rm -rf var/cache/test
 	$(APP) vendor/bin/phpunit --no-progress
 	$(FE) pnpm exec vitest run --silent
 	$(RK) cargo test -q
@@ -58,8 +59,12 @@ verify: arch static test mutation gates e2e
 data:                 ## fetch public data, stage it, write seed SQL
 	cd scripts && uv run fetch_data.py && uv run seed_pipeline.py && uv run pytest -q
 
-seed: up              ## load seed/out/*.sql into the running database
-	@for f in seed/out/*.sql; do echo "loading $$f"; $(DC) exec -T db psql -q -v ON_ERROR_STOP=1 -U tarifkern -d tarifkern < $$f || exit 1; done
+seed: up              ## load the catalogue (seed/static) and public data (seed/out)
+	@for f in seed/static/*.sql seed/out/*.sql; do [ -f $$f ] || continue; echo "loading $$f"; $(DC) exec -T db psql -q -v ON_ERROR_STOP=1 -U tarifkern -d tarifkern < $$f || exit 1; done
+
+db-reset:             ## drop the database volume, recreate the schema, reload seeds
+	$(DC) down -v
+	$(MAKE) up seed
 
 spike-ffi: up         ## non-gating: does FFI preload work under worker mode? (ADR 0002)
 	scripts/spike_ffi.sh

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Http;
 
+use App\Application\Shared\Failure;
 use App\Application\Smoke\EmitSmokeEvents;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -33,11 +34,7 @@ final readonly class SmokeController
     {
         $streamId = $request->getPayload()->getString('streamId');
         if (1 !== preg_match('/\A[0-9a-f]{32}\z/', $streamId)) {
-            return new JsonResponse(
-                ['type' => 'about:blank', 'title' => 'Invalid stream id', 'status' => 422, 'errorCode' => 'INVALID_STREAM_ID'],
-                Response::HTTP_UNPROCESSABLE_ENTITY,
-                ['Content-Type' => 'application/problem+json'],
-            );
+            throw Failure::invalid('INVALID_STREAM_ID', 'streamId must be 32 lowercase hex characters.');
         }
 
         $topic = self::TOPIC_PREFIX.$streamId;
