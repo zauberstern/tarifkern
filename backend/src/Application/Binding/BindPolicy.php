@@ -63,8 +63,9 @@ final readonly class BindPolicy
             $this->ledger->serialise($idempotencyKey);
             $known = $this->ledger->attemptByKey($idempotencyKey);
             if (null !== $known) {
-                // The first answer hands out the wallet, so a retry may come with or without it,
-                // but never with somebody else's.
+                // The first answer hands out the wallet, so a retry may come with or without it
+                // (the answer may have been lost), but never with somebody else's. The key is
+                // therefore a secret of the client that chose it: 122 random bits, sent over TLS only.
                 $foreignWallet = null !== $returningHolder && $returningHolder !== $known->policyholderId;
                 if ($foreignWallet || !hash_equals($known->payloadHashHex, $payloadHash)) {
                     throw Failure::conflict('IDEMPOTENCY_CONFLICT', 'This Idempotency-Key was already used for a different request.');

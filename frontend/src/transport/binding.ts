@@ -29,6 +29,8 @@ export type WalletPolicy = {
   fireTaxCents: number;
   grossCents: number;
   deductibleCents: number;
+  /** The advisory record of the visit in which this contract was taken out, if one was kept. */
+  advisorySession: string | null;
 };
 export type WalletAttempt = {
   attemptId: string;
@@ -40,6 +42,7 @@ export type WalletAttempt = {
   validFrom: string;
   grossCents: number;
   policyNumber: string | null;
+  advisorySession: string | null;
 };
 export type Wallet = { personOnFile: boolean; policies: WalletPolicy[]; attempts: WalletAttempt[] };
 

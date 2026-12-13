@@ -41,13 +41,15 @@ final readonly class AdvisoryRecord
 
     /**
      * Records a step that happened on the server. A missing or malformed
-     * session id means the caller did not ask for a record.
+     * session id means the caller did not ask for a record. Not subject to
+     * the cap on what a browser may add: the record must never be the reason
+     * a contract fails.
      *
      * @param array<string, mixed> $data
      */
     public function note(?string $sessionId, AdvisoryEventType $type, array $data): ?AdvisoryEvent
     {
-        return self::isSessionId($sessionId) ? $this->append((string) $sessionId, $type, $data) : null;
+        return self::isSessionId($sessionId) ? $this->append((string) $sessionId, $type, $data, capped: false) : null;
     }
 
     /**
@@ -55,7 +57,18 @@ final readonly class AdvisoryRecord
      */
     public function noteRiskIntake(?string $sessionId, string $riskKey, array $risk): void
     {
-        $this->note($sessionId, AdvisoryEventType::RiskIntake, ['riskKey' => $riskKey] + $risk);
+        if (!self::isSessionId($sessionId)) {
+            return;
+        }
+        try {
+            $this->append((string) $sessionId, AdvisoryEventType::RiskIntake, ['riskKey' => $riskKey] + $risk, capped: true);
+        } catch (Failure $failure) {
+            // Every search request adds one, so they count towards the cap; a full session
+            // records no further searches and the search itself goes ahead.
+            if ('ADVISORY_SESSION_FULL' !== $failure->errorCode) {
+                throw $failure;
+            }
+        }
     }
 
     /**
@@ -74,7 +87,7 @@ final readonly class AdvisoryRecord
             $data = $this->summaryOf(\is_string($data['searchId'] ?? null) ? $data['searchId'] : '');
         }
 
-        return $this->append($sessionId, $eventType, $data);
+        return $this->append($sessionId, $eventType, $data, capped: true);
     }
 
     /**
@@ -100,12 +113,12 @@ final readonly class AdvisoryRecord
     /**
      * @param array<array-key, mixed> $data
      */
-    private function append(string $sessionId, AdvisoryEventType $type, array $data): AdvisoryEvent
+    private function append(string $sessionId, AdvisoryEventType $type, array $data, bool $capped): AdvisoryEvent
     {
         $now = $this->clock->now();
 
-        return $this->log->append($sessionId, static function (?AdvisoryEvent $last, int $count) use ($sessionId, $type, $data, $now): AdvisoryEvent {
-            if ($count >= self::MAX_EVENTS) {
+        return $this->log->append($sessionId, static function (?AdvisoryEvent $last, int $count) use ($sessionId, $type, $data, $now, $capped): AdvisoryEvent {
+            if ($capped && $count >= self::MAX_EVENTS) {
                 throw Failure::conflict('ADVISORY_SESSION_FULL', 'This advisory session holds the maximum number of events.');
             }
             try {

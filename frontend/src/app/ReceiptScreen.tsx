@@ -6,18 +6,23 @@ import { ApiProblem } from "../transport/api";
 import { formatCents } from "../ui/format";
 import { type ChainCheck, ReceiptView } from "../ui/ReceiptView";
 import { PageTitle } from "../ui/Shell";
-import { TRAP_TITLE } from "../ui/text";
+import { LINE, TRAP_TITLE } from "../ui/text";
 
 /** One line per entry, from its own fields only. */
 function summary(event: ReceiptEvent): string {
   const d = event.data;
   switch (event.type) {
     case "RISK_INTAKE":
-      return `Hausrat, PLZ ${d.plz}, ${d.area} m², Summe ${formatCents(Number(d.sum))}${d.elementar === true ? ", mit Elementarschutz" : ""}`;
+      return `${LINE[String(d.line)] ?? d.line}, PLZ ${d.plz}, ${d.area} m², Summe ${formatCents(Number(d.sum))}${d.elementar === true ? ", mit Elementarschutz" : ""}`;
     case "QUOTES_PRESENTED":
       return `${d.quoted} Angebote${Number(d.degraded) > 0 ? `, ${d.degraded} Versicherer ohne Antwort` : ""}`;
     case "TRAP_WARNING_SHOWN":
       return `${TRAP_TITLE[String(d.code)] ?? d.code} · ${d.tariffId}`;
+    case "DEDUCTIBLE_ADVICE": {
+      const plain = (cents: number) =>
+        cents === 0 ? "keine Selbstbeteiligung" : `${formatCents(cents)} Selbstbeteiligung`;
+      return `Empfohlen: ${plain(Number(d.recommendedCents))}; gewählt: ${plain(Number(d.chosenCents))} · ${d.tariffId}`;
+    }
     case "BIND_DECISION":
       return `${d.tariffId} für ${formatCents(Number(d.grossCents))} im Jahr`;
     default:

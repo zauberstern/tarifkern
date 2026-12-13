@@ -490,6 +490,16 @@ final class BindingTest extends DatabaseTestCase
         self::assertSame([$receipt->attemptId, 'nordlicht-hausrat-komfort'], [$decision['attemptId'], $decision['tariffId']]);
         self::assertStringNotContainsStringIgnoringCase('mustermann', json_encode($record, \JSON_THROW_ON_ERROR));
 
+        // The wallet leads from each contract to the record of the session it was taken out in.
+        $this->outbox->processBatch(10);
+        ($this->bind)(self::KEY_B, $this->body(['address' => ['houseNumber' => '77'] + self::ADDRESS]), $receipt->walletToken);
+        $contents = new Wallet($this->ledger, $this->walletTokens)->contents($receipt->walletToken);
+        $sessions = array_column($contents['attempts'], 'advisorySession', 'status');
+        self::assertSame($session, $sessions['BOUND'] ?? 'missing');
+        self::assertArrayHasKey('INITIATED', $sessions);
+        self::assertNull($sessions['INITIATED']);
+        self::assertSame([$session], array_column($contents['policies'], 'advisorySession'));
+
         // INV-12: the record names nobody, so erasing the person leaves it whole and verifiable.
         new Wallet($this->ledger, $this->walletTokens)->erasePerson($receipt->walletToken);
         self::assertSame($record, $this->advisory->receipt($session));

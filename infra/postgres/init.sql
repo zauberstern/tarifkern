@@ -102,6 +102,9 @@ CREATE TABLE advisory_audit_events (
     created_at   timestamptz NOT NULL DEFAULT now(),
     UNIQUE (session_id, seq_no)
 );
+-- The wallet finds the record of the session a contract was taken out in.
+CREATE INDEX advisory_bind_decisions ON advisory_audit_events ((payload_json->'data'->>'attemptId'))
+    WHERE event_type = 'BIND_DECISION';
 
 -- 7. Transactional outbox
 CREATE TABLE outbox_events (

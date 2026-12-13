@@ -3,6 +3,12 @@ import { formatCents } from "./format";
 /** German wording for the codes the server sends. One place, so the screens agree. */
 export const TIER: Record<string, string> = { basis: "Basis", komfort: "Komfort", premium: "Premium" };
 
+export const LINE: Record<string, string> = {
+  hausrat: "Hausrat",
+  wohngebaeude: "Wohngebäude",
+  privathaftpflicht: "Privathaftpflicht",
+};
+
 export const FEATURE: Record<string, string> = {
   glasbruch: "Glasbruch",
   fahrraddiebstahl: "Fahrraddiebstahl",

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { erasePerson, fetchWallet, type Wallet } from "../transport/binding";
 import { PageTitle } from "../ui/Shell";
 import { WalletView } from "../ui/WalletView";
-import { advisorySession } from "./session";
 
 const POLL_MS = 700;
 
@@ -62,10 +61,12 @@ export function WalletScreen() {
       />
       <WalletView
         loading={wallet === null}
-        policies={wallet?.policies ?? []}
+        policies={(wallet?.policies ?? []).map((p) => ({
+          ...p,
+          receiptPath: p.advisorySession === null ? null : `/beleg/${p.advisorySession}`,
+        }))}
         open={(wallet?.attempts ?? []).filter((a) => a.status !== "BOUND")}
         personOnFile={wallet?.personOnFile ?? false}
-        receiptPath={wallet !== null && wallet.attempts.length > 0 ? `/beleg/${advisorySession()}` : null}
         erasing={erasing}
         onErase={erase}
       />

@@ -11,6 +11,8 @@ export type PolicyView = {
   validUntil: string;
   grossCents: number;
   deductibleCents: number;
+  /** Where this contract's advisory record is shown, if there is one. */
+  receiptPath: string | null;
 };
 export type AttemptView = {
   attemptId: string;
@@ -27,12 +29,11 @@ type Props = {
   /** Attempts that are not (yet) a policy. */
   open: readonly AttemptView[];
   personOnFile: boolean;
-  receiptPath: string | null;
   erasing: boolean;
   onErase: () => void;
 };
 
-export function WalletView({ loading, policies, open, personOnFile, receiptPath, erasing, onErase }: Props) {
+export function WalletView({ loading, policies, open, personOnFile, erasing, onErase }: Props) {
   const empty = !loading && policies.length === 0 && open.length === 0;
 
   return (
@@ -96,6 +97,17 @@ export function WalletView({ loading, policies, open, personOnFile, receiptPath,
                   {formatDate(policy.validUntil)}
                   {policy.deductibleCents > 0 ? ` · ${formatCents(policy.deductibleCents)} Selbstbeteiligung` : ""}
                 </p>
+                {policy.receiptPath === null ? null : (
+                  <p className="mt-1.5 text-sm">
+                    <Link
+                      to={policy.receiptPath}
+                      className="inline-flex min-h-11 items-center underline underline-offset-4"
+                      aria-label={`Beratungsbeleg ansehen zu ${policy.policyNumber}`}
+                    >
+                      Beratungsbeleg ansehen
+                    </Link>
+                  </p>
+                )}
               </li>
             ))}
           </ul>
@@ -103,11 +115,6 @@ export function WalletView({ loading, policies, open, personOnFile, receiptPath,
       )}
 
       <div className="flex flex-wrap gap-3">
-        {receiptPath === null ? null : (
-          <Link to={receiptPath} className={buttonQuiet}>
-            Beratungsbeleg ansehen
-          </Link>
-        )}
         {personOnFile ? (
           <button type="button" onClick={onErase} disabled={erasing} className={buttonQuiet}>
             Meine persönlichen Daten löschen

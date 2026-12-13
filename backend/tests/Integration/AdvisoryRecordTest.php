@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Application\Advisory\AdvisoryRecord;
 use App\Application\Shared\Failure;
+use App\Domain\Advisory\AdvisoryEventType;
 use App\Infrastructure\Postgres\PgAdvisoryLog;
 use App\Infrastructure\Postgres\PostgresConnection;
 use App\Tests\Support\FixedClock;
@@ -116,6 +117,22 @@ final class AdvisoryRecordTest extends DatabaseTestCase
         $this->refused('ADVISORY_SESSION_FULL', fn () => $this->record->report(self::SESSION, 'TRAP_WARNING_SHOWN', ['tariffId' => 't', 'code' => 'ONE_MORE']));
         self::assertNull($this->record->receipt(self::SESSION)['brokenAt']);
         self::assertCount(200, $this->record->receipt(self::SESSION)['events']);
+    }
+
+    public function testAFullSessionNeverStandsInTheWayOfASearchOrAContract(): void
+    {
+        for ($i = 0; $i < AdvisoryRecord::MAX_EVENTS; ++$i) {
+            $this->record->report(self::SESSION, 'TRAP_WARNING_SHOWN', ['tariffId' => 't', 'code' => 'C'.$i]);
+        }
+
+        // Another search is simply not recorded: the cap bounds what a browser can make us store.
+        $this->record->noteRiskIntake(self::SESSION, self::SEARCH, ['line' => 'hausrat', 'plz' => '60311', 'area' => 60, 'sum' => 3_900_000, 'deductible' => 0, 'claims' => 0, 'elementar' => true, 'variant' => '']);
+        self::assertCount(200, $this->record->receipt(self::SESSION)['events']);
+
+        // The decision to take out a contract always is.
+        $decision = $this->record->note(self::SESSION, AdvisoryEventType::BindDecision, ['attemptId' => '0198c0de-0000-7000-8000-00000000000a', 'tariffId' => 't', 'grossCents' => 1, 'quoteTokenHash' => self::SEARCH]);
+        self::assertSame(201, $decision?->seqNo);
+        self::assertNull($this->record->receipt(self::SESSION)['brokenAt']);
     }
 
     public function testSessionsDoNotShareAChain(): void

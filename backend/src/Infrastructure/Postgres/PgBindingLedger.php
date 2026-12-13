@@ -165,7 +165,10 @@ final readonly class PgBindingLedger implements BindingLedger
                        p.coverage_line AS line, t.tier, to_char(lower(p.valid_period), 'YYYY-MM-DD') AS "validFrom",
                        to_char(upper(p.valid_period), 'YYYY-MM-DD') AS "validUntil", p.net_cents AS "netCents",
                        p.vers_tax_cents AS "insuranceTaxCents", p.fire_tax_cents AS "fireTaxCents",
-                       p.gross_cents AS "grossCents", s.deductible_cents AS "deductibleCents"
+                       p.gross_cents AS "grossCents", s.deductible_cents AS "deductibleCents",
+                       (SELECT e.session_id FROM advisory_audit_events e
+                         WHERE e.event_type = 'BIND_DECISION' AND e.payload_json->'data'->>'attemptId' = a.attempt_id::text
+                         LIMIT 1) AS "advisorySession"
                   FROM active_policies p
                   JOIN policy_binding_attempts a USING (attempt_id)
                   JOIN quote_snapshots s USING (snapshot_id)
@@ -180,7 +183,10 @@ final readonly class PgBindingLedger implements BindingLedger
                 SELECT a.attempt_id AS "attemptId", a.status, a.failure_reason AS "failureReason", a.tariff_id AS "tariffId",
                        t.carrier_name AS "carrierName", a.coverage_line AS line,
                        to_char(lower(a.valid_period), 'YYYY-MM-DD') AS "validFrom", s.gross_cents AS "grossCents",
-                       p.policy_number AS "policyNumber"
+                       p.policy_number AS "policyNumber",
+                       (SELECT e.session_id FROM advisory_audit_events e
+                         WHERE e.event_type = 'BIND_DECISION' AND e.payload_json->'data'->>'attemptId' = a.attempt_id::text
+                         LIMIT 1) AS "advisorySession"
                   FROM policy_binding_attempts a
                   JOIN quote_snapshots s USING (snapshot_id)
                   JOIN carrier_tariffs t ON t.tariff_id = a.tariff_id
