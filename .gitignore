@@ -1,0 +1,14 @@
+.DS_Store
+# Raw and local data are never committed (licences; see scripts/data_manifest.toml)
+data/
+# Build output
+frontend/dist/
+seed/out/*
+!seed/out/.gitkeep
+graphify-out/
+.venv/
+__pycache__/
+.pytest_cache/
+# Local Claude state
+.claude/settings.local.json
+.env.local

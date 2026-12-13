@@ -1,0 +1,31 @@
+[package]
+name = "tarifkern-core"
+version = "0.1.0"
+edition = "2024"
+description = "Household loss simulation kernel. Same bits on wasm32 and native (DESIGN INV-04)."
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Pure-Rust maths: std transcendentals are allowed to differ by platform, these are not.
+libm = "=0.2.16"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+
+[dev-dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }

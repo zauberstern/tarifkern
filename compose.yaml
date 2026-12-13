@@ -1,0 +1,71 @@
+# Development stack. The secrets below are dev-only placeholders.
+name: tarifkern
+
+x-backend: &backend
+  build:
+    context: .
+    dockerfile: infra/docker/backend.Dockerfile
+  image: tarifkern-backend:dev
+  environment: &backend-env
+    APP_ENV: ${APP_ENV:-dev}
+    APP_SECRET: dev-only-app-secret-0123456789abcdef
+    DATABASE_DSN: pgsql:host=db;port=5432;dbname=tarifkern
+    DATABASE_USER: tarifkern
+    DATABASE_PASSWORD: dev-only-password
+    VALKEY_HOST: valkey
+    MESSENGER_TRANSPORT_DSN: redis://valkey:6379/tarifkern-messages
+    MERCURE_URL: http://app/.well-known/mercure
+    MERCURE_PUBLIC_URL: http://localhost:8080/.well-known/mercure
+    MERCURE_PUBLIC_PATH: /.well-known/mercure
+    MERCURE_JWT_SECRET: dev-only-mercure-secret-0123456789abcdef0123456789abcdef
+  volumes:
+    - ./backend:/app
+    - ./infra/caddy/Caddyfile:/etc/tarifkern/Caddyfile:ro
+    - ./frontend/dist:/srv/frontend:ro
+    - ./rust-kernel:/rust-kernel:ro
+  depends_on:
+    db: { condition: service_healthy }
+    valkey: { condition: service_healthy }
+
+services:
+  app:
+    <<: *backend
+    ports: ["8080:80"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost/api/v1/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    <<: *backend
+    command: ["php", "bin/console", "messenger:consume", "async", "--time-limit=3600", "--memory-limit=192M", "-vv"]
+    restart: unless-stopped
+    healthcheck: { disable: true }
+
+  db:
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    environment:
+      POSTGRES_DB: tarifkern
+      POSTGRES_USER: tarifkern
+      POSTGRES_PASSWORD: dev-only-password
+    ports: ["54329:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tarifkern -d tarifkern"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:8.1.13-trixie
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

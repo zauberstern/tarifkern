@@ -1,0 +1,45 @@
+import { expect, test } from "@playwright/test";
+
+test("the whole stack answers through the browser", async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      consoleErrors.push(message.text());
+    }
+  });
+  page.on("pageerror", (error) => consoleErrors.push(error.message));
+
+  await page.goto("/");
+
+  // PostgreSQL, Valkey and the Mercure hub report healthy.
+  for (const id of ["postgres", "valkey", "mercure"]) {
+    await expect(page.getByTestId(`check-${id}`)).toHaveAttribute("data-state", "ok");
+  }
+
+  // Browser -> API -> queue -> consumer -> hub -> browser.
+  await expect(page.getByTestId("check-stream")).toHaveAttribute("data-state", "ok");
+  await expect(page.getByTestId("check-stream")).toContainText("3 von 3");
+
+  // WASM result equals the native golden value in every row.
+  await expect(page.getByTestId("check-kernel")).toHaveAttribute("data-state", "ok");
+  const rows = page.getByTestId("kernel-row");
+  await expect(rows).toHaveCount(3);
+  for (const row of await rows.all()) {
+    await expect(row).toHaveAttribute("data-matches", "true");
+  }
+
+  await expect(page.getByTestId("overall")).toHaveAttribute("data-state", "ok");
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow, "horizontal scroll").toBeLessThanOrEqual(0);
+  expect(consoleErrors).toEqual([]);
+});
+
+test("a malformed stream request is rejected with a problem document", async ({ request }) => {
+  const response = await request.post("/api/v1/smoke/streams", { data: { streamId: "not-hex" } });
+  expect(response.status()).toBe(422);
+  expect(response.headers()["content-type"]).toContain("application/problem+json");
+  expect((await response.json()).errorCode).toBe("INVALID_STREAM_ID");
+});

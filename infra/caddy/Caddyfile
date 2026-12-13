@@ -1,0 +1,44 @@
+{
+	auto_https off
+	frankenphp {
+		worker {
+			file /app/public/index.php
+			num 4
+			watch /app/src
+			watch /app/config
+		}
+	}
+}
+
+:80 {
+	encode zstd gzip
+
+	# Browser streams terminate here (Go), never in PHP threads. See ADR 0001.
+	mercure {
+		# Mercure 1.x token validation: issuer, audience and expiry are checked.
+		issuer https://tarifkern.invalid {
+			publisher {
+				jwt {env.MERCURE_JWT_SECRET} HS256
+			}
+			subscriber {
+				jwt {env.MERCURE_JWT_SECRET} HS256
+			}
+		}
+		resource_identifier {$MERCURE_PUBLIC_URL}
+		# Scaffold only: the smoke topic is public. Real topics get scoped
+		# subscriber tokens (ticket 0003).
+		anonymous
+	}
+
+	@api path /api/*
+	handle @api {
+		root * /app/public
+		php_server
+	}
+
+	handle {
+		root * /srv/frontend
+		try_files {path} /index.html
+		file_server
+	}
+}

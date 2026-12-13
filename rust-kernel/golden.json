@@ -1,0 +1,7 @@
+{
+  "cases": [
+    {"seed": 20261213, "claimsPerYear": 0.3, "meanClaimCents": 180000, "deductibleCents": 15000, "paths": 10000, "expected": [4357, 15000, 26622]},
+    {"seed": 20261213, "claimsPerYear": 0.3, "meanClaimCents": 180000, "deductibleCents": 50000, "paths": 10000, "expected": [13217, 50000, 82070]},
+    {"seed": 1, "claimsPerYear": 1.75, "meanClaimCents": 42000, "deductibleCents": 100000, "paths": 10000, "expected": [65561, 187981, 231979]}
+  ]
+}

@@ -1,0 +1,65 @@
+# TarifKern task runner. PHP tooling runs in the app container.
+DC  := docker compose
+APP := $(DC) exec -T app
+FE  := cd frontend &&
+RK  := cd rust-kernel &&
+
+.PHONY: bootstrap up down arch static test-fast test mutation gates wasm e2e verify data seed spike-ffi
+
+bootstrap:            ## one-time setup: deps, plugins, WASM, frontend build
+	scripts/bootstrap.sh
+
+up:                   ## start the stack and wait until healthy
+	@mkdir -p frontend/dist
+	@$(DC) up -d --wait >/dev/null
+	@$(APP) test -d vendor || $(APP) composer install -q
+
+down:
+	$(DC) down
+
+arch: up              ## layer rules
+	$(APP) vendor/bin/deptrac analyse --fail-on-uncovered --report-uncovered --no-progress
+	$(FE) pnpm run -s arch
+
+static: up            ## types, style, lints
+	$(APP) vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+	$(APP) vendor/bin/php-cs-fixer fix --dry-run --diff -q
+	$(FE) pnpm exec tsc --noEmit
+	$(FE) pnpm exec biome check .
+	$(RK) cargo fmt --check
+	$(RK) cargo clippy -q --all-targets -- -D warnings
+
+test-fast: up         ## unit tests, no database
+	$(APP) vendor/bin/phpunit --testsuite=unit --no-progress
+	$(FE) pnpm exec vitest run --silent
+	$(RK) cargo test -q
+
+test: up              ## unit + PostgreSQL integration
+	$(APP) vendor/bin/phpunit --no-progress
+	$(FE) pnpm exec vitest run --silent
+	$(RK) cargo test -q
+
+mutation: up          ## mutation testing on the domain layer
+	$(APP) php -d pcov.enabled=1 vendor/bin/infection --threads=4 --no-progress --show-mutations --initial-tests-php-options="-d pcov.enabled=1"
+
+gates: up             ## prove the gates fail when they should
+	tests/gates/run.sh
+
+wasm:                 ## build the kernel for the browser
+	$(RK) wasm-pack build --release --target web --out-dir pkg --no-pack
+
+e2e: wasm up          ## build the frontend and drive it in a browser
+	$(FE) pnpm exec vite build
+	$(FE) pnpm exec playwright test
+
+verify: arch static test mutation gates e2e
+	@echo "verify: all gates green"
+
+data:                 ## fetch public data, stage it, write seed SQL
+	cd scripts && uv run fetch_data.py && uv run seed_pipeline.py && uv run pytest -q
+
+seed: up              ## load seed/out/*.sql into the running database
+	@for f in seed/out/*.sql; do echo "loading $$f"; $(DC) exec -T db psql -q -v ON_ERROR_STOP=1 -U tarifkern -d tarifkern < $$f || exit 1; done
+
+spike-ffi: up         ## non-gating: does FFI preload work under worker mode? (ADR 0002)
+	scripts/spike_ffi.sh

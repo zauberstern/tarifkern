@@ -1,0 +1,35 @@
+# Layer rules. A layer may depend only on the layers listed for it.
+# Run with --fail-on-uncovered so a class outside every layer is an error.
+deptrac:
+    paths:
+        - ./src
+    layers:
+        - name: Domain
+          collectors:
+              - { type: classLike, value: '^App\\Domain\\.*' }
+        - name: Application
+          collectors:
+              - { type: classLike, value: '^App\\Application\\.*' }
+        - name: Infrastructure
+          collectors:
+              - { type: classLike, value: '^App\\Infrastructure\\.*' }
+        - name: Presentation
+          collectors:
+              - { type: classLike, value: '^App\\Presentation\\.*' }
+        - name: Bootstrap
+          collectors:
+              - { type: classLike, value: '^App\\Kernel$' }
+        # Framework and library code.
+        - name: Vendor
+          collectors:
+              - { type: classLike, value: '^(Symfony|Psr)\\.*' }
+        # PHP extension classes that do I/O or cross the process boundary.
+        - name: IoExtension
+          collectors:
+              - { type: classLike, value: '^(PDO|PDOStatement|PDOException|Redis|RedisException|FFI|CurlHandle|SplFileObject)(\\.*)?$' }
+    ruleset:
+        Domain: ~
+        Application: [Domain]
+        Infrastructure: [Domain, Application, Vendor, IoExtension]
+        Presentation: [Application, Vendor]
+        Bootstrap: [Vendor]

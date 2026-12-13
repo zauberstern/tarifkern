@@ -1,0 +1,35 @@
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    _instanceof:
+        App\Application\Health\HealthProbe:
+            tags: ['app.health_probe']
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/Kernel.php'
+
+    App\Presentation\Http\:
+        resource: '../src/Presentation/Http/'
+        tags: ['controller.service_arguments']
+
+    App\Application\Health\GetHealth:
+        arguments:
+            $probes: !tagged_iterator app.health_probe
+
+    # Application handlers stay framework-free; they are wired here, not by attribute.
+    App\Application\Smoke\EmitSmokeEventsHandler:
+        tags: ['messenger.message_handler']
+
+    App\Infrastructure\Postgres\PostgresConnection:
+        arguments:
+            $dsn: '%env(DATABASE_DSN)%'
+            $user: '%env(DATABASE_USER)%'
+            $password: '%env(DATABASE_PASSWORD)%'
+
+    App\Infrastructure\Valkey\ValkeyConnection:
+        arguments:
+            $host: '%env(VALKEY_HOST)%'

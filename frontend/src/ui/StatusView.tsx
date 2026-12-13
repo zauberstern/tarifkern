@@ -1,0 +1,112 @@
+import { formatCents } from "./format";
+
+export type CheckState = "pending" | "ok" | "failed";
+
+export type Check = {
+  id: string;
+  label: string;
+  detail: string;
+  state: CheckState;
+};
+
+export type KernelResult = { label: string; cvar95Cents: number; matches: boolean };
+
+type Props = {
+  checks: readonly Check[];
+  kernel: readonly KernelResult[];
+  checkedAt: string | null;
+};
+
+const stateText: Record<CheckState, string> = { pending: "prüft", ok: "ok", failed: "Fehler" };
+const stateColor: Record<CheckState, string> = {
+  pending: "text-wait",
+  ok: "text-good",
+  failed: "text-bad",
+};
+
+export function StatusView({ checks, kernel, checkedAt }: Props) {
+  const failed = checks.filter((c) => c.state === "failed").length;
+  const pending = checks.filter((c) => c.state === "pending").length;
+  const overall: CheckState = failed > 0 ? "failed" : pending > 0 ? "pending" : "ok";
+  const headline =
+    overall === "ok"
+      ? "Alle Systeme arbeiten."
+      : overall === "pending"
+        ? "Prüfung läuft."
+        : `${failed} von ${checks.length} Prüfungen fehlgeschlagen.`;
+
+  return (
+    <main className="mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-16">
+      <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">TarifKern · Gerüst</p>
+      <h1
+        data-testid="overall"
+        data-state={overall}
+        className="mt-3 text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
+      >
+        {headline}
+      </h1>
+      <p className="mt-3 max-w-prose text-muted">
+        Diese Seite prüft die Laufzeitumgebung von Ende zu Ende. Tarife und Preise folgen mit dem ersten
+        Funktionsschnitt.
+      </p>
+
+      <ul className="mt-10 divide-y divide-line border-y border-line">
+        {checks.map((check) => (
+          <li
+            key={check.id}
+            data-testid={`check-${check.id}`}
+            data-state={check.state}
+            className="flex items-baseline justify-between gap-4 py-4"
+          >
+            <div className="min-w-0">
+              <p className="font-medium">{check.label}</p>
+              <p className="mt-0.5 text-sm text-muted">{check.detail}</p>
+            </div>
+            <span className={`shrink-0 font-mono text-sm ${stateColor[check.state]}`}>{stateText[check.state]}</span>
+          </li>
+        ))}
+      </ul>
+
+      <section className="mt-12" aria-labelledby="kernel-heading">
+        <h2 id="kernel-heading" className="text-lg font-semibold">
+          Simulationskern im Browser
+        </h2>
+        <p className="mt-1 max-w-prose text-sm text-muted">
+          10.000 simulierte Jahre je Zeile, gerechnet in WebAssembly. Das Ergebnis muss mit dem nativen Referenzwert auf
+          den Cent übereinstimmen.
+        </p>
+        <div className="mt-4 overflow-hidden rounded-lg border border-line bg-card">
+          {kernel.length === 0 ? (
+            <p className="px-4 py-3 text-sm text-muted">Kern wird geladen …</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="text-left text-muted">
+                <tr className="border-b border-line">
+                  <th className="px-4 py-2.5 font-normal">Szenario</th>
+                  <th className="px-4 py-2.5 text-right font-normal">Schlechteste 5 %</th>
+                  <th className="px-4 py-2.5 text-right font-normal">Referenz</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {kernel.map((row) => (
+                  <tr key={row.label} data-testid="kernel-row" data-matches={row.matches}>
+                    <td className="px-4 py-2.5">{row.label}</td>
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums">{formatCents(row.cvar95Cents)}</td>
+                    <td className={`px-4 py-2.5 text-right font-mono ${row.matches ? "text-good" : "text-bad"}`}>
+                      {row.matches ? "gleich" : "weicht ab"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </section>
+
+      <p className="mt-10 font-mono text-xs text-muted">
+        {checkedAt ? `Stand ${new Date(checkedAt).toLocaleTimeString("de-DE")}` : "Noch kein Ergebnis"} · Demo, kein
+        Versicherungsvermittler
+      </p>
+    </main>
+  );
+}
