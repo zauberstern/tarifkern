@@ -31,6 +31,22 @@ services:
         arguments:
             $carriersUrl: '%env(CARRIERS_URL)%'
 
+    App\Infrastructure\Insurer\HttpCarrierBinder:
+        arguments:
+            $carriersUrl: '%env(CARRIERS_URL)%'
+
+    App\Domain\Binding\SigningKeys:
+        factory: ['App\Domain\Binding\SigningKeys', 'parse']
+        arguments: ['%env(QUOTE_TOKEN_KEYS)%']
+
+    App\Application\Binding\BindPolicy:
+        arguments:
+            $riskLocationSalt: '%env(RISK_LOCATION_SALT)%'
+
+    App\Application\Binding\OutboxProcessor:
+        arguments:
+            $roll: !closure '@App\Infrastructure\Clock\RandomRoll'
+
     App\Infrastructure\Postgres\PostgresConnection:
         arguments:
             $dsn: '%env(DATABASE_DSN)%'

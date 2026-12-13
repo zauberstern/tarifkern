@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Http;
 
+use App\Application\Binding\Wallet;
 use App\Application\QuoteSearch\QuoteEventLog;
 use App\Application\QuoteSearch\SearchEvents;
 use App\Application\QuoteSearch\StartQuoteSearch;
@@ -34,7 +35,7 @@ final readonly class QuoteSearchController
      * log at `eventsUrl` holds the same events for late joiners (ADR 0009).
      */
     #[Route('/api/v1/quotes/searches', methods: ['POST'])]
-    public function start(Request $request, StartQuoteSearch $start): JsonResponse
+    public function start(Request $request, StartQuoteSearch $start, Wallet $wallet): JsonResponse
     {
         try {
             $input = $request->toArray();
@@ -43,9 +44,11 @@ final readonly class QuoteSearchController
         }
         $search = $start($input);
 
+        // A browser that already has a wallet keeps hearing about its contracts.
+        $walletTopic = $wallet->topicFor($request->cookies->getString(BindingController::WALLET_COOKIE) ?: null);
         $this->authorization->setCookie(
             $request,
-            [new Grant([Grant::ACTION_SUBSCRIBE], [$search->topic])],
+            [new Grant([Grant::ACTION_SUBSCRIBE], null === $walletTopic ? [$search->topic] : [$search->topic, $walletTopic])],
             additionalClaims: ['exp' => new \DateTimeImmutable('+'.self::SUBSCRIBER_SECONDS.' seconds')],
         );
 

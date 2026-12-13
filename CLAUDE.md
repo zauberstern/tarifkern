@@ -42,7 +42,7 @@ PHP runs only in the container (host PHP is a different version).
 ## Known constraints
 - Mercure 1.x token rules: issuer and audience must match between `infra/caddy/Caddyfile` and `backend/config/packages/mercure.yaml`. Subscribers use `?match=`, not `?topic=`.
 - Quote events are logged in Valkey and published; the browser POSTs (gets the topic cookie), subscribes, then reads the log and de-duplicates by `seq` (ADR 0009).
-- Messenger consumers do not reload code: `docker compose restart worker` after backend changes (`make e2e` does it).
+- Nothing long-running reloads code or routes: after backend changes clear `var/cache/dev` and restart `app carriers worker outbox` (`make e2e` does both).
 - Carrier simulator is `backend/src/Simulator`, served only by the `carriers` service. The HTTP client drops a response from `stream()` after its first idle-timeout chunk, so the gateway uses the full budget as idle timeout.
 - Dev hub cookie is `mercure_access_token` (plain HTTP cannot use the `__Secure-` default); production over HTTPS should drop the `cookie_name` line.
 - dependency-cruiser needs TypeScript 6 (not 7.0).

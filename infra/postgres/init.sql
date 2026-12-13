@@ -47,20 +47,30 @@ CREATE TABLE quote_snapshots (
     created_at        timestamptz NOT NULL DEFAULT now()
 );
 
--- 4. Binding attempts: idempotency, retries, failures (ADR 0003)
+-- 4. Binding attempts: idempotency, retries, failures (ADR 0003). Each row carries what the
+--    outbox worker needs to bind, so a failed attempt never has to touch the ledger.
+CREATE SEQUENCE binding_fencing_seq;
+
 CREATE TABLE policy_binding_attempts (
-    attempt_id      uuid PRIMARY KEY DEFAULT uuidv7(),
-    idempotency_key uuid NOT NULL UNIQUE,
-    payload_hash    bytea NOT NULL,
-    snapshot_id     uuid NOT NULL REFERENCES quote_snapshots (snapshot_id),
-    policyholder_id uuid NOT NULL,
-    status          text NOT NULL CHECK (status IN ('INITIATED', 'CARRIER_PENDING', 'BOUND', 'FAILED')),
-    failure_reason  text,
-    fencing_token   bigint NOT NULL DEFAULT 0,
-    version         integer NOT NULL DEFAULT 1,
-    created_at      timestamptz NOT NULL DEFAULT now(),
-    updated_at      timestamptz NOT NULL DEFAULT now()
+    attempt_id         uuid PRIMARY KEY DEFAULT uuidv7(),
+    idempotency_key    uuid NOT NULL UNIQUE,
+    payload_hash       bytea NOT NULL,
+    snapshot_id        uuid NOT NULL REFERENCES quote_snapshots (snapshot_id),
+    policyholder_id    uuid NOT NULL,
+    tariff_id          text NOT NULL REFERENCES carrier_tariffs (tariff_id),
+    coverage_line      text NOT NULL CHECK (coverage_line IN ('hausrat', 'wohngebaeude', 'privathaftpflicht')),
+    valid_period       daterange NOT NULL CHECK (NOT isempty(valid_period)),
+    risk_location_hash bytea NOT NULL CHECK (octet_length(risk_location_hash) = 32),
+    status             text NOT NULL CHECK (status IN ('INITIATED', 'CARRIER_PENDING', 'BOUND', 'FAILED')),
+    failure_reason     text,
+    carrier_reference  text,
+    fencing_token      bigint NOT NULL DEFAULT 0,
+    version            integer NOT NULL DEFAULT 1,
+    created_at         timestamptz NOT NULL DEFAULT now(),
+    updated_at         timestamptz NOT NULL DEFAULT now(),
+    CHECK ((status = 'FAILED') = (failure_reason IS NOT NULL))
 );
+CREATE INDEX idx_attempts_holder ON policy_binding_attempts (policyholder_id, created_at DESC);
 
 -- 5. Active policies: bound contracts only; temporal double-insurance guard (§ 78 VVG)
 CREATE TABLE active_policies (

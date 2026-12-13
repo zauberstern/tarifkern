@@ -85,7 +85,7 @@ Every invariant maps to a test or a database constraint.
 
 ### Consistency split
 - **PostgreSQL (ACID):** tariff catalogue, clauses and rules, binding attempts, active policies, policyholders, bound quote snapshots, outbox, advisory chain, public reference data. Bind, chain append and outbox enqueue commit in one transaction.
-- **Valkey (ephemeral):** 300 s normalised quote cache (errors are never cached), Lua circuit breakers, singleflight locks, fencing counter, Messenger transport.
+- **Valkey (ephemeral):** 300 s normalised quote cache (errors are never cached), Lua circuit breakers, singleflight locks, quote event log, Messenger transport. (The fencing counter is a PostgreSQL sequence: it must not reset when the cache does.)
 - **Quotes before bind are stateless.** The server signs the canonical quote payload (HMAC-SHA256, 15-minute expiry). Nothing is written to PostgreSQL while a user browses. A `quote_snapshots` row is written only inside the bind transaction (ADR 0005).
 
 ### DDL notes (`infra/postgres/init.sql` is authoritative)

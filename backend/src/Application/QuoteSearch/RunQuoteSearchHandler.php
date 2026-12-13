@@ -9,10 +9,12 @@ use App\Application\Catalogue\TariffCatalogue;
 use App\Application\Shared\EventPublisher;
 use App\Domain\Advisory\Dominance;
 use App\Domain\Advisory\ParetoSkylineRanker;
+use App\Domain\Binding\QuoteTokenCodec;
 use App\Domain\Pricing\AuditedQuote;
 use App\Domain\Pricing\InconsistentOffer;
 use App\Domain\Pricing\PricingKernel;
 use App\Domain\Pricing\RiskProfile;
+use App\Domain\Shared\ClockPort;
 
 /**
  * Fans one risk out to the carriers and turns what comes back into
@@ -27,6 +29,8 @@ final readonly class RunQuoteSearchHandler
         private QuoteEventLog $log,
         private EventPublisher $publisher,
         private SearchLock $lock,
+        private QuoteTokenCodec $tokens,
+        private ClockPort $clock,
     ) {
     }
 
@@ -57,7 +61,9 @@ final readonly class RunQuoteSearchHandler
             try {
                 foreach ($outcomes as $outcome) {
                     if ($outcome instanceof Quoted) {
-                        $fresh[] = PricingKernel::priceAndAudit($risk, $outcome->tariff, $facts, $outcome->offer);
+                        $quote = PricingKernel::priceAndAudit($risk, $outcome->tariff, $facts, $outcome->offer);
+                        // The token is what the customer brings back to bind: it seals this risk, these figures, this price.
+                        $fresh[] = [$quote, $this->tokens->issue($outcome->tariff->tariffId, $risk, $outcome->offer, $quote->price->gross, $this->clock->now())];
                     } elseif ($outcome instanceof Ineligible) {
                         $declined[] = ['tariffId' => $outcome->tariffId, 'reason' => $outcome->reason];
                     } elseif ($outcome instanceof CarrierFailed) {
@@ -71,9 +77,9 @@ final readonly class RunQuoteSearchHandler
                 continue;
             }
 
-            foreach ($fresh as $quote) {
+            foreach ($fresh as [$quote, $token]) {
                 $quotes[] = $quote;
-                $this->emit($searchId, SearchEvents::QUOTE, $quote->toPayload());
+                $this->emit($searchId, SearchEvents::QUOTE, $quote->toPayload() + ['token' => $token]);
             }
             $cheapest = self::cheapestOnFrontier($quotes);
             if (null !== $cheapest && $cheapest !== $leader) {

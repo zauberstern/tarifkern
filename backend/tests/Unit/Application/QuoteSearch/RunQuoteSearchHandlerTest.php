@@ -12,6 +12,8 @@ use App\Application\QuoteSearch\Ineligible;
 use App\Application\QuoteSearch\Quoted;
 use App\Application\QuoteSearch\RunQuoteSearch;
 use App\Application\QuoteSearch\RunQuoteSearchHandler;
+use App\Domain\Binding\QuoteTokenCodec;
+use App\Domain\Binding\SigningKeys;
 use App\Domain\Pricing\CarrierOffer;
 use App\Domain\Pricing\PricingKernel;
 use App\Domain\Pricing\RatingStep;
@@ -19,6 +21,7 @@ use App\Domain\Pricing\RiskProfile;
 use App\Domain\Pricing\TariffSpec;
 use App\Domain\Shared\BasisPoints;
 use App\Domain\Shared\Cents;
+use App\Tests\Support\FixedClock;
 use App\Tests\Support\InMemorySearch;
 use App\Tests\Support\StubCatalogue;
 use App\Tests\Unit\Domain\Pricing\Sample;
@@ -67,9 +70,14 @@ final class RunQuoteSearchHandlerTest extends TestCase
         };
         $catalogue = new StubCatalogue();
 
-        (new RunQuoteSearchHandler($catalogue, $catalogue, $gateway, $this->search, $this->search, $this->search))(
+        (new RunQuoteSearchHandler($catalogue, $catalogue, $gateway, $this->search, $this->search, $this->search, self::tokens(), new FixedClock()))(
             new RunQuoteSearch(self::ID, Sample::hausratRisk()->toPayload()),
         );
+    }
+
+    private static function tokens(): QuoteTokenCodec
+    {
+        return new QuoteTokenCodec(SigningKeys::parse('k1:unit-test-secret-unit-test-secret-01'));
     }
 
     private static function quoted(TariffSpec $tariff, int $netOffBy = 0): Quoted
@@ -102,6 +110,18 @@ final class RunQuoteSearchHandlerTest extends TestCase
         self::assertSame([1, 2, 3], array_map(static fn (array $p): mixed => $p['data']['seq'], $this->search->published));
         self::assertSame(['https://tarifkern.invalid/searches/'.self::ID], array_values(array_unique(array_column($this->search->published, 'topic'))));
         self::assertSame(array_column($this->search->log[self::ID], 'type'), array_column($this->search->published, 'type'));
+    }
+
+    public function testEveryQuoteCarriesATokenThatSealsItsRiskAndPrice(): void
+    {
+        $this->search([[self::quoted(Sample::hausratTariff('a', 100))]]);
+
+        $quote = $this->search->log[self::ID][0]['data'];
+        self::assertIsString($quote['token']);
+        $sealed = self::tokens()->open($quote['token'], new FixedClock()->now()->modify('+14 minutes'));
+        self::assertSame('a', $sealed->tariffId);
+        self::assertSame(Sample::hausratRisk()->toPayload(), $sealed->risk->toPayload());
+        self::assertSame([$quote['netCents'], $quote['grossCents']], [$sealed->offer->net->value, $sealed->offer->statedGross?->value]);
     }
 
     public function testTheLeaderIsAnnouncedOnlyWhenItChanges(): void
@@ -183,7 +203,7 @@ final class RunQuoteSearchHandlerTest extends TestCase
             }
         };
         try {
-            (new RunQuoteSearchHandler($catalogue, $catalogue, $failing, $this->search, $this->search, $this->search))(new RunQuoteSearch(self::ID, Sample::hausratRisk()->toPayload()));
+            (new RunQuoteSearchHandler($catalogue, $catalogue, $failing, $this->search, $this->search, $this->search, self::tokens(), new FixedClock()))(new RunQuoteSearch(self::ID, Sample::hausratRisk()->toPayload()));
             self::fail('Expected the failure to surface.');
         } catch (\RuntimeException) {
             self::assertArrayNotHasKey(self::ID, $this->search->locks);

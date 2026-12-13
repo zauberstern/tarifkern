@@ -20,6 +20,8 @@ x-backend: &backend
     MERCURE_JWT_SECRET: dev-only-mercure-secret-0123456789abcdef0123456789abcdef
     CARRIERS_URL: http://carriers
     APP_CHAOS: ${APP_CHAOS:-1}
+    QUOTE_TOKEN_KEYS: k1:dev-only-quote-token-secret-0123456789abcdef
+    RISK_LOCATION_SALT: dev-only-risk-location-salt-0123456789
   volumes:
     - ./backend:/app
     - ./infra/caddy/Caddyfile:/etc/tarifkern/Caddyfile:ro
@@ -47,6 +49,14 @@ services:
     restart: unless-stopped
     healthcheck: { disable: true }
     deploy: { replicas: 4 }
+
+  # Sends bind requests to carriers from the transactional outbox and writes the ledger.
+  outbox:
+    <<: *backend
+    command: ["php", "bin/console", "app:outbox:run", "--time-limit=3600"]
+    restart: unless-stopped
+    healthcheck: { disable: true }
+    deploy: { replicas: 2 }
 
   # The eight fictional carriers, in their own process (ADR 0010).
   carriers:

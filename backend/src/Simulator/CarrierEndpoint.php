@@ -9,6 +9,7 @@ use App\Application\Catalogue\TariffCatalogue;
 use App\Application\Chaos\ChaosSwitchboard;
 use App\Domain\Pricing\RiskProfile;
 use Symfony\Component\HttpFoundation\Exception\JsonException;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -85,5 +86,43 @@ final readonly class CarrierEndpoint
         }
 
         return new Response($body, Response::HTTP_OK, ['Content-Type' => $contentType]);
+    }
+
+    /**
+     * Takes the contract. Asking twice for the same attempt gives the same
+     * reference, as a real interface with a client-supplied order id would.
+     */
+    #[Route('/sim/{carrier}/bind', methods: ['POST'], requirements: ['carrier' => '[a-z]{3,20}'])]
+    public function bind(string $carrier, Request $request): Response
+    {
+        if (!isset(Wire::FORMAT_OF[$carrier])) {
+            return new Response('', Response::HTTP_NOT_FOUND);
+        }
+        if ('flaky' === $this->chaos->mode($carrier)) {
+            return new Response('upstream error', Response::HTTP_SERVICE_UNAVAILABLE);
+        }
+        try {
+            $attemptId = $request->toArray()['attemptId'] ?? null;
+        } catch (JsonException) {
+            $attemptId = null;
+        }
+        if (!\is_string($attemptId) || '' === $attemptId) {
+            return new Response('bad request', Response::HTTP_BAD_REQUEST);
+        }
+
+        return new JsonResponse(['reference' => strtoupper(substr($carrier, 0, 3)).'-'.strtoupper(substr(hash('sha256', $carrier.'|'.$attemptId), 0, 10))]);
+    }
+
+    #[Route('/sim/{carrier}/cancel', methods: ['POST'], requirements: ['carrier' => '[a-z]{3,20}'])]
+    public function cancel(string $carrier): Response
+    {
+        if (!isset(Wire::FORMAT_OF[$carrier])) {
+            return new Response('', Response::HTTP_NOT_FOUND);
+        }
+        if ('flaky' === $this->chaos->mode($carrier)) {
+            return new Response('upstream error', Response::HTTP_SERVICE_UNAVAILABLE);
+        }
+
+        return new JsonResponse(['cancelled' => true]);
     }
 }

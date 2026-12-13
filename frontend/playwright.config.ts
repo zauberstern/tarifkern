@@ -25,12 +25,20 @@ export default defineConfig({
       testIgnore: API_SPECS,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
-    // HTTP-level tests run once, after the screens: they flip the shared chaos switches.
+    // HTTP-level tests run once, after the screens and one file after the other:
+    // they flip the chaos switches, which every search in flight would feel.
     {
       name: "api",
-      testMatch: API_SPECS,
+      testMatch: /search\.api\.spec\.ts$/,
       fullyParallel: false,
       dependencies: ["phone-390", "tablet-768", "desktop-1440"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "api-bind",
+      testMatch: /bind\.api\.spec\.ts$/,
+      fullyParallel: false,
+      dependencies: ["api"],
       use: { ...devices["Desktop Chrome"] },
     },
   ],
