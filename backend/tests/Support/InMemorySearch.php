@@ -16,8 +16,9 @@ final class InMemorySearch implements QuoteEventLog, SearchLock, CommandBus, Eve
 {
     /** @var array<string, list<array{seq: int, type: string, data: array<string, mixed>}>> */
     public array $log = [];
-    /** @var array<string, true> */
+    /** @var array<string, string> search id → token of its holder */
     public array $locks = [];
+    private int $issued = 0;
     /** @var list<object> */
     public array $dispatched = [];
     /** @var list<array{topic: string, type: string, data: array<string, mixed>}> */
@@ -41,19 +42,25 @@ final class InMemorySearch implements QuoteEventLog, SearchLock, CommandBus, Eve
         return \array_slice($this->log[$searchId] ?? [], $after);
     }
 
-    public function acquire(string $searchId): bool
+    public function acquire(string $searchId): ?string
     {
         if (isset($this->locks[$searchId])) {
-            return false;
+            return null;
         }
-        $this->locks[$searchId] = true;
 
-        return true;
+        return $this->locks[$searchId] = 'token-'.++$this->issued;
     }
 
-    public function release(string $searchId): void
+    public function confirm(string $searchId, string $token): bool
     {
-        unset($this->locks[$searchId]);
+        return ($this->locks[$searchId] ?? null) === $token;
+    }
+
+    public function release(string $searchId, string $token): void
+    {
+        if ($this->confirm($searchId, $token)) {
+            unset($this->locks[$searchId]);
+        }
     }
 
     public function dispatch(object $message): void

@@ -103,6 +103,19 @@ LINES = {
     },
 }
 
+# Which feature each "not covered" sentence denies (None: a limit, not the absence of a feature).
+# A tariff that gains the feature through a deviation loses the sentence.
+EXCLUDES = {
+    "Fahrraddiebstahl nicht versichert": "fahrraddiebstahl",
+    "Überspannungsschäden nicht versichert": "ueberspannung",
+    "Wertsachen bis 20 % der Versicherungssumme": "wertsachen_erhoeht",
+    "Ableitungsrohre außerhalb des Gebäudes nicht versichert": "ableitungsrohre",
+    "Photovoltaikanlagen nicht versichert": "photovoltaik",
+    "Schlüsselverlust nicht versichert": "schluesselverlust",
+    "Keine Forderungsausfalldeckung": "forderungsausfall",
+    "Schäden durch deliktunfähige Kinder nicht versichert": "deliktunfaehige",
+}
+
 # Individual deviations so the market is not a grid: (carrier, line, tier) → features removed / added.
 DEVIATIONS = {
     ("kranichfeld", "hausrat", "komfort"): (["grobe_fahrlaessigkeit"], []),
@@ -147,7 +160,7 @@ def tariffs() -> list[tuple]:
                         factors,
                         spec["waiver"][tier],
                         {"features": features},
-                        spec["exclusions"][tier],
+                        [sentence for sentence in spec["exclusions"][tier] if EXCLUDES[sentence] not in features],
                     )
                 )
     return rows

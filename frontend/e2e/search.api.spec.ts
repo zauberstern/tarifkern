@@ -52,6 +52,10 @@ test("a search returns at once and every carrier's quotes arrive as numbered eve
   expect(events.filter((e) => e.type === "quote")).toHaveLength(24);
   expect(events.at(-1)?.type).toBe("quote_complete");
   expect(events.at(-1)?.data).toMatchObject({ quoted: 24, degraded: [], declined: [] });
+
+  // A reader who already has everything is still told the search is complete.
+  const tail = await request.get(`${started.eventsUrl}?after=${events.length}`);
+  expect(await tail.json()).toEqual({ events: [], complete: true });
 });
 
 test("two identical searches at the same moment cause one fan-out, and a later one is served from the log", async ({

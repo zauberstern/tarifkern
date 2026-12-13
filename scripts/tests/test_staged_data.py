@@ -196,3 +196,17 @@ def test_no_tariff_charges_more_for_a_higher_deductible():
         assert menu == sorted(set(menu)) and menu[0] == 0
         assert factors[0] == 10_000
         assert all(later <= earlier for earlier, later in itertools.pairwise(factors))
+
+
+def test_no_tariff_excludes_what_it_lists_as_included():
+    from build_catalogue import EXCLUDES, LINES, tariffs
+
+    # Every "not covered" sentence names the feature it denies, so the check cannot be skipped silently.
+    for spec in LINES.values():
+        for sentences in spec["exclusions"].values():
+            for sentence in sentences:
+                assert sentence in EXCLUDES, sentence
+    for row in tariffs():
+        features, exclusions = row[10]["features"], row[11]
+        for sentence in exclusions:
+            assert EXCLUDES[sentence] not in features, (row[0], sentence)

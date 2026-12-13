@@ -36,10 +36,14 @@ final readonly class RunQuoteSearchHandler
 
     public function __invoke(RunQuoteSearch $command): void
     {
+        if (!$this->lock->confirm($command->searchId, $command->lockToken)) {
+            // Waited in the queue past the lock's life; a newer request has started this search over.
+            return;
+        }
         try {
             $this->run($command->searchId, RiskProfile::fromPayload($command->risk));
         } finally {
-            $this->lock->release($command->searchId);
+            $this->lock->release($command->searchId, $command->lockToken);
         }
     }
 

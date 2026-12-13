@@ -10,9 +10,10 @@ namespace App\Application\QuoteSearch;
 final readonly class RunQuoteSearch
 {
     /**
-     * @param array<string, mixed> $risk RiskProfile::toPayload()
+     * @param array<string, mixed> $risk      RiskProfile::toPayload()
+     * @param string               $lockToken the singleflight lock this run was queued under
      */
-    public function __construct(public string $searchId, public array $risk)
+    public function __construct(public string $searchId, public array $risk, public string $lockToken)
     {
     }
 }

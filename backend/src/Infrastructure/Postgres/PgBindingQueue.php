@@ -163,9 +163,8 @@ final readonly class PgBindingQueue implements BindingQueue
     public function giveUp(ClaimedWork $work, string $reason, \DateTimeImmutable $now): void
     {
         $this->transactional(function () use ($work, $reason, $now): void {
-            $this->run("UPDATE outbox_events SET status = 'DEAD_LETTER' WHERE outbox_id = :id", ['id' => $work->outboxId]);
             if (BindingEvents::SUBMIT === $work->type) {
-                $this->run(
+                $failed = $this->run(
                     <<<'SQL'
                         UPDATE policy_binding_attempts
                            SET status = 'FAILED', failure_reason = :reason, version = version + 1, updated_at = :now
@@ -173,7 +172,12 @@ final readonly class PgBindingQueue implements BindingQueue
                         SQL,
                     ['attempt' => $work->attemptId, 'token' => $work->fencingToken, 'reason' => $reason, 'now' => $now->format(self::TIME)],
                 );
+                if (0 === $failed->rowCount()) {
+                    // Another worker has taken the attempt over; the event is theirs to finish or retry.
+                    return;
+                }
             }
+            $this->run("UPDATE outbox_events SET status = 'DEAD_LETTER' WHERE outbox_id = :id AND status = 'PENDING'", ['id' => $work->outboxId]);
         });
     }
 

@@ -39,9 +39,10 @@ final readonly class StartQuoteSearch
 
         $searchId = $risk->canonicalKey();
         $reusable = SearchEvents::isReusable($this->log->read($searchId));
-        if (!$reusable && $this->lock->acquire($searchId)) {
+        $lockToken = $reusable ? null : $this->lock->acquire($searchId);
+        if (null !== $lockToken) {
             $this->log->reset($searchId);
-            $this->bus->dispatch(new RunQuoteSearch($searchId, $risk->toPayload()));
+            $this->bus->dispatch(new RunQuoteSearch($searchId, $risk->toPayload(), $lockToken));
         }
 
         return new StartedSearch($searchId, SearchEvents::topic($searchId), $reusable, $risk->toPayload());

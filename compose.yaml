@@ -43,9 +43,11 @@ services:
 
   # Each consumer runs one search at a time and asks all carriers at once,
   # so the replica count is the number of searches in flight.
+  # --sleep: an idle consumer looks for work every 50 ms instead of Symfony's 1 s,
+  # which would otherwise be added to the first quote after any quiet moment.
   worker:
     <<: *backend
-    command: ["php", "bin/console", "messenger:consume", "async", "--time-limit=3600", "--memory-limit=192M"]
+    command: ["php", "bin/console", "messenger:consume", "async", "--sleep=0.05", "--time-limit=3600", "--memory-limit=192M"]
     restart: unless-stopped
     healthcheck: { disable: true }
     deploy: { replicas: 4 }

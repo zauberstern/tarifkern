@@ -174,6 +174,28 @@ final class BindingTest extends DatabaseTestCase
         self::assertSame($rows, [$this->rows('policyholders'), $this->rows('policy_binding_attempts'), $this->rows('outbox_events')]);
     }
 
+    public function testARetryThatCarriesTheWalletFromTheFirstAnswerIsStillAReplay(): void
+    {
+        // The first answer sets the wallet cookie, so an honest retry arrives with it.
+        $body = $this->body();
+        $first = ($this->bind)(self::KEY_A, $body, null);
+
+        $again = ($this->bind)(self::KEY_A, $body, $first->walletToken);
+
+        self::assertTrue($again->replayed);
+        self::assertSame($first->attemptId, $again->attemptId);
+        self::assertSame(1, $this->countAttemptsFor(self::KEY_A));
+    }
+
+    public function testAReplayPresentedWithAnotherPersonsWalletIsAConflict(): void
+    {
+        $body = $this->body();
+        ($this->bind)(self::KEY_A, $body, null);
+        $other = ($this->bind)(self::KEY_B, $this->body(['address' => ['street' => 'Musterstraße', 'houseNumber' => '77', 'plz' => '60311', 'city' => 'Frankfurt am Main']]), null);
+
+        $this->refused('IDEMPOTENCY_CONFLICT', fn () => ($this->bind)(self::KEY_A, $body, $other->walletToken));
+    }
+
     public function testAReplayReportsTheOutcomeOnceTheAttemptIsBound(): void
     {
         $body = $this->body();
@@ -389,6 +411,39 @@ final class BindingTest extends DatabaseTestCase
         // The slow worker giving up must not fail an attempt it no longer owns.
         $this->queue->giveUp($slow, 'CARRIER_UNAVAILABLE', $later);
         self::assertSame('BOUND', $this->stored($receipt->attemptId)['status']);
+        self::assertSame(['PROCESSED'], $this->outboxStatuses($receipt->attemptId), 'nor reopen its finished event');
+    }
+
+    public function testAWorkerWhoseLeaseRanOutCannotDeadLetterTheEventTheNewWorkerIsStillOn(): void
+    {
+        $receipt = ($this->bind)(self::KEY_A, $this->body(), null);
+        $now = $this->clock->now();
+        $slow = $this->queue->claim($now, $now->modify('+10 seconds'));
+        $later = $now->modify('+11 seconds');
+        $fast = $this->queue->claim($later, $later->modify('+10 seconds'));
+        self::assertNotNull($slow);
+        self::assertNotNull($fast);
+
+        $this->queue->giveUp($slow, 'CARRIER_UNAVAILABLE', $later);
+
+        // Were the event dead now and the new worker to crash, nobody would ever retry the attempt.
+        self::assertSame(['PENDING'], $this->outboxStatuses($receipt->attemptId));
+        self::assertSame('CARRIER_PENDING', $this->stored($receipt->attemptId)['status']);
+
+        $this->queue->giveUp($fast, 'CARRIER_UNAVAILABLE', $later);
+        self::assertSame(['DEAD_LETTER'], $this->outboxStatuses($receipt->attemptId));
+        self::assertSame(['FAILED', 'CARRIER_UNAVAILABLE'], [$this->stored($receipt->attemptId)['status'], $this->stored($receipt->attemptId)['failure_reason']]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function outboxStatuses(string $attemptId): array
+    {
+        $statement = $this->pdo()->prepare('SELECT status FROM outbox_events WHERE aggregate_id = ? ORDER BY created_at, outbox_id');
+        $statement->execute([$attemptId]);
+
+        return array_values(array_map(static fn (mixed $status): string => \is_string($status) ? $status : '', $statement->fetchAll(\PDO::FETCH_COLUMN)));
     }
 
     public function testErasingThePersonLeavesContractsAndKeepsNoPersonalDataAnywhereElse(): void

@@ -34,13 +34,14 @@ final class RunQuoteSearchHandlerTest extends TestCase
     private const string ID = 'search-1';
 
     private InMemorySearch $search;
+    private string $token;
     /** @var \ArrayObject<int, string> */
     private \ArrayObject $rejected;
 
     protected function setUp(): void
     {
         $this->search = new InMemorySearch();
-        $this->search->acquire(self::ID);
+        $this->token = (string) $this->search->acquire(self::ID);
         $this->rejected = new \ArrayObject();
     }
 
@@ -71,7 +72,7 @@ final class RunQuoteSearchHandlerTest extends TestCase
         $catalogue = new StubCatalogue();
 
         (new RunQuoteSearchHandler($catalogue, $catalogue, $gateway, $this->search, $this->search, $this->search, self::tokens(), new FixedClock()))(
-            new RunQuoteSearch(self::ID, Sample::hausratRisk()->toPayload()),
+            new RunQuoteSearch(self::ID, Sample::hausratRisk()->toPayload(), $this->token),
         );
     }
 
@@ -190,7 +191,7 @@ final class RunQuoteSearchHandlerTest extends TestCase
         $this->search([]);
         self::assertArrayNotHasKey(self::ID, $this->search->locks);
 
-        $this->search->acquire(self::ID);
+        $token = (string) $this->search->acquire(self::ID);
         $catalogue = new StubCatalogue();
         $failing = new class implements CarrierGateway {
             public function quoteAll(RiskProfile $risk, array $tariffsByCarrier): iterable
@@ -203,10 +204,23 @@ final class RunQuoteSearchHandlerTest extends TestCase
             }
         };
         try {
-            (new RunQuoteSearchHandler($catalogue, $catalogue, $failing, $this->search, $this->search, $this->search, self::tokens(), new FixedClock()))(new RunQuoteSearch(self::ID, Sample::hausratRisk()->toPayload()));
+            (new RunQuoteSearchHandler($catalogue, $catalogue, $failing, $this->search, $this->search, $this->search, self::tokens(), new FixedClock()))(new RunQuoteSearch(self::ID, Sample::hausratRisk()->toPayload(), $token));
             self::fail('Expected the failure to surface.');
         } catch (\RuntimeException) {
             self::assertArrayNotHasKey(self::ID, $this->search->locks);
         }
+    }
+
+    public function testARunWhoseLockWasTakenOverDoesNothingAndLeavesTheNewHolderAlone(): void
+    {
+        // The message waited in the queue so long that its lock ran out and a second request started over.
+        $this->search->release(self::ID, $this->token);
+        $newHolder = (string) $this->search->acquire(self::ID);
+
+        $this->search([[new CarrierFailed('slowpoke', Degradation::TimedOut)]]);
+
+        self::assertSame([], $this->search->log);
+        self::assertSame([], $this->search->published);
+        self::assertSame([self::ID => $newHolder], $this->search->locks);
     }
 }

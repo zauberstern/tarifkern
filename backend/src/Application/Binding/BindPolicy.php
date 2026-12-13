@@ -54,7 +54,7 @@ final readonly class BindPolicy
         }
         $returningHolder = null === $walletToken ? null : $this->wallets->open($walletToken);
         try {
-            $payloadHash = hash('sha256', CanonicalJson::encode(['body' => $body, 'holder' => $returningHolder]));
+            $payloadHash = hash('sha256', CanonicalJson::encode($body));
         } catch (\InvalidArgumentException) {
             throw Failure::invalid('INVALID_BINDING_REQUEST', 'The request holds values that are not allowed (numbers must be whole).');
         }
@@ -63,7 +63,10 @@ final readonly class BindPolicy
             $this->ledger->serialise($idempotencyKey);
             $known = $this->ledger->attemptByKey($idempotencyKey);
             if (null !== $known) {
-                if (!hash_equals($known->payloadHashHex, $payloadHash)) {
+                // The first answer hands out the wallet, so a retry may come with or without it,
+                // but never with somebody else's.
+                $foreignWallet = null !== $returningHolder && $returningHolder !== $known->policyholderId;
+                if ($foreignWallet || !hash_equals($known->payloadHashHex, $payloadHash)) {
                     throw Failure::conflict('IDEMPOTENCY_CONFLICT', 'This Idempotency-Key was already used for a different request.');
                 }
 

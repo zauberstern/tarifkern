@@ -255,15 +255,32 @@ final class CarrierMeshTest extends DatabaseTestCase
         self::assertSame([], $log->read('test-log'));
     }
 
-    public function testOnlyOneCallerGetsTheSearchLock(): void
+    public function testOnlyOneCallerGetsTheSearchLockAndOnlyItsHolderCanConfirmOrReleaseIt(): void
     {
         $lock = new ValkeySearchLock($this->valkey);
 
-        self::assertTrue($lock->acquire('test-lock'));
-        self::assertFalse($lock->acquire('test-lock'));
-        $lock->release('test-lock');
-        self::assertTrue($lock->acquire('test-lock'));
-        $lock->release('test-lock');
+        $first = $lock->acquire('test-lock');
+        self::assertNotNull($first);
+        self::assertNull($lock->acquire('test-lock'));
+        // Long enough for a message to wait in the queue.
+        self::assertGreaterThan(20_000, $this->valkey->client()->pttl('quotes:lock:test-lock'));
+
+        self::assertFalse($lock->confirm('test-lock', 'someone-else'));
+        $lock->release('test-lock', 'someone-else');
+        self::assertNull($lock->acquire('test-lock'), 'a stranger cannot release it');
+
+        // Once the run starts the lock only has to outlive the carrier budget.
+        self::assertTrue($lock->confirm('test-lock', $first));
+        $remaining = $this->valkey->client()->pttl('quotes:lock:test-lock');
+        self::assertGreaterThan(3_000, $remaining);
+        self::assertLessThanOrEqual(6_000, $remaining);
+
+        $lock->release('test-lock', $first);
+        self::assertFalse($lock->confirm('test-lock', $first));
+        $second = $lock->acquire('test-lock');
+        self::assertNotNull($second);
+        self::assertNotSame($first, $second);
+        $lock->release('test-lock', $second);
     }
 
     public function testChaosSwitchesAreSetListedAndCleared(): void

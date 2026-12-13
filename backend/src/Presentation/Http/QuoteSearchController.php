@@ -69,10 +69,11 @@ final readonly class QuoteSearchController
     #[Route('/api/v1/quotes/searches/{searchId}/events', methods: ['GET'], requirements: ['searchId' => '[0-9a-f]{64}'])]
     public function events(string $searchId, Request $request, QuoteEventLog $log): JsonResponse
     {
-        $events = $log->read($searchId, max(0, $request->query->getInt('after')));
+        // "complete" describes the search, not the slice: it stays true for a reader who already has every event.
+        $all = $log->read($searchId);
 
         return new JsonResponse(
-            ['events' => $events, 'complete' => SearchEvents::isComplete($events)],
+            ['events' => \array_slice($all, max(0, $request->query->getInt('after'))), 'complete' => SearchEvents::isComplete($all)],
             headers: ['Cache-Control' => 'no-store'],
         );
     }

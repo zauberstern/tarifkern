@@ -106,4 +106,14 @@ final class StartQuoteSearchTest extends TestCase
     {
         self::assertFalse(($this->start)(Sample::haftpflichtRisk()->toPayload())->complete);
     }
+
+    public function testTheDispatchedRunCarriesTheTokenOfTheLockItWasGiven(): void
+    {
+        $started = ($this->start)(Sample::hausratRisk()->toPayload());
+
+        $message = $this->search->dispatched[0] ?? null;
+        self::assertInstanceOf(RunQuoteSearch::class, $message);
+        self::assertSame($this->search->locks[$started->searchId], $message->lockToken);
+        self::assertTrue($this->search->confirm($started->searchId, $message->lockToken));
+    }
 }
