@@ -1,0 +1,275 @@
+[
+  {
+    "name": "one tariff is its own frontier",
+    "vectors": [
+      {
+        "id": "a",
+        "v": [
+          100,
+          -50,
+          0,
+          0
+        ]
+      }
+    ],
+    "frontier": [
+      "a"
+    ],
+    "dominated": []
+  },
+  {
+    "name": "cheaper with equal cover wins on price",
+    "vectors": [
+      {
+        "id": "a",
+        "v": [
+          100,
+          -50,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "b",
+        "v": [
+          120,
+          -50,
+          0,
+          0
+        ]
+      }
+    ],
+    "frontier": [
+      "a"
+    ],
+    "dominated": [
+      {
+        "tariffId": "b",
+        "by": "a",
+        "betterOn": [
+          "price"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a trade-off keeps both",
+    "vectors": [
+      {
+        "id": "a",
+        "v": [
+          100,
+          -50,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "b",
+        "v": [
+          120,
+          -80,
+          0,
+          0
+        ]
+      }
+    ],
+    "frontier": [
+      "a",
+      "b"
+    ],
+    "dominated": []
+  },
+  {
+    "name": "equal on everything: the smaller id stays",
+    "vectors": [
+      {
+        "id": "a",
+        "v": [
+          100,
+          -50,
+          1,
+          0
+        ]
+      },
+      {
+        "id": "b",
+        "v": [
+          100,
+          -50,
+          1,
+          0
+        ]
+      }
+    ],
+    "frontier": [
+      "a"
+    ],
+    "dominated": [
+      {
+        "tariffId": "b",
+        "by": "a",
+        "betterOn": []
+      }
+    ]
+  },
+  {
+    "name": "a beaten tariff names a frontier tariff, not another loser",
+    "vectors": [
+      {
+        "id": "a",
+        "v": [
+          130,
+          -50,
+          1,
+          0
+        ]
+      },
+      {
+        "id": "b",
+        "v": [
+          120,
+          -50,
+          1,
+          0
+        ]
+      },
+      {
+        "id": "c",
+        "v": [
+          100,
+          -60,
+          0,
+          0
+        ]
+      }
+    ],
+    "frontier": [
+      "c"
+    ],
+    "dominated": [
+      {
+        "tariffId": "a",
+        "by": "c",
+        "betterOn": [
+          "price",
+          "coverage",
+          "traps"
+        ]
+      },
+      {
+        "tariffId": "b",
+        "by": "c",
+        "betterOn": [
+          "price",
+          "coverage",
+          "traps"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fewer traps and a lower deductible each count",
+    "vectors": [
+      {
+        "id": "a",
+        "v": [
+          100,
+          -50,
+          2,
+          15000
+        ]
+      },
+      {
+        "id": "b",
+        "v": [
+          100,
+          -50,
+          1,
+          15000
+        ]
+      },
+      {
+        "id": "c",
+        "v": [
+          100,
+          -50,
+          2,
+          0
+        ]
+      },
+      {
+        "id": "d",
+        "v": [
+          90,
+          -40,
+          3,
+          30000
+        ]
+      }
+    ],
+    "frontier": [
+      "b",
+      "c",
+      "d"
+    ],
+    "dominated": [
+      {
+        "tariffId": "a",
+        "by": "b",
+        "betterOn": [
+          "traps"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "ids that look like numbers are compared as text, input order does not matter",
+    "vectors": [
+      {
+        "id": "9",
+        "v": [
+          120,
+          -50,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "10",
+        "v": [
+          100,
+          -50,
+          0,
+          0
+        ]
+      },
+      {
+        "id": "100",
+        "v": [
+          100,
+          -50,
+          0,
+          0
+        ]
+      }
+    ],
+    "frontier": [
+      "10"
+    ],
+    "dominated": [
+      {
+        "tariffId": "100",
+        "by": "10",
+        "betterOn": []
+      },
+      {
+        "tariffId": "9",
+        "by": "10",
+        "betterOn": [
+          "price"
+        ]
+      }
+    ]
+  }
+]

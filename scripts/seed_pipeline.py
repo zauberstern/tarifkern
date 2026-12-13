@@ -14,10 +14,13 @@ import zipfile
 
 import brotli
 import duckdb
+import numpy as np
 import polars as pl
+import shapely
 from pypdf import PdfReader
+from pyproj import Transformer
 
-from paths import MANIFEST, RAW, SEED_OUT, STAGED
+from paths import MANIFEST, PLZ_BIN, RAW, SEED_OUT, STAGED
 
 MANIFEST_DATA = tomllib.loads(MANIFEST.read_text())
 
@@ -247,6 +250,142 @@ def zensus_1km(source_id: str) -> pl.DataFrame:
         )
 
 
+# --------------------------------------------------------------------------- PLZ profile
+
+
+def plz_district(centroids: pl.DataFrame, district_keys: set[str]) -> pl.DataFrame:
+    """District (Kreis) per PLZ.
+
+    GeoNames lists each PLZ with the district of every place it serves; the
+    most frequent one wins. A PLZ that GeoNames does not know, or whose code
+    is not a BKA district, takes the district of the nearest PLZ that has one.
+    """
+    with zipfile.ZipFile(raw("geonames_postal_de")) as archive:
+        lines = archive.read("DE.txt").decode("utf-8").splitlines()
+    votes: dict[str, dict[str, int]] = {}
+    for line in lines:
+        fields = line.split("\t")
+        plz, district = fields[1], fields[8]
+        if district in district_keys:
+            votes.setdefault(plz, {})
+            votes[plz][district] = votes[plz].get(district, 0) + 1
+    direct = {plz: max(sorted(counts), key=counts.__getitem__) for plz, counts in votes.items()}
+
+    known = centroids.filter(pl.col("plz").is_in(list(direct)))
+    known_xy = np.column_stack([known["lon"].to_numpy(), known["lat"].to_numpy()])
+    known_plz = known["plz"].to_list()
+    rows = []
+    for plz, lon, lat in centroids.iter_rows():
+        if plz in direct:
+            rows.append((plz, direct[plz], "geonames"))
+            continue
+        scale = np.cos(np.radians(lat))
+        distance = ((known_xy[:, 0] - lon) * scale) ** 2 + (known_xy[:, 1] - lat) ** 2
+        rows.append((plz, direct[known_plz[int(distance.argmin())]], "nearest"))
+    return pl.DataFrame(rows, schema=["plz", "district_key", "district_method"], orient="row")
+
+
+def plz_polygons() -> tuple[list[str], np.ndarray]:
+    collection = json.loads(brotli.decompress(raw("plz_geometry").read_bytes()))
+    codes, shapes = [], []
+    for feature in collection["features"]:
+        plz = next((str(v) for v in feature["properties"].values() if re.fullmatch(r"\d{5}", str(v))), None)
+        if plz is not None:
+            codes.append(plz)
+            shapes.append(shapely.make_valid(shapely.geometry.shape(feature["geometry"])))
+    return codes, np.array(shapes, dtype=object)
+
+
+def cells_to_plz(grid: pl.DataFrame, codes: list[str], tree: shapely.STRtree) -> pl.DataFrame:
+    """PLZ for each 1 km cell: the PLZ polygon containing the cell centre (EPSG:3035 → WGS84)."""
+    to_wgs84 = Transformer.from_crs("EPSG:3035", "EPSG:4326", always_xy=True)
+    lon, lat = to_wgs84.transform(grid["x_mp_1km"].to_numpy(), grid["y_mp_1km"].to_numpy())
+    cell_index, polygon_index = tree.query(shapely.points(lon, lat), predicate="within")
+    matched = pl.DataFrame({"row": cell_index, "plz": [codes[i] for i in polygon_index]}).unique("row", keep="first")
+    return grid.with_row_index("row").join(matched, on="row", how="inner").drop("row")
+
+
+HEATING = {
+    "Fernheizung": "fernheizung",
+    "Etagenheizung": "etagenheizung",
+    "Blockheizung": "blockheizung",
+    "Zentralheizung": "zentralheizung",
+    "Einzel_Mehrraumoefen": "einzeloefen",
+    "keine_Heizung": "keine",
+}
+
+
+def plz_profile(
+    centroids: pl.DataFrame,
+    rain: pl.DataFrame,
+    burglary: pl.DataFrame,
+    age: pl.DataFrame,
+    heating: pl.DataFrame,
+    rent: pl.DataFrame,
+) -> pl.DataFrame:
+    districts = plz_district(centroids, set(burglary["district_key"]))
+    rates = burglary.select(
+        "district_key",
+        pl.col("cases_per_100k").alias("burglary_per_100k"),
+        (pl.col("cases_per_100k").rank("ordinal") * 5 / (pl.len() + 1))
+        .floor()
+        .cast(pl.Int16)
+        .add(1)
+        .alias("burglary_quintile"),
+    )
+
+    codes, shapes = plz_polygons()
+    tree = shapely.STRtree(shapes)
+    old = (
+        cells_to_plz(age, codes, tree)
+        .group_by("plz")
+        .agg(
+            (pl.col("Vor1919").fill_null(0) + pl.col("a1919bis1948").fill_null(0)).sum().alias("old"),
+            pl.col("Insgesamt_Gebaeude").sum().alias("all"),
+        )
+        .filter(pl.col("all") > 0)
+        .select("plz", (pl.col("old") / pl.col("all")).round(3).alias("share_pre1949"))
+    )
+    heat_sums = cells_to_plz(heating, codes, tree).group_by("plz").agg(pl.col(c).fill_null(0).sum() for c in HEATING)
+    dominant = heat_sums.select(
+        "plz",
+        pl.concat_list(list(HEATING))
+        .list.arg_max()
+        .replace_strict(dict(enumerate(HEATING.values())), return_dtype=pl.Utf8)
+        .alias("dominant_heating"),
+    )
+    rents = (
+        cells_to_plz(rent, codes, tree)
+        .group_by("plz")
+        .agg(pl.col("durchschnMieteQM").mean().round(2).alias("mean_rent_sqm"))
+    )
+
+    return (
+        districts.join(rain.select("plz", "rain_class"), on="plz")
+        .join(rates, on="district_key")
+        .join(old, on="plz", how="left")
+        .join(dominant, on="plz", how="left")
+        .join(rents, on="plz", how="left")
+        .sort("plz")
+    )
+
+
+def write_plz_bin(rain: pl.DataFrame) -> int:
+    """Browser lookup table: per PLZ in ascending order, LEB128 of (gap to the previous PLZ × 4 + rain class − 1)."""
+    out = bytearray()
+    previous = 0
+    for plz, rain_class in rain.sort("plz").select("plz", "rain_class").iter_rows():
+        value = (int(plz) - previous) * 4 + (rain_class - 1)
+        previous = int(plz)
+        while value >= 0x80:
+            out.append((value & 0x7F) | 0x80)
+            value >>= 7
+        out.append(value)
+    PLZ_BIN.parent.mkdir(parents=True, exist_ok=True)
+    PLZ_BIN.write_bytes(bytes(out))
+    return len(out)
+
+
 # --------------------------------------------------------------------------- Building index
 
 # Only broker pages publish these; no GDV or Destatis page was found (2026-12-13).
@@ -289,8 +428,24 @@ def main() -> int:
         "13_gdv_clauses.sql", "public_reference_gdv_clauses", clauses, "GDV model wordings (© GDV); local use only"
     )
 
-    for source_id in ("zensus_building_age", "zensus_heating", "zensus_rent"):
-        stage(f"{source_id}_1km", zensus_1km(source_id))
+    grids = {
+        source_id: stage(f"{source_id}_1km", zensus_1km(source_id))
+        for source_id in ("zensus_building_age", "zensus_heating", "zensus_rent")
+    }
+    profile = stage(
+        "plz_profile",
+        plz_profile(
+            centroids, rain, burglary, grids["zensus_building_age"], grids["zensus_heating"], grids["zensus_rent"]
+        ),
+    )
+    write_seed(
+        "15_plz_profile.sql",
+        "public_reference_plz_profile",
+        profile.drop("district_method"),
+        f"{attribution['geonames_postal_de']}; {attribution['bka_pks_2025_districts']}; "
+        f"{attribution['zensus_building_age']}; {attribution['kostra_60min']}; {attribution['plz_geometry']}",
+    )
+    print(f"wrote  plz.bin {write_plz_bin(rain):,} bytes")
 
     write_seed(
         "14_building_index.sql",

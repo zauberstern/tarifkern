@@ -7,11 +7,17 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 CREATE TABLE carrier_tariffs (
     tariff_id             text PRIMARY KEY,
     carrier_code          text NOT NULL,
+    carrier_name          text NOT NULL,
     product_line          text NOT NULL CHECK (product_line IN ('hausrat', 'wohngebaeude', 'privathaftpflicht')),
     tier                  text NOT NULL CHECK (tier IN ('basis', 'komfort', 'premium')),
     tax_regime            text NOT NULL CHECK (tax_regime IN ('standard', 'hausrat', 'gebaeude', 'feuer')),
+    -- hausrat, wohngebaeude: per m² living area and year; privathaftpflicht: per year
     base_rate_cents       bigint NOT NULL CHECK (base_rate_cents > 0),
     deductible_menu_cents bigint[] NOT NULL CHECK (cardinality(deductible_menu_cents) > 0),
+    -- premium factor per menu entry, in basis points; never rises with the deductible (INV-03)
+    deductible_factor_bp  integer[] NOT NULL CHECK (cardinality(deductible_factor_bp) = cardinality(deductible_menu_cents)),
+    -- sum insured per m² from which the carrier waives the underinsurance objection (§ 75 VVG)
+    underinsurance_waiver_cents_per_sqm bigint NOT NULL DEFAULT 65000 CHECK (underinsurance_waiver_cents_per_sqm > 0),
     coverage_json         jsonb NOT NULL,
     exclusions_json       jsonb NOT NULL,
     version               integer NOT NULL DEFAULT 1
@@ -157,6 +163,19 @@ CREATE TABLE public_reference_plz_rain (
     kostra_index  integer NOT NULL,
     mm_60min_100y numeric(6, 1) NOT NULL CHECK (mm_60min_100y > 0),
     rain_class    smallint NOT NULL CHECK (rain_class BETWEEN 1 AND 4)
+);
+
+-- One row per PLZ: district (GeoNames vote), burglary rate (BKA, by district), Zensus 2022 aggregates
+-- from the 1 km cells whose centre lies in the PLZ polygon. Zensus columns are NULL where no cell matched.
+CREATE TABLE public_reference_plz_profile (
+    plz               char(5) PRIMARY KEY CHECK (plz ~ '^[0-9]{5}$'),
+    district_key      char(5) NOT NULL,
+    rain_class        smallint NOT NULL CHECK (rain_class BETWEEN 1 AND 4),
+    burglary_per_100k numeric(10, 2) NOT NULL CHECK (burglary_per_100k >= 0),
+    burglary_quintile smallint NOT NULL CHECK (burglary_quintile BETWEEN 1 AND 5),
+    share_pre1949     numeric(4, 3) CHECK (share_pre1949 BETWEEN 0 AND 1),
+    dominant_heating  text,
+    mean_rent_sqm     numeric(6, 2) CHECK (mean_rent_sqm > 0)
 );
 
 CREATE TABLE public_reference_gdv_clauses (

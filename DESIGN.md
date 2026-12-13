@@ -111,7 +111,7 @@ Every invariant maps to a test or a database constraint.
 ### Quote streaming flow (ADR 0001)
 1. `POST /api/v1/quotes/searches` with the non-personal risk profile → validates, canonicalises, returns `202` with `searchId`, Mercure topic and events URL, and sets a short-lived subscriber cookie scoped to that topic.
 2. The browser opens `EventSource` on the hub for that topic, then fetches the event log once and de-duplicates by sequence number (ADR 0009).
-3. A consumer takes the search, checks cache and singleflight, calls carriers concurrently with `HttpClient::stream()`, recomputes the tax split from each carrier's net premium (a carrier whose stated gross disagrees is rejected as `SchemaRejected`), and logs and publishes `quote`, `carrier_degraded`, `pareto_leader_changed` and `quote_complete` events as results arrive.
+3. A consumer takes the search, checks cache and singleflight, calls carriers concurrently with `HttpClient::stream()`, replays each carrier's stated rating factors from the catalogue base to its net premium and computes the tax itself (an answer that does not add up is rejected as `SchemaRejected`), and logs and publishes `quote`, `carrier_degraded`, `pareto_leader_changed` and `quote_complete` events as results arrive.
 4. A reconnecting or late browser reads the event log again; nothing depends on hub history.
 
 ### Security baseline
@@ -129,7 +129,7 @@ Every invariant maps to a test or a database constraint.
 
 | Module | Layer | Hidden knowledge | Public interface | Path |
 | --- | --- | --- | --- | --- |
-| **StatutoryPricingKernel** | `Domain/Pricing` | Integer-cent split-tax arithmetic, deductible evaluation on discrete menus, trap rules | `PricingKernel::priceAndAudit(RiskProfile, TariffSpec, PlzFacts, Cents $carrierNet): AuditedQuote` | `backend/src/Domain/Pricing/` |
+| **StatutoryPricingKernel** | `Domain/Pricing` | Integer-cent split-tax arithmetic, deductible evaluation on discrete menus, trap rules | `PricingKernel::priceAndAudit(RiskProfile, TariffSpec, ?PlzFacts, CarrierOffer): AuditedQuote` | `backend/src/Domain/Pricing/` |
 | **ParetoAdvisoryEngine** | `Domain/Advisory` | Skyline dominance, explain trees, hash chaining | `ParetoSkylineRanker::rank(...)`, `AdvisoryChain::append(...)` | `backend/src/Domain/Advisory/` |
 | **InsurerMesh** | `Application` + `Infrastructure` | Carrier adapters incl. chaos variants, circuit breakers, singleflight, Mercure publishing | `QuoteSearchHandler::handle(QuoteSearch): void` | `backend/src/Application/QuoteSearch/`, `backend/src/Infrastructure/{Insurer,Valkey,Mercure}/` |
 | **GroundedClauseProver** | `Domain/Rules` + `Infrastructure/Postgres` | Rule AST evaluation, hybrid clause retrieval, verbatim citation check | `VerifyClauseHandler::verify(TariffId, ClaimQuestion): ClauseVerdict` | `backend/src/Domain/Rules/` |

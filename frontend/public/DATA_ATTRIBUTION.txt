@@ -1,0 +1,4 @@
+plz.bin: relative heavy-rain class per German postal code area.
+Rainfall: Deutscher Wetterdienst, KOSTRA-DWD-2020, doi:10.5676/DWD/KOSTRA-DWD-2020 (CC BY 4.0).
+Postal code areas: © OpenStreetMap contributors, via yetzt/postleitzahlen 2026.02 (ODbL 1.0).
+The classes are national quartiles of the 60-minute, 100-year rainfall depth. They are not ZÜRS zones.

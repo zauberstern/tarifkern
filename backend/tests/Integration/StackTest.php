@@ -41,7 +41,7 @@ final class StackTest extends KernelTestCase
         try {
             $pdo->exec(<<<'SQL'
                 INSERT INTO carrier_tariffs VALUES
-                    ('t-test', 'nordlicht', 'hausrat', 'basis', 'hausrat', 1000, '{0,15000}', '{}', '{}');
+                    ('t-test', 'testcarrier', 'Testcarrier', 'hausrat', 'basis', 'hausrat', 1000, '{0,15000}', '{10000,9000}', 65000, '{}', '{}');
                 INSERT INTO quote_snapshots (snapshot_id, quote_token_hash, tariff_id, risk_profile_json,
                         net_cents, vers_tax_cents, fire_tax_cents, gross_cents, deductible_cents, explain_tree_json, warnings_json)
                     VALUES ('00000000-0000-7000-8000-000000000001', '\x01', 't-test', '{}', 10000, 1615, 285, 11900, 0, '{}', '[]');

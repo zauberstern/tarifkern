@@ -1,5 +1,6 @@
 """Checks on staged data. Run after fetch_data.py and seed_pipeline.py."""
 
+import itertools
 import json
 import re
 import tomllib
@@ -106,6 +107,7 @@ def test_seed_files_replace_their_tables_atomically():
         "12_plz_rain.sql",
         "13_gdv_clauses.sql",
         "14_building_index.sql",
+        "15_plz_profile.sql",
     ]
     for seed in seeds:
         text = seed.read_text()
@@ -134,3 +136,63 @@ def test_court_decision_dump_has_the_segmented_fields():
     keys = set().union(*sample)
     assert {"tenor", "tatbestand"} <= keys
     assert any(key.startswith("entscheidungsgr") for key in keys)
+
+
+def test_almost_every_plz_gets_its_district_directly_and_all_get_one():
+    profile = staged("plz_profile")
+    assert profile.height == staged("plz_centroids").height
+    assert profile["district_key"].null_count() == 0
+    assert set(profile["district_key"]) <= set(staged("bka_burglary")["district_key"])
+    assert (profile["district_method"] == "geonames").mean() >= 0.99
+
+
+def test_known_plz_land_in_their_districts():
+    profile = {row["plz"]: row for row in staged("plz_profile").iter_rows(named=True)}
+    assert profile["60311"]["district_key"] == "06412"  # Frankfurt am Main
+    assert profile["80331"]["district_key"] == "09162"  # München
+    assert profile["10115"]["district_key"] == "11000"  # Berlin
+    assert profile["01067"]["district_key"] == "14612"  # Dresden
+
+
+def test_zensus_aggregates_are_plausible_and_rarely_missing():
+    profile = staged("plz_profile")
+    assert profile["share_pre1949"].null_count() / profile.height < 0.01
+    assert profile["share_pre1949"].drop_nulls().is_between(0, 1).all()
+    assert profile["mean_rent_sqm"].drop_nulls().is_between(2, 40).all()
+    assert set(profile["burglary_quintile"]) == {1, 2, 3, 4, 5}
+
+
+def test_browser_plz_table_decodes_to_the_rain_classes():
+    from paths import PLZ_BIN
+
+    data = PLZ_BIN.read_bytes()
+    decoded, plz, value, shift = {}, 0, 0, 0
+    for byte in data:
+        value |= (byte & 0x7F) << shift
+        shift += 7
+        if byte < 0x80:
+            plz += value >> 2
+            decoded[f"{plz:05d}"] = (value & 3) + 1
+            value = shift = 0
+    assert decoded == dict(staged("plz_rain").select("plz", "rain_class").iter_rows())
+    assert len(data) < 14_000
+
+
+def test_fictional_carriers_do_not_share_a_name_with_a_supervised_insurer():
+    from build_catalogue import CARRIERS, tariffs
+
+    real = " ".join(staged("bafin_complaints")["insurer_name"].str.to_lowercase().to_list())
+    for code, name, *_ in CARRIERS:
+        assert code not in real, code
+        assert name.split()[0].lower() not in real, name
+    assert len(tariffs()) == 72
+
+
+def test_no_tariff_charges_more_for_a_higher_deductible():
+    from build_catalogue import tariffs
+
+    for row in tariffs():
+        menu, factors = row[7], row[8]
+        assert menu == sorted(set(menu)) and menu[0] == 0
+        assert factors[0] == 10_000
+        assert all(later <= earlier for earlier, later in itertools.pairwise(factors))
