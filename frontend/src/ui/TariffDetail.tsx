@@ -1,0 +1,100 @@
+import { formatCents } from "./format";
+import { ExplainTree, PriceSummary } from "./PriceBreakdown";
+import { buttonPrimary } from "./Shell";
+import { FEATURE, OBJECTIVE, TIER, TRAP_TITLE, trapBody } from "./text";
+import type { QuoteView } from "./types";
+
+export function TariffDetail({ quote, onSelect }: { quote: QuoteView; onSelect: () => void }) {
+  return (
+    <div className="mt-8 space-y-10">
+      <section aria-labelledby="price-heading">
+        <h2 id="price-heading" className="text-lg font-semibold">
+          Beitrag
+        </h2>
+        <div className="mt-3">
+          <PriceSummary
+            net={quote.netCents}
+            insuranceTax={quote.insuranceTaxCents}
+            fireTax={quote.fireTaxCents}
+            gross={quote.grossCents}
+          />
+        </div>
+        <p className="mt-2 text-sm text-muted">
+          {quote.deductibleCents === 0
+            ? "Ohne Selbstbeteiligung."
+            : `Selbstbeteiligung ${formatCents(quote.deductibleCents)} je Schaden.`}{" "}
+          {quote.best
+            ? "Kein anderes Angebot ist in allen Punkten mindestens gleich gut."
+            : quote.beatenBy !== null
+              ? `${quote.beatenBy.carrierName} ${TIER[quote.beatenBy.tier] ?? quote.beatenBy.tier} ist besser bei ${quote.beatenBy.betterOn.map((o) => OBJECTIVE[o] ?? o).join(", ")} und nirgends schlechter.`
+              : ""}
+        </p>
+      </section>
+
+      {quote.warnings.length === 0 ? null : (
+        <section aria-labelledby="warnings-heading">
+          <h2 id="warnings-heading" className="text-lg font-semibold">
+            Hinweise
+          </h2>
+          <ul className="mt-3 space-y-3">
+            {quote.warnings.map((warning) => (
+              <li
+                key={warning.code}
+                data-testid="trap"
+                data-code={warning.code}
+                className="rounded-lg border border-wait/40 bg-wait/8 px-4 py-3"
+              >
+                <p className="font-medium">{TRAP_TITLE[warning.code] ?? warning.code}</p>
+                <p className="mt-1 text-sm text-muted">{trapBody(warning.code, warning.figures)}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section aria-labelledby="cover-heading">
+        <h2 id="cover-heading" className="text-lg font-semibold">
+          Leistungen
+        </h2>
+        <p className="mt-1 text-sm text-muted">
+          Leistungswert {quote.coverageScore} von 100 nach offengelegter Gewichtung.
+        </p>
+        <ul className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+          {quote.features.map((feature) => (
+            <li key={feature} className="flex gap-2">
+              <span aria-hidden="true" className="text-good">
+                ✓
+              </span>
+              {FEATURE[feature] ?? feature}
+            </li>
+          ))}
+          {quote.exclusions.map((exclusion) => (
+            <li key={exclusion} className="flex gap-2 text-muted">
+              <span aria-hidden="true" className="text-bad">
+                –
+              </span>
+              {exclusion}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="explain-heading">
+        <h2 id="explain-heading" className="text-lg font-semibold">
+          So entsteht der Preis
+        </h2>
+        <p className="mt-1 max-w-prose text-sm text-muted">
+          Der Versicherer nennt Grundbeitrag und Faktoren. Wir rechnen jeden Schritt nach und berechnen die Steuer
+          selbst; stimmt eine Zahl nicht, erscheint das Angebot nicht.
+        </p>
+        <div className="mt-3">
+          <ExplainTree node={quote.explain} />
+        </div>
+      </section>
+
+      <button type="button" onClick={onSelect} className={`${buttonPrimary} w-full sm:w-auto`}>
+        Diesen Tarif abschließen
+      </button>
+    </div>
+  );
+}

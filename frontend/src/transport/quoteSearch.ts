@@ -58,6 +58,7 @@ const EVENT_TYPES = ["quote", "carrier_degraded", "pareto_leader_changed", "quot
 const POLL_MS = 400;
 
 type Started = { searchId: string; topic: string; hub: string; eventsUrl: string };
+export type SearchStarted = { searchId: string };
 type Problem = { errorCode?: string; detail?: string };
 
 export class SearchRefused extends Error {
@@ -79,6 +80,8 @@ export function runQuoteSearch(
   risk: RiskPayload,
   onEvent: (event: SearchEvent) => void,
   onError: (error: Error) => void,
+  advisorySession?: string,
+  onStarted?: (started: SearchStarted) => void,
 ): () => void {
   let source: EventSource | null = null;
   let poll: ReturnType<typeof setTimeout> | null = null;
@@ -127,7 +130,11 @@ export function runQuoteSearch(
 
   fetch("/api/v1/quotes/searches", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...(advisorySession === undefined ? {} : { "Advisory-Session": advisorySession }),
+    },
     body: JSON.stringify(risk),
   })
     .then(async (response) => {
@@ -141,6 +148,7 @@ export function runQuoteSearch(
       if (stopped) {
         return;
       }
+      onStarted?.({ searchId: started.searchId });
       source = new EventSource(`${started.hub}?match=${encodeURIComponent(started.topic)}`, { withCredentials: true });
       for (const type of EVENT_TYPES) {
         source.addEventListener(type, (message) => {

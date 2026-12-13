@@ -1,0 +1,159 @@
+import { expect, test } from "@playwright/test";
+import { expectSound, fillIntake, randomSumEuro, watch } from "./support";
+
+test("from four answers to a contract and a verifiable receipt", async ({ page }, testInfo) => {
+  const { errors, layoutShift } = await watch(page);
+
+  if (testInfo.project.name === "phone-390") {
+    // A phone on a mid-range mobile connection.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: 40,
+      downloadThroughput: (9_000_000 / 8) | 0,
+      uploadThroughput: (3_000_000 / 8) | 0,
+    });
+  }
+
+  // Intake: the rain class appears from the local table once five digits are typed.
+  await page.goto("/");
+  await expect(page.getByTestId("rain-badge")).toHaveAttribute("data-rain", "");
+  await page.getByLabel("Postleitzahl").fill("6031");
+  await expect(page.getByTestId("rain-badge")).toHaveAttribute("data-rain", "");
+  await page.getByLabel("Postleitzahl").fill("60311");
+  await expect(page.getByTestId("rain-badge")).toHaveAttribute("data-rain", /^[1-4]$/);
+  await expect(page.getByTestId("rain-badge")).toContainText("Starkregen");
+
+  // 60 m² at 650 EUR needs 39.000 EUR; less is flagged before anything is sent.
+  await page.getByLabel("Wohnfläche in m²").fill("60");
+  await page.getByLabel("Versicherungssumme in Euro").fill("20000");
+  await expect(page.getByTestId("sum-note")).toContainText("39.000,00 €");
+  await page.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(page.getByLabel("Versicherungssumme in Euro")).toHaveValue("39000");
+  await fillIntake(page, 60, randomSumEuro());
+  await expectSound(page, "intake");
+
+  // Comparison: the first quote is on screen quickly, all 24 follow.
+  await page.getByRole("button", { name: "Tarife vergleichen" }).click();
+  const asked = Date.now();
+  await expect(page.getByTestId("quote-row").first()).toBeVisible();
+  const firstQuoteMs = Date.now() - asked;
+  await expect(page.getByTestId("quote-progress")).toContainText("24 Angebote");
+  await expect(page.getByTestId("quote-row")).toHaveCount(24);
+  expect(firstQuoteMs, "time to first quote").toBeLessThan(800);
+
+  // Sorted by price; "Beste Wahl" marks the undominated ones.
+  const prices = (await page.getByTestId("quote-price").allInnerTexts()).map((t) => Number(t.replace(/[^\d]/g, "")));
+  expect(prices).toEqual([...prices].sort((a, b) => a - b));
+  const best = await page.locator('[data-testid="quote-row"][data-best="true"]').count();
+  expect(best).toBeGreaterThan(0);
+  expect(best).toBeLessThan(24);
+  await page.getByLabel("Nur beste Wahl").check();
+  await expect(page.getByTestId("quote-row")).toHaveCount(best);
+  await page.getByLabel("Nur beste Wahl").uncheck();
+  await expectSound(page, "comparison");
+
+  // Detail: the tree of price steps adds up to the price in the list.
+  const row = page.getByTestId("quote-row").first();
+  const listPrice = await row.getByTestId("quote-price").innerText();
+  await row.getByRole("link", { name: /Details/ }).click();
+  await expect(page.getByTestId("price-gross")).toHaveText(listPrice);
+  await expect(page.getByTestId("explain-tree")).toContainText("Grundbeitrag laut Tarif");
+  await expect(page.getByTestId("explain-tree")).toContainText("Versicherungsteuer");
+  await expectSound(page, "tariff");
+
+  // Checkout: empty form is refused in the browser, a double tap binds once.
+  await page.getByRole("button", { name: "Diesen Tarif abschließen" }).click();
+  await expect(page.getByTestId("price-gross")).toHaveText(listPrice);
+  await page.getByRole("button", { name: /abschließen/ }).click();
+  await expect(page.getByText("Bitte Vornamen angeben.")).toBeVisible();
+  await page.getByLabel("Vorname").fill("Erika");
+  await page.getByLabel("Nachname").fill("Mustermann");
+  await page.getByLabel("Geburtsdatum").fill("1990-04-12");
+  await page.getByLabel("E-Mail").fill("erika.mustermann@example.org");
+  await page.getByLabel("Straße").fill(`Prüfweg ${testInfo.project.name}`);
+  await page.getByLabel("Hausnummer").fill(String(1 + Math.floor(Math.random() * 9_000)));
+  await page.getByLabel("Ort").fill("Frankfurt am Main");
+  await expectSound(page, "checkout");
+
+  const binds: number[] = [];
+  page.on("response", (response) => {
+    if (response.url().endsWith("/api/v1/bindings")) {
+      binds.push(response.status());
+    }
+  });
+  await page.getByRole("button", { name: /abschließen/ }).dblclick();
+
+  // Wallet: exactly one contract, at the price that was shown.
+  await expect(page.getByTestId("policy")).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.getByTestId("policy")).toContainText(listPrice);
+  await expect(page.getByTestId("policy")).toContainText(/TK-[0-9A-F]{12}/i);
+  await expect(page.getByTestId("attempt")).toHaveCount(0);
+  expect(binds.filter((status) => status === 202)).toHaveLength(1);
+  await expectSound(page, "wallet");
+
+  // Receipt: the browser recomputes the chain itself.
+  await page.getByRole("link", { name: "Beratungsbeleg ansehen" }).click();
+  await expect(page.getByTestId("chain-check")).toHaveAttribute("data-state", "intact");
+  const types = await page
+    .getByTestId("receipt-event")
+    .evaluateAll((items) => items.map((i) => i.getAttribute("data-type")));
+  expect(types[0]).toBe("RISK_INTAKE");
+  expect(types).toContain("QUOTES_PRESENTED");
+  expect(types.at(-1)).toBe("BIND_DECISION");
+  await expect(page.locator("main")).not.toContainText("Mustermann");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Beleg als JSON speichern" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^tarifkern-beleg-.+\.json$/);
+  await expectSound(page, "receipt");
+  const receiptUrl = page.url();
+
+  // Erasure: the person goes, contract and receipt stay intact.
+  await page.getByRole("link", { name: "Verträge" }).click();
+  await page.getByRole("button", { name: "Meine persönlichen Daten löschen" }).click();
+  await expect(page.getByTestId("erased-note")).toBeVisible();
+  await expect(page.getByTestId("policy")).toHaveCount(1);
+  await page.goto(receiptUrl);
+  await expect(page.getByTestId("chain-check")).toHaveAttribute("data-state", "intact");
+
+  expect(await layoutShift(), "cumulative layout shift").toBeLessThanOrEqual(0.01);
+  expect(errors).toEqual([]);
+});
+
+test("the comparison page does not shift while quotes arrive", async ({ page }) => {
+  const { errors, layoutShift } = await watch(page);
+  await page.goto("/");
+  await fillIntake(page, 85, randomSumEuro());
+  await page.getByRole("button", { name: "Tarife vergleichen" }).click();
+  await expect(page.getByTestId("quote-progress")).toContainText("24 Angebote");
+  // Let late paints settle before reading the total.
+  await page.waitForTimeout(600);
+  expect(await layoutShift()).toBeLessThanOrEqual(0.01);
+  expect(errors).toEqual([]);
+});
+
+test("wrong input is explained in the form and nothing is sent", async ({ page }) => {
+  let searches = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/v1/quotes/searches")) {
+      searches += 1;
+    }
+  });
+  await page.goto("/");
+  await page.getByLabel("Postleitzahl").fill("00000");
+  await expect(page.getByTestId("rain-badge")).toContainText("nicht vergeben");
+  await page.getByRole("button", { name: "Tarife vergleichen" }).click();
+  await expect(page.getByText("Bitte 10 bis 1.000 m² angeben.")).toBeVisible();
+  await expect(page.getByText("Bitte 5.000 bis 1.000.000 Euro angeben.")).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  expect(searches).toBe(0);
+});
+
+test("pages that need an earlier step lead back to the start", async ({ page }) => {
+  for (const path of ["/vergleich", "/abschluss", "/tarif/nordlicht-hausrat-basis", "/gibt-es-nicht"]) {
+    await page.goto(path);
+    await expect(page.getByRole("button", { name: "Tarife vergleichen" })).toBeVisible();
+  }
+  await page.goto("/vertraege");
+  await expect(page.getByTestId("wallet-status")).toContainText("Noch kein Vertrag");
+});

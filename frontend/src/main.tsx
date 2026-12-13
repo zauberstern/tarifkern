@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { StatusScreen } from "./app/StatusScreen";
+import { App } from "./app/App";
 import "./styles.css";
 
 const root = document.getElementById("root");
@@ -9,6 +9,6 @@ if (!root) {
 }
 createRoot(root).render(
   <StrictMode>
-    <StatusScreen />
+    <App />
   </StrictMode>,
 );

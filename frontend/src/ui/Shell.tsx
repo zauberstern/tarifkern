@@ -1,0 +1,59 @@
+import type { ReactNode } from "react";
+import { Link, NavLink } from "react-router";
+
+const nav = [
+  { to: "/", label: "Vergleich" },
+  { to: "/vertraege", label: "Verträge" },
+];
+
+/** Page frame: wordmark, two destinations, and the standing note that this is a demo. */
+export function Shell({ children }: { children: ReactNode }) {
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-5 sm:px-8">
+      <header className="flex items-baseline justify-between gap-4 border-b border-line py-5">
+        <Link to="/" className="font-mono text-sm uppercase tracking-[0.18em] text-ink">
+          TarifKern
+        </Link>
+        <nav aria-label="Hauptnavigation" className="flex gap-5 text-sm">
+          {nav.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end
+              className={({ isActive }) =>
+                `underline-offset-4 hover:underline ${isActive ? "text-ink underline" : "text-muted"}`
+              }
+            >
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
+      {/* At least one screen high: the footer starts below the fold, so content that loads later never moves it in view. */}
+      <main className="min-h-dvh flex-1 py-8 sm:py-12">{children}</main>
+      <footer className="border-t border-line py-5 font-mono text-xs text-muted">
+        Demo mit erfundenen Versicherern · kein Versicherungsvermittler ·{" "}
+        <Link to="/status" className="underline underline-offset-4">
+          Systemstatus
+        </Link>
+      </footer>
+    </div>
+  );
+}
+
+export function PageTitle({ eyebrow, title, lead }: { eyebrow: string; title: string; lead?: string }) {
+  return (
+    <div>
+      <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">{eyebrow}</p>
+      <h1 className="mt-3 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">{title}</h1>
+      {lead === undefined ? null : <p className="mt-3 max-w-prose text-muted">{lead}</p>}
+    </div>
+  );
+}
+
+export const buttonPrimary =
+  "inline-flex min-h-11 items-center justify-center rounded-md bg-ink px-5 text-sm font-medium text-paper transition-colors hover:bg-ink/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50";
+export const buttonQuiet =
+  "inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-card px-4 text-sm font-medium text-ink transition-colors hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50";
+export const fieldInput =
+  "mt-1.5 block min-h-11 w-full rounded-md border border-line bg-card px-3 text-base text-ink placeholder:text-muted focus-visible:border-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink aria-[invalid=true]:border-bad";

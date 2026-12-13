@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const API_SPECS = /\.api\.spec\.ts$/;
+/** Specs that must not run beside the screens: HTTP-only ones and those that flip shared switches. */
+const API_SPECS = /\.(api|serial)\.spec\.ts$/;
 
 /** Runs against the Compose stack, which serves the built frontend on :8080. */
 export default defineConfig({
@@ -28,10 +29,17 @@ export default defineConfig({
     // HTTP-level tests run once, after the screens and one file after the other:
     // they flip the chaos switches, which every search in flight would feel.
     {
+      name: "chaos-ui",
+      testMatch: /chaos\.serial\.spec\.ts$/,
+      fullyParallel: false,
+      dependencies: ["phone-390", "tablet-768", "desktop-1440"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 }, hasTouch: true },
+    },
+    {
       name: "api",
       testMatch: /search\.api\.spec\.ts$/,
       fullyParallel: false,
-      dependencies: ["phone-390", "tablet-768", "desktop-1440"],
+      dependencies: ["chaos-ui"],
       use: { ...devices["Desktop Chrome"] },
     },
     {

@@ -9,7 +9,7 @@ test("the whole stack answers through the browser", async ({ page }) => {
   });
   page.on("pageerror", (error) => consoleErrors.push(error.message));
 
-  await page.goto("/");
+  await page.goto("/status");
 
   // PostgreSQL, Valkey and the Mercure hub report healthy.
   for (const id of ["postgres", "valkey", "mercure"]) {
