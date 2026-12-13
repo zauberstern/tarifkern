@@ -1,11 +1,15 @@
 # Source this file from your shell profile:  source ~/code/tarifkern/scripts/ai/deepseek.sh
-# Requires DEEPSEEK_API_KEY in your environment. Nothing here stores the key.
+# Key: DEEPSEEK_API_KEY from the environment, else ~/.config/deepseek/key (chmod 600).
+# Never put the key in this file; it is tracked by git.
 # Both functions send the code they read to DeepSeek's servers.
 # Variables follow DeepSeek's Claude Code integration guide.
 
 _ds_env() {
+  if [ -z "${DEEPSEEK_API_KEY:-}" ] && [ -r "$HOME/.config/deepseek/key" ]; then
+    DEEPSEEK_API_KEY=$(tr -d '[:space:]' < "$HOME/.config/deepseek/key")
+  fi
   if [ -z "${DEEPSEEK_API_KEY:-}" ]; then
-    echo "DEEPSEEK_API_KEY is not set." >&2
+    echo "No DeepSeek key: set DEEPSEEK_API_KEY or create ~/.config/deepseek/key." >&2
     return 1
   fi
 }
