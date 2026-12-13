@@ -1,12 +1,16 @@
+import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { breakEvenYears, recommend, totalCostCents } from "../kernel/deductibleAdvice";
 import type { RiskPayload } from "../transport/quoteSearch";
+import { type AdvisorRow, type BreakEven, DeductibleAdvisor } from "../ui/DeductibleAdvisor";
 import { PageTitle } from "../ui/Shell";
 import { TariffDetail } from "../ui/TariffDetail";
 import { TIER } from "../ui/text";
 import { toQuoteViews } from "./quoteViews";
 import { choose } from "./ResultsScreen";
 import { useQuoteSearch } from "./searchStore";
-import { recallRisk } from "./session";
+import { recallRisk, rememberRisk } from "./session";
+import { useDeductibleAdvice } from "./useDeductibleAdvice";
 
 export function TariffScreen() {
   const risk = recallRisk();
@@ -19,6 +23,26 @@ function Tariff({ risk }: { risk: RiskPayload }) {
   const search = useQuoteSearch(risk);
   const view = toQuoteViews(search.quotes, "price", false).find((q) => q.tariffId === tariffId);
   const quote = search.quotes.find((q) => q.tariffId === tariffId);
+  const advice = useDeductibleAdvice(quote, risk);
+  const [caution, setCaution] = useState(50);
+
+  const options = advice.kind === "ready" ? advice.options : [];
+  const recommended = recommend(options, caution);
+  const rows: AdvisorRow[] = options.map((option) => ({
+    ...option,
+    totalCents: totalCostCents(option, caution),
+    recommended: option.deductibleCents === recommended?.deductibleCents,
+    current: option.deductibleCents === quote?.deductibleCents,
+  }));
+  const breakEvens: BreakEven[] = options.slice(1).map((higher, i) => {
+    const lower = options[i] ?? higher;
+    return {
+      fromCents: lower.deductibleCents,
+      toCents: higher.deductibleCents,
+      savingCents: lower.grossCents - higher.grossCents,
+      years: breakEvenYears(lower, higher),
+    };
+  });
 
   if (view === undefined || quote === undefined) {
     return (
@@ -47,8 +71,21 @@ function Tariff({ risk }: { risk: RiskPayload }) {
       <PageTitle eyebrow={`Hausrat · ${TIER[view.tier] ?? view.tier}`} title={view.carrierName} />
       <TariffDetail
         quote={view}
+        advisor={
+          <DeductibleAdvisor
+            state={advice.kind}
+            rows={rows}
+            breakEvens={breakEvens}
+            caution={caution}
+            onCaution={setCaution}
+            onRequote={(deductibleCents) => {
+              rememberRisk({ ...risk, deductible: deductibleCents });
+              navigate("/vergleich");
+            }}
+          />
+        }
         onSelect={() => {
-          choose(quote, risk);
+          choose(quote, risk, recommended?.deductibleCents);
           navigate("/abschluss");
         }}
       />

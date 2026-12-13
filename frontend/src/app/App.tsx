@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { Shell } from "../ui/Shell";
+import { AssumptionsScreen } from "./AssumptionsScreen";
 import { CheckoutScreen } from "./CheckoutScreen";
 import { IntakeScreen } from "./IntakeScreen";
 import { ReceiptScreen } from "./ReceiptScreen";
@@ -25,6 +26,7 @@ export function App() {
                 <Route path="/abschluss" element={<CheckoutScreen />} />
                 <Route path="/vertraege" element={<WalletScreen />} />
                 <Route path="/beleg/:sessionId" element={<ReceiptScreen />} />
+                <Route path="/annahmen" element={<AssumptionsScreen />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </Shell>

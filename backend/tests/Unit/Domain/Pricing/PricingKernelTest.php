@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Domain\Pricing;
 
+use App\Domain\Pricing\AuditedQuote;
 use App\Domain\Pricing\CarrierOffer;
+use App\Domain\Pricing\DeductibleOption;
 use App\Domain\Pricing\InconsistentOffer;
+use App\Domain\Pricing\MenuPrice;
 use App\Domain\Pricing\PricingKernel;
 use App\Domain\Pricing\RatingStep;
 use App\Domain\Shared\BasisPoints;
@@ -158,6 +161,38 @@ final class PricingKernelTest extends TestCase
             'features' => ['glasbruch', 'grobe_fahrlaessigkeit', 'elementar'],
             'exclusions' => [],
             'warnings' => [['code' => 'UNDERINSURANCE', 'figures' => ['requiredSumCents' => 39_000_00, 'payoutRatioBp' => 6_666]]],
+            'deductibleMenu' => [
+                ['deductibleCents' => 0, 'grossCents' => 11_567],
+                ['deductibleCents' => 15_000, 'grossCents' => 10_758],
+                ['deductibleCents' => 30_000, 'grossCents' => 10_179],
+            ],
         ], $payload);
+    }
+
+    public function testEveryMenuPriceIsWhatTheSameOfferWouldCostWithThatDeductible(): void
+    {
+        mt_srand(11);
+        for ($round = 0; $round < 100; ++$round) {
+            $tariff = Sample::hausratTariff(ratePerSqm: mt_rand(80, 300));
+            $loading = BasisPoints::of(mt_rand(8_000, 14_000));
+            $area = mt_rand(10, 300);
+            $quoteFor = static function (int $deductible) use ($tariff, $loading, $area): AuditedQuote {
+                $risk = Sample::hausratRisk(area: $area, sumCents: 200_000_00, deductible: $deductible);
+                $factor = $tariff->factorFor($risk->deductible);
+                self::assertNotNull($factor);
+                $base = PricingKernel::catalogueBase($risk, $tariff);
+                $net = $factor->applyHalfEven($loading->applyHalfEven($base));
+
+                return PricingKernel::priceAndAudit($risk, $tariff, Sample::facts(), new CarrierOffer($base, [new RatingStep('loading', $loading), new RatingStep('deductible', $factor)], $net));
+            };
+
+            $chosen = $tariff->deductibleMenu[$round % \count($tariff->deductibleMenu)]->deductible->value;
+            $menu = $quoteFor($chosen)->menu;
+
+            self::assertSame(array_map(static fn (DeductibleOption $o): int => $o->deductible->value, $tariff->deductibleMenu), array_map(static fn (MenuPrice $m): int => $m->deductible->value, $menu));
+            foreach ($menu as $entry) {
+                self::assertEquals($quoteFor($entry->deductible->value)->price, $entry->price);
+            }
+        }
     }
 }

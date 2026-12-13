@@ -25,7 +25,10 @@ test("with three carriers disturbed from the drawer, the comparison still comple
     kranichfeld: "Kranichfeld Direkt",
   };
   for (const [carrier, mode] of Object.entries(DISTURBED)) {
-    await page.getByLabel(names[carrier as keyof typeof names]).selectOption(mode);
+    await page
+      .getByTestId("chaos")
+      .getByLabel(names[carrier as keyof typeof names], { exact: true })
+      .selectOption(mode);
   }
   await expect(page.getByTestId("chaos")).toContainText("3 gestört");
 

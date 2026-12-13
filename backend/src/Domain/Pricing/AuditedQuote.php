@@ -14,6 +14,7 @@ final readonly class AuditedQuote
 {
     /**
      * @param list<TrapWarning> $warnings
+     * @param list<MenuPrice>   $menu     the price under every deductible of the tariff, ascending
      */
     public function __construct(
         public TariffSpec $tariff,
@@ -22,6 +23,7 @@ final readonly class AuditedQuote
         public bool $elementarCovered,
         public array $warnings,
         public ExplainNode $explain,
+        public array $menu,
     ) {
     }
 
@@ -47,6 +49,7 @@ final readonly class AuditedQuote
             'exclusions' => $this->tariff->exclusions,
             'warnings' => array_map(static fn (TrapWarning $w): array => $w->toPayload(), $this->warnings),
             'explain' => $this->explain->toPayload(),
+            'deductibleMenu' => array_map(static fn (MenuPrice $m): array => $m->toPayload(), $this->menu),
         ];
     }
 }

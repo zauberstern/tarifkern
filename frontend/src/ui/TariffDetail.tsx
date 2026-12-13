@@ -1,10 +1,20 @@
+import type { ReactNode } from "react";
 import { formatCents } from "./format";
 import { ExplainTree, PriceSummary } from "./PriceBreakdown";
 import { buttonPrimary } from "./Shell";
 import { FEATURE, OBJECTIVE, TIER, TRAP_TITLE, trapBody } from "./text";
 import type { QuoteView } from "./types";
 
-export function TariffDetail({ quote, onSelect }: { quote: QuoteView; onSelect: () => void }) {
+/** `advisor` is the deductible section, placed between the warnings and the cover list. */
+export function TariffDetail({
+  quote,
+  advisor,
+  onSelect,
+}: {
+  quote: QuoteView;
+  advisor: ReactNode;
+  onSelect: () => void;
+}) {
   return (
     <div className="mt-8 space-y-10">
       <section aria-labelledby="price-heading">
@@ -51,6 +61,8 @@ export function TariffDetail({ quote, onSelect }: { quote: QuoteView; onSelect: 
           </ul>
         </section>
       )}
+
+      {advisor}
 
       <section aria-labelledby="cover-heading">
         <h2 id="cover-heading" className="text-lg font-semibold">

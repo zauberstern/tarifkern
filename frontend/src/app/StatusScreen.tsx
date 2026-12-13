@@ -68,8 +68,8 @@ export function StatusScreen() {
         const rows = goldenCases.map((c) => {
           const { got, matches } = runGoldenCase(c);
           return {
-            label: `${c.claimsPerYear.toLocaleString("de-DE")} Schäden/Jahr, SB ${(c.deductibleCents / 100).toLocaleString("de-DE")} €`,
-            cvar95Cents: got.cvar95Cents,
+            label: `${c.perils.length} ${c.perils.length === 1 ? "Gefahr" : "Gefahren"}, ${c.deductibles.length} Selbstbeteiligungen`,
+            cvar95Cents: got.at(-1)?.cvar95Cents ?? 0,
             matches,
           };
         });

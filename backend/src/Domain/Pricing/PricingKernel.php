@@ -36,8 +36,10 @@ final class PricingKernel
         }
 
         $amount = $base;
+        $beforeDeductible = $base;
         $steps = [new ExplainNode('base', $base, null, 'tariff')];
         foreach ($offer->steps as $step) {
+            $beforeDeductible = $amount;
             $amount = $step->factor->applyHalfEven($amount);
             $steps[] = new ExplainNode($step->code, $amount, $step->factor->value, self::SOURCES[$step->code] ?? 'carrier');
         }
@@ -62,6 +64,11 @@ final class PricingKernel
             $risk->elementar && $tariff->includes('elementar'),
             TrapAuditor::audit($risk, $tariff, $facts),
             new ExplainNode('gross', $price->gross, null, 'statute', $children),
+            // The deductible is the last step, so every other option is the same chain with another last factor.
+            array_map(
+                static fn (DeductibleOption $option): MenuPrice => new MenuPrice($option->deductible, PremiumTax::of($option->factor->applyHalfEven($beforeDeductible), $tariff->taxRegime)),
+                $tariff->deductibleMenu,
+            ),
         );
     }
 

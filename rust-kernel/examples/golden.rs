@@ -1,20 +1,51 @@
 //! Regenerates `golden.json` from the native build: `cargo run --release --example golden > golden.json`.
 //! Only run this when the simulation is changed on purpose.
-use tarifkern_core::{Household, simulate};
+use tarifkern_core::{Peril, simulate_menu};
+
+type Case = (u64, &'static [(f64, f64, f64)], &'static [f64], u32);
 
 fn main() {
-    let cases = [
-        (20_261_213_u64, 0.30, 180_000.0, 15_000.0, 10_000_u32),
-        (20_261_213, 0.30, 180_000.0, 50_000.0, 10_000),
-        (1, 1.75, 42_000.0, 100_000.0, 10_000),
+    let cases: [Case; 3] = [
+        // A Hausrat household: burglary, tap water, fire.
+        (
+            20_261_213,
+            &[
+                (0.02, 450_000.0, 0.7),
+                (0.05, 220_000.0, 1.2),
+                (0.004, 2_500_000.0, 0.5),
+            ],
+            &[0.0, 15_000.0, 30_000.0, 50_000.0],
+            10_000,
+        ),
+        // Exponential claims, frequent.
+        (
+            1,
+            &[(1.75, 42_000.0, 1.0)],
+            &[10_000.0, 100_000.0, 1_000_000.0],
+            10_000,
+        ),
+        // Heavy tail (shape well below 1) next to near-constant claims (large shape).
+        (
+            987_654_321,
+            &[(0.3, 180_000.0, 0.25), (0.6, 30_000.0, 25.0)],
+            &[25_000.0, 50_000.0, 100_000.0, 250_000.0],
+            10_000,
+        ),
     ];
+    let list = |values: Vec<String>| format!("[{}]", values.join(", "));
     let rendered: Vec<String> = cases
         .iter()
-        .map(|&(seed, claims_per_year, mean_claim_cents, deductible_cents, paths)| {
-            let loss = simulate(seed, Household { claims_per_year, mean_claim_cents, deductible_cents }, paths);
+        .map(|&(seed, perils, deductibles, paths)| {
+            let typed: Vec<Peril> = perils
+                .iter()
+                .map(|&(claims_per_year, mean_claim_cents, shape)| Peril { claims_per_year, mean_claim_cents, shape })
+                .collect();
+            let losses = simulate_menu(seed, &typed, deductibles, paths);
             format!(
-                "    {{\"seed\": {seed}, \"claimsPerYear\": {claims_per_year}, \"meanClaimCents\": {mean_claim_cents}, \"deductibleCents\": {deductible_cents}, \"paths\": {paths}, \"expected\": [{}, {}, {}]}}",
-                loss.mean_cents, loss.var95_cents, loss.cvar95_cents
+                "    {{\"seed\": {seed}, \"perils\": {}, \"deductibles\": {}, \"paths\": {paths}, \"expected\": {}}}",
+                list(perils.iter().map(|(r, m, s)| format!("[{r}, {m}, {s}]")).collect()),
+                list(deductibles.iter().map(f64::to_string).collect()),
+                list(losses.iter().map(|l| format!("[{}, {}, {}]", l.mean_cents, l.var95_cents, l.cvar95_cents)).collect()),
             )
         })
         .collect();

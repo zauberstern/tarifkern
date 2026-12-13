@@ -70,6 +70,6 @@ final class Sample
 
     public static function facts(int $rainClass = 2, int $burglaryQuintile = 3): PlzFacts
     {
-        return new PlzFacts(Plz::of('60311'), $rainClass, $burglaryQuintile, 323);
+        return new PlzFacts(Plz::of('60311'), $rainClass, $burglaryQuintile, 323, 176);
     }
 }

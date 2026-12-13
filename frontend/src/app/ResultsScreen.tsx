@@ -15,13 +15,24 @@ import { advisorySession, recallRisk, rememberSelection } from "./session";
 /** Eight carriers, three tiers each. */
 const EXPECTED_QUOTES = 24;
 
-/** Puts the chosen quote aside for checkout and notes on the record which warnings came with it. */
-export function choose(quote: Quote, risk: RiskPayload): void {
+/**
+ * Puts the chosen quote aside for checkout and notes on the record which
+ * warnings came with it and, if the deductible advice was shown, what it said.
+ */
+export function choose(quote: Quote, risk: RiskPayload, recommendedDeductibleCents?: number): void {
   rememberSelection({ quote, risk });
+  const session = advisorySession();
   for (const warning of quote.warnings) {
-    reportAdvisory(advisorySession(), "TRAP_WARNING_SHOWN", { tariffId: quote.tariffId, code: warning.code }).catch(
+    reportAdvisory(session, "TRAP_WARNING_SHOWN", { tariffId: quote.tariffId, code: warning.code }).catch(
       () => undefined,
     );
+  }
+  if (recommendedDeductibleCents !== undefined) {
+    reportAdvisory(session, "DEDUCTIBLE_ADVICE", {
+      tariffId: quote.tariffId,
+      chosenCents: quote.deductibleCents,
+      recommendedCents: recommendedDeductibleCents,
+    }).catch(() => undefined);
   }
 }
 

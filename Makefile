@@ -50,7 +50,7 @@ wasm:                 ## build the kernel for the browser
 	$(RK) wasm-pack build --release --target web --out-dir pkg --no-pack
 
 e2e: wasm up          ## build the frontend and drive it in a browser
-	@$(APP) rm -rf var/cache/dev               # the container cache is not checked for freshness
+	@$(APP) sh -c 'rm -rf var/cache/dev || { sleep 1; rm -rf var/cache/dev; }'   # not checked for freshness; a request may be writing it
 	@$(DC) restart app carriers worker outbox >/dev/null 2>&1   # long-running processes: load the current code
 	@$(DC) up -d --wait >/dev/null 2>&1
 	$(FE) pnpm exec vite build

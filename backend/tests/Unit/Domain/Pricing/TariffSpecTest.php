@@ -122,20 +122,22 @@ final class TariffSpecTest extends TestCase
         yield 'quintile 6' => [2, 6, 100];
         yield 'negative share' => [2, 3, -1];
         yield 'share above 1000 per mille' => [2, 3, 1_001];
+        yield 'negative burglary rate' => [2, 3, 100, -1];
     }
 
     #[DataProvider('impossibleFacts')]
-    public function testPlzFactsOutsideTheirScalesCannotExist(int $rain, int $quintile, ?int $share): void
+    public function testPlzFactsOutsideTheirScalesCannotExist(int $rain, int $quintile, ?int $share, int $burglaries = 176): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        new PlzFacts(Plz::of('60311'), $rain, $quintile, $share);
+        new PlzFacts(Plz::of('60311'), $rain, $quintile, $share, $burglaries);
     }
 
     public function testPlzFactsAcceptTheEndsOfTheirScalesAndAMissingShare(): void
     {
-        self::assertSame([1, 1, 0], (static fn (PlzFacts $f): array => [$f->rainClass, $f->burglaryQuintile, $f->pre1949Permille])(new PlzFacts(Plz::of('60311'), 1, 1, 0)));
-        self::assertSame([4, 5, 1_000], (static fn (PlzFacts $f): array => [$f->rainClass, $f->burglaryQuintile, $f->pre1949Permille])(new PlzFacts(Plz::of('60311'), 4, 5, 1_000)));
-        self::assertNull(new PlzFacts(Plz::of('60311'), 2, 3, null)->pre1949Permille);
+        self::assertSame([1, 1, 0], (static fn (PlzFacts $f): array => [$f->rainClass, $f->burglaryQuintile, $f->pre1949Permille])(new PlzFacts(Plz::of('60311'), 1, 1, 0, 0)));
+        self::assertSame(0, new PlzFacts(Plz::of('60311'), 1, 1, 0, 0)->burglariesPer100k);
+        self::assertSame([4, 5, 1_000], (static fn (PlzFacts $f): array => [$f->rainClass, $f->burglaryQuintile, $f->pre1949Permille])(new PlzFacts(Plz::of('60311'), 4, 5, 1_000, 176)));
+        self::assertNull(new PlzFacts(Plz::of('60311'), 2, 3, null, 176)->pre1949Permille);
     }
 
     /**

@@ -58,7 +58,7 @@ final class CatalogueTest extends DatabaseTestCase
         $facts = $this->plzFacts()->for(Plz::of('60311'));
 
         self::assertNotNull($facts);
-        self::assertSame([2, 5, 323], [$facts->rainClass, $facts->burglaryQuintile, $facts->pre1949Permille]);
+        self::assertSame([2, 5, 323, 176], [$facts->rainClass, $facts->burglaryQuintile, $facts->pre1949Permille, $facts->burglariesPer100k]);
         self::assertNull($this->plzFacts()->for(Plz::of('01001')));
     }
 

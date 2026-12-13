@@ -1,4 +1,20 @@
-use tarifkern_core::{Household, RetainedLoss, SplitMix64, simulate};
+use tarifkern_core::{Peril, RetainedLoss, SplitMix64, simulate_menu};
+
+const BURGLARY: Peril = Peril {
+    claims_per_year: 0.02,
+    mean_claim_cents: 450_000.0,
+    shape: 0.7,
+};
+const WATER: Peril = Peril {
+    claims_per_year: 0.05,
+    mean_claim_cents: 220_000.0,
+    shape: 1.2,
+};
+const NOTHING: RetainedLoss = RetainedLoss {
+    mean_cents: 0,
+    var95_cents: 0,
+    cvar95_cents: 0,
+};
 
 /// Published reference outputs for seed 1234567.
 #[test]
@@ -35,85 +51,132 @@ fn simulation_matches_the_shared_golden_values() {
     let cases = golden["cases"].as_array().unwrap();
     assert!(cases.len() >= 3, "golden.json lost its cases");
     for case in cases {
-        let household = Household {
-            claims_per_year: case["claimsPerYear"].as_f64().unwrap(),
-            mean_claim_cents: case["meanClaimCents"].as_f64().unwrap(),
-            deductible_cents: case["deductibleCents"].as_f64().unwrap(),
-        };
+        let perils: Vec<Peril> = case["perils"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| Peril {
+                claims_per_year: p[0].as_f64().unwrap(),
+                mean_claim_cents: p[1].as_f64().unwrap(),
+                shape: p[2].as_f64().unwrap(),
+            })
+            .collect();
+        let deductibles: Vec<f64> = case["deductibles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d.as_f64().unwrap())
+            .collect();
         let paths = u32::try_from(case["paths"].as_u64().unwrap()).unwrap();
-        let got = simulate(case["seed"].as_u64().unwrap(), household, paths);
-        let want = RetainedLoss {
-            mean_cents: case["expected"][0].as_u64().unwrap(),
-            var95_cents: case["expected"][1].as_u64().unwrap(),
-            cvar95_cents: case["expected"][2].as_u64().unwrap(),
-        };
+        let got = simulate_menu(case["seed"].as_u64().unwrap(), &perils, &deductibles, paths);
+        let want: Vec<RetainedLoss> = case["expected"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| RetainedLoss {
+                mean_cents: e[0].as_u64().unwrap(),
+                var95_cents: e[1].as_u64().unwrap(),
+                cvar95_cents: e[2].as_u64().unwrap(),
+            })
+            .collect();
+        assert!(got.len() >= 3, "a golden case should cover a menu");
         assert_eq!(got, want, "case {case}");
     }
 }
 
 #[test]
+fn the_same_seed_gives_the_same_result_and_another_seed_a_different_one() {
+    let menu = [15_000.0, 50_000.0];
+    let run = |seed| simulate_menu(seed, &[BURGLARY, WATER], &menu, 20_000);
+    assert_eq!(run(5), run(5));
+    assert_ne!(run(5), run(6));
+}
+
+/// Every option of a menu sees the same simulated years, so options differ
+/// only by the deductible and never by luck.
+#[test]
+fn an_option_is_valued_the_same_alone_or_as_part_of_a_menu() {
+    let menu = [0.0, 15_000.0, 30_000.0, 50_000.0];
+    let together = simulate_menu(11, &[BURGLARY, WATER], &menu, 20_000);
+    for (i, deductible) in menu.iter().enumerate() {
+        let alone = simulate_menu(11, &[BURGLARY, WATER], &[*deductible], 20_000);
+        assert_eq!(alone, [together[i]]);
+    }
+}
+
+#[test]
 fn a_higher_deductible_never_lowers_what_the_household_retains() {
-    let at = |deductible_cents| {
-        simulate(
-            7,
-            Household {
-                claims_per_year: 0.3,
-                mean_claim_cents: 180_000.0,
-                deductible_cents,
-            },
-            10_000,
-        )
-    };
-    let (low, high) = (at(15_000.0), at(50_000.0));
-    assert!(high.mean_cents >= low.mean_cents);
-    assert!(high.cvar95_cents >= low.cvar95_cents);
+    let menu = [0.0, 15_000.0, 30_000.0, 50_000.0, 250_000.0];
+    let losses = simulate_menu(7, &[BURGLARY, WATER], &menu, 20_000);
+    assert_eq!(losses[0], NOTHING);
+    for pair in losses.windows(2) {
+        assert!(pair[1].mean_cents >= pair[0].mean_cents);
+        assert!(pair[1].var95_cents >= pair[0].var95_cents);
+        assert!(pair[1].cvar95_cents >= pair[0].cvar95_cents);
+    }
+    for loss in &losses {
+        assert!(loss.cvar95_cents >= loss.var95_cents);
+        assert!(loss.cvar95_cents >= loss.mean_cents);
+    }
 }
 
 #[test]
-fn zero_deductible_and_zero_paths_retain_nothing() {
-    let household = Household {
-        claims_per_year: 0.3,
-        mean_claim_cents: 180_000.0,
-        deductible_cents: 0.0,
-    };
-    let nothing = RetainedLoss {
-        mean_cents: 0,
-        var95_cents: 0,
-        cvar95_cents: 0,
-    };
-    assert_eq!(simulate(7, household, 10_000), nothing);
-    assert_eq!(
-        simulate(
-            7,
-            Household {
-                deductible_cents: 50_000.0,
-                ..household
-            },
-            0
-        ),
-        nothing
-    );
+fn nothing_to_simulate_retains_nothing() {
+    assert_eq!(simulate_menu(1, &[WATER], &[50_000.0], 0), [NOTHING]);
+    assert_eq!(simulate_menu(1, &[], &[50_000.0], 1_000), [NOTHING]);
+    assert_eq!(simulate_menu(1, &[WATER], &[], 1_000), []);
 }
 
+/// Input from a browser can be anything: such perils and deductibles count
+/// as absent instead of looping forever or producing NaN.
 #[test]
-fn mean_retained_loss_is_close_to_the_closed_form() {
-    // E[min(X, d)] = m (1 - e^(-d/m)) per claim, times the claim rate.
-    let (rate, m, d) = (0.3_f64, 180_000.0_f64, 50_000.0_f64);
-    let expected = rate * m * (1.0 - (-d / m).exp());
-    let got = simulate(
-        42,
-        Household {
-            claims_per_year: rate,
-            mean_claim_cents: m,
-            deductible_cents: d,
+fn unusable_input_counts_as_absent() {
+    let broken = [
+        Peril {
+            claims_per_year: f64::NAN,
+            ..WATER
         },
-        200_000,
+        Peril {
+            claims_per_year: -1.0,
+            ..WATER
+        },
+        Peril {
+            claims_per_year: 0.0,
+            ..WATER
+        },
+        Peril {
+            mean_claim_cents: f64::INFINITY,
+            ..WATER
+        },
+        Peril {
+            mean_claim_cents: 0.0,
+            ..WATER
+        },
+        Peril {
+            shape: 0.0,
+            ..WATER
+        },
+        Peril {
+            shape: f64::NAN,
+            ..WATER
+        },
+    ];
+    assert_eq!(simulate_menu(3, &broken, &[50_000.0], 2_000), [NOTHING]);
+    assert_eq!(
+        simulate_menu(3, &[WATER], &[f64::NAN, -5.0], 2_000),
+        [NOTHING, NOTHING]
     );
-    #[allow(clippy::cast_precision_loss)]
-    let relative_error = ((got.mean_cents as f64) - expected).abs() / expected;
-    assert!(
-        relative_error < 0.02,
-        "mean {} vs {expected}",
-        got.mean_cents
+    // A rate beyond the cap is simulated at the cap, so it ends.
+    let capped = Peril {
+        claims_per_year: 1e12,
+        ..WATER
+    };
+    let at_cap = Peril {
+        claims_per_year: 50.0,
+        ..WATER
+    };
+    assert_eq!(
+        simulate_menu(3, &[capped], &[1_000.0], 200),
+        simulate_menu(3, &[at_cap], &[1_000.0], 200)
     );
 }

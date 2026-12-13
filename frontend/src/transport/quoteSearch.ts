@@ -37,6 +37,8 @@ export type Quote = {
   exclusions: string[];
   warnings: TrapWarning[];
   explain: ExplainNode;
+  /** The price under every deductible of the tariff, ascending. */
+  deductibleMenu: { deductibleCents: number; grossCents: number }[];
   token?: string;
 };
 export type Degraded = { carrier: string; reason: "timeout" | "schema" | "circuit_open" | "unavailable" };

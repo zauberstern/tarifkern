@@ -1,18 +1,28 @@
 import golden from "../../../rust-kernel/golden.json";
-import { type RetainedLoss, simulate } from "./kernel";
+import { type RetainedLoss, simulateMenu } from "./kernel";
 
-export type GoldenCase = (typeof golden.cases)[number];
+export type GoldenCase = {
+  seed: number;
+  perils: number[][];
+  deductibles: number[];
+  paths: number;
+  expected: number[][];
+};
 export const goldenCases: readonly GoldenCase[] = golden.cases;
 
-export function runGoldenCase(c: GoldenCase): { got: RetainedLoss; matches: boolean } {
-  const got = simulate(
+/** Runs a case in this build and says whether every figure equals the native one. */
+export function runGoldenCase(c: GoldenCase): { got: RetainedLoss[]; matches: boolean } {
+  const got = simulateMenu(
     BigInt(c.seed),
-    { claimsPerYear: c.claimsPerYear, meanClaimCents: c.meanClaimCents, deductibleCents: c.deductibleCents },
+    c.perils.map(([claimsPerYear = 0, meanClaimCents = 0, shape = 0]) => ({ claimsPerYear, meanClaimCents, shape })),
+    c.deductibles,
     c.paths,
   );
-  const [mean, var95, cvar95] = c.expected;
-  return {
-    got,
-    matches: got.meanCents === mean && got.var95Cents === var95 && got.cvar95Cents === cvar95,
-  };
+  const matches =
+    got.length === c.expected.length &&
+    got.every((loss, i) => {
+      const [mean, var95, cvar95] = c.expected[i] ?? [];
+      return loss.meanCents === mean && loss.var95Cents === var95 && loss.cvar95Cents === cvar95;
+    });
+  return { got, matches };
 }

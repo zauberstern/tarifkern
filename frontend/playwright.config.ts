@@ -6,6 +6,7 @@ const API_SPECS = /\.(api|serial)\.spec\.ts$/;
 /** Runs against the Compose stack, which serves the built frontend on :8080. */
 export default defineConfig({
   testDir: "e2e",
+  globalSetup: "./e2e/warmup.ts",
   fullyParallel: true,
   forbidOnly: true,
   reporter: [["list"]],
@@ -28,11 +29,19 @@ export default defineConfig({
     },
     // HTTP-level tests run once, after the screens and one file after the other:
     // they flip the chaos switches, which every search in flight would feel.
+    // One user alone on the stack: the latency target is not a load test (that is ops/k6).
+    {
+      name: "timing",
+      testMatch: /timing\.serial\.spec\.ts$/,
+      fullyParallel: false,
+      dependencies: ["phone-390", "tablet-768", "desktop-1440"],
+      use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 }, hasTouch: true },
+    },
     {
       name: "chaos-ui",
       testMatch: /chaos\.serial\.spec\.ts$/,
       fullyParallel: false,
-      dependencies: ["phone-390", "tablet-768", "desktop-1440"],
+      dependencies: ["timing"],
       use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 }, hasTouch: true },
     },
     {

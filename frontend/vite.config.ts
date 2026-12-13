@@ -4,6 +4,8 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // The simulation worker imports the WASM module, which needs an ES module worker.
+  worker: { format: "es" },
   server: {
     // `pnpm dev` talks to the Compose stack.
     proxy: {

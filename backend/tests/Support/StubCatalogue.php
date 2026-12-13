@@ -39,6 +39,6 @@ final readonly class StubCatalogue implements TariffCatalogue, PlzFactsProvider
 
     public function for(Plz $plz): ?PlzFacts
     {
-        return \in_array($plz->value, $this->knownPlz, true) ? new PlzFacts($plz, 2, 3, 323) : null;
+        return \in_array($plz->value, $this->knownPlz, true) ? new PlzFacts($plz, 2, 3, 323, 176) : null;
     }
 }

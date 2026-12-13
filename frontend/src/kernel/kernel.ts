@@ -1,10 +1,7 @@
-import init, { initSync, simulate as wasmSimulate } from "../../../rust-kernel/pkg/tarifkern_core.js";
+import init, { initSync, simulateMenu as wasmSimulateMenu } from "../../../rust-kernel/pkg/tarifkern_core.js";
 
-export type Household = {
-  claimsPerYear: number;
-  meanClaimCents: number;
-  deductibleCents: number;
-};
+/** One cause of loss; claim sizes are Gamma with this mean and shape. */
+export type Peril = { claimsPerYear: number; meanClaimCents: number; shape: number };
 
 export type RetainedLoss = { meanCents: number; var95Cents: number; cvar95Cents: number };
 
@@ -22,17 +19,29 @@ export function loadKernelFromBytes(bytes: BufferSource): void {
   ready = Promise.resolve();
 }
 
-/** Call after the kernel has loaded. Amounts are whole cents, far below 2^53. */
-export function simulate(seed: bigint, household: Household, paths: number): RetainedLoss {
-  const [mean, var95, cvar95] = wasmSimulate(
+/**
+ * What a household retains per year under each deductible, valued on the
+ * same simulated years. Call after the kernel has loaded. Amounts are whole
+ * cents, far below 2^53.
+ */
+export function simulateMenu(
+  seed: bigint,
+  perils: readonly Peril[],
+  deductiblesCents: readonly number[],
+  paths: number,
+): RetainedLoss[] {
+  const flat = wasmSimulateMenu(
     seed,
-    household.claimsPerYear,
-    household.meanClaimCents,
-    household.deductibleCents,
+    Float64Array.from(perils.flatMap((p) => [p.claimsPerYear, p.meanClaimCents, p.shape])),
+    Float64Array.from(deductiblesCents),
     paths,
   );
-  if (mean === undefined || var95 === undefined || cvar95 === undefined) {
+  if (flat.length !== deductiblesCents.length * 3) {
     throw new Error("Kernel returned an incomplete result.");
   }
-  return { meanCents: Number(mean), var95Cents: Number(var95), cvar95Cents: Number(cvar95) };
+  return deductiblesCents.map((_, i) => ({
+    meanCents: Number(flat[3 * i]),
+    var95Cents: Number(flat[3 * i + 1]),
+    cvar95Cents: Number(flat[3 * i + 2]),
+  }));
 }

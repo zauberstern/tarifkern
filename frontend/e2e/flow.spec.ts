@@ -4,17 +4,6 @@ import { expectSound, fillIntake, randomSumEuro, watch } from "./support";
 test("from four answers to a contract and a verifiable receipt", async ({ page }, testInfo) => {
   const { errors, layoutShift } = await watch(page);
 
-  if (testInfo.project.name === "phone-390") {
-    // A phone on a mid-range mobile connection.
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Network.emulateNetworkConditions", {
-      offline: false,
-      latency: 40,
-      downloadThroughput: (9_000_000 / 8) | 0,
-      uploadThroughput: (3_000_000 / 8) | 0,
-    });
-  }
-
   // Intake: the rain class appears from the local table once five digits are typed.
   await page.goto("/");
   await expect(page.getByTestId("rain-badge")).toHaveAttribute("data-rain", "");
@@ -33,14 +22,10 @@ test("from four answers to a contract and a verifiable receipt", async ({ page }
   await fillIntake(page, 60, randomSumEuro());
   await expectSound(page, "intake");
 
-  // Comparison: the first quote is on screen quickly, all 24 follow.
+  // Comparison: all 24 quotes arrive (how fast is measured alone, in timing.serial.spec.ts).
   await page.getByRole("button", { name: "Tarife vergleichen" }).click();
-  const asked = Date.now();
-  await expect(page.getByTestId("quote-row").first()).toBeVisible();
-  const firstQuoteMs = Date.now() - asked;
   await expect(page.getByTestId("quote-progress")).toContainText("24 Angebote");
   await expect(page.getByTestId("quote-row")).toHaveCount(24);
-  expect(firstQuoteMs, "time to first quote").toBeLessThan(800);
 
   // Sorted by price; "Beste Wahl" marks the undominated ones.
   const prices = (await page.getByTestId("quote-price").allInnerTexts()).map((t) => Number(t.replace(/[^\d]/g, "")));
@@ -60,6 +45,20 @@ test("from four answers to a contract and a verifiable receipt", async ({ page }
   await expect(page.getByTestId("price-gross")).toHaveText(listPrice);
   await expect(page.getByTestId("explain-tree")).toContainText("Grundbeitrag laut Tarif");
   await expect(page.getByTestId("explain-tree")).toContainText("Versicherungsteuer");
+
+  // Deductible advice: simulated in a worker, the same on every run, and it reacts to the slider.
+  const advisor = page.getByTestId("advisor");
+  await expect(advisor).toHaveAttribute("data-state", "ready");
+  await expect(advisor.getByTestId("advisor-row")).toHaveCount(4);
+  await expect(advisor.locator('[data-recommended="true"]')).toHaveCount(1);
+  const totals = () => advisor.getByTestId("advisor-total").allInnerTexts();
+  const balanced = await totals();
+  await page.getByLabel("Wie schwer träfe Sie ein Schadenjahr?").fill("100");
+  // Someone who cannot absorb a bad year is told to take no deductible.
+  await expect(advisor.locator('[data-recommended="true"]')).toContainText("keine");
+  expect(await totals()).not.toEqual(balanced);
+  expect((await totals())[0]).toBe(balanced[0]);
+  await expect(advisor.getByTestId("break-even").first()).toContainText(/schadenfreien Jahr|spart nichts/);
   await expectSound(page, "tariff");
 
   // Checkout: empty form is refused in the browser, a double tap binds once.
@@ -93,13 +92,15 @@ test("from four answers to a contract and a verifiable receipt", async ({ page }
   await expectSound(page, "wallet");
 
   // Receipt: the browser recomputes the chain itself.
-  await page.getByRole("link", { name: "Beratungsbeleg ansehen" }).click();
+  await page.getByRole("link", { name: /Beratungsbeleg/ }).click();
   await expect(page.getByTestId("chain-check")).toHaveAttribute("data-state", "intact");
   const types = await page
     .getByTestId("receipt-event")
     .evaluateAll((items) => items.map((i) => i.getAttribute("data-type")));
   expect(types[0]).toBe("RISK_INTAKE");
   expect(types).toContain("QUOTES_PRESENTED");
+  expect(types).toContain("DEDUCTIBLE_ADVICE");
+  await expect(page.locator('[data-type="DEDUCTIBLE_ADVICE"]')).toContainText("Empfohlen: keine Selbstbeteiligung");
   expect(types.at(-1)).toBe("BIND_DECISION");
   await expect(page.locator("main")).not.toContainText("Mustermann");
   const download = page.waitForEvent("download");
@@ -156,4 +157,15 @@ test("pages that need an earlier step lead back to the start", async ({ page }) 
   }
   await page.goto("/vertraege");
   await expect(page.getByTestId("wallet-status")).toContainText("Noch kein Vertrag");
+});
+
+test("the model's assumptions are one tap away and say what is assumed", async ({ page }) => {
+  const { errors } = await watch(page);
+  await page.goto("/annahmen");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Empfehlung zur Selbstbeteiligung");
+  await expect(page.getByTestId("assumption-row")).toHaveCount(7);
+  await expect(page.locator("main")).toContainText("Annahmen");
+  await expect(page.locator("main")).toContainText("20.000 Jahre");
+  await expectSound(page, "assumptions");
+  expect(errors).toEqual([]);
 });
