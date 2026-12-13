@@ -14,12 +14,12 @@ final class ProblemResponderTest extends KernelTestCase
     public function testARefusedRequestLeavesAsAProblemDocumentWithAStableCode(): void
     {
         $response = self::bootKernel()->handle(
-            Request::create('/api/v1/smoke/streams', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: '{"streamId":"nope"}'),
+            Request::create('/api/v1/quotes/searches', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: '{"line":"hausrat","plz":"abc"}'),
         );
 
         self::assertSame(422, $response->getStatusCode());
         self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
-        self::assertStringContainsString('"errorCode":"INVALID_STREAM_ID"', (string) $response->getContent());
+        self::assertStringContainsString('"errorCode":"INVALID_RISK_PROFILE"', (string) $response->getContent());
     }
 
     public function testAnUnknownRouteIsAProblemDocumentToo(): void

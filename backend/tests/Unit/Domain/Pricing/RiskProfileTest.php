@@ -117,4 +117,51 @@ final class RiskProfileTest extends TestCase
         self::assertSame(5_000_000_00, RiskProfile::privathaftpflicht('single', Cents::of(5_000_000_00), Cents::of(10_000_00), 9)->sumInsured->value);
         self::assertSame(100_000_000_00, RiskProfile::privathaftpflicht('paar', Cents::of(100_000_000_00), Cents::of(0), 0)->sumInsured->value);
     }
+
+    /**
+     * @return iterable<string, array{RiskProfile}>
+     */
+    public static function everyLine(): iterable
+    {
+        yield 'hausrat' => [Sample::hausratRisk(deductible: 15_000)];
+        yield 'wohngebaeude' => [Sample::gebaeudeRisk()];
+        yield 'privathaftpflicht' => [Sample::haftpflichtRisk()];
+    }
+
+    #[DataProvider('everyLine')]
+    public function testAPayloadReadsBackAsTheSameProfile(RiskProfile $risk): void
+    {
+        self::assertSame($risk->toPayload(), RiskProfile::fromPayload($risk->toPayload())->toPayload());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function malformedPayloads(): iterable
+    {
+        $good = Sample::hausratRisk()->toPayload();
+
+        yield 'unknown line' => [['line' => 'kfz'] + $good];
+        yield 'line missing' => [array_diff_key($good, ['line' => 0])];
+        yield 'area as text' => [['area' => '60'] + $good];
+        yield 'area as fraction' => [['area' => 60.5] + $good];
+        yield 'sum missing' => [array_diff_key($good, ['sum' => 0])];
+        yield 'negative deductible' => [['deductible' => -1] + $good];
+        yield 'claims as text' => [['claims' => 'none'] + $good];
+        yield 'elementar as number' => [['elementar' => 1] + $good];
+        yield 'plz as number' => [['plz' => 60311] + $good];
+        yield 'plz with control character' => [['plz' => "6031\x00"] + $good];
+        yield 'building without build-year class' => [['line' => 'wohngebaeude', 'variant' => ''] + $good];
+        yield 'liability without household' => [['line' => 'privathaftpflicht', 'sum' => 10_000_000_00, 'variant' => 7] + $good];
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     */
+    #[DataProvider('malformedPayloads')]
+    public function testAMalformedPayloadIsRefused(array $payload): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        RiskProfile::fromPayload($payload);
+    }
 }

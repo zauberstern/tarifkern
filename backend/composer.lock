@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "57b4bf1546e02763640fa4c394ab7369",
+    "content-hash": "6b9a8f8671a6e14f02121faad4ce56d0",
     "packages": [
         {
             "name": "lcobucci/jwt",

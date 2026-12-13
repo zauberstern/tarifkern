@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Application\QuoteSearch;
+
+use App\Application\Catalogue\PlzFactsProvider;
+use App\Application\Catalogue\TariffCatalogue;
+use App\Application\Shared\EventPublisher;
+use App\Domain\Advisory\Dominance;
+use App\Domain\Advisory\ParetoSkylineRanker;
+use App\Domain\Pricing\AuditedQuote;
+use App\Domain\Pricing\InconsistentOffer;
+use App\Domain\Pricing\PricingKernel;
+use App\Domain\Pricing\RiskProfile;
+
+/**
+ * Fans one risk out to the carriers and turns what comes back into
+ * numbered events. Each event is logged, then published (ADR 0009).
+ */
+final readonly class RunQuoteSearchHandler
+{
+    public function __construct(
+        private TariffCatalogue $catalogue,
+        private PlzFactsProvider $plzFacts,
+        private CarrierGateway $gateway,
+        private QuoteEventLog $log,
+        private EventPublisher $publisher,
+        private SearchLock $lock,
+    ) {
+    }
+
+    public function __invoke(RunQuoteSearch $command): void
+    {
+        try {
+            $this->run($command->searchId, RiskProfile::fromPayload($command->risk));
+        } finally {
+            $this->lock->release($command->searchId);
+        }
+    }
+
+    private function run(string $searchId, RiskProfile $risk): void
+    {
+        $facts = null === $risk->plz ? null : $this->plzFacts->for($risk->plz);
+        $tariffsByCarrier = [];
+        foreach ($this->catalogue->forLine($risk->line) as $tariff) {
+            $tariffsByCarrier[$tariff->carrierCode][] = $tariff;
+        }
+
+        $quotes = [];
+        $declined = [];
+        $degraded = [];
+        $leader = null;
+
+        foreach ($this->gateway->quoteAll($risk, $tariffsByCarrier) as $outcomes) {
+            $fresh = [];
+            try {
+                foreach ($outcomes as $outcome) {
+                    if ($outcome instanceof Quoted) {
+                        $fresh[] = PricingKernel::priceAndAudit($risk, $outcome->tariff, $facts, $outcome->offer);
+                    } elseif ($outcome instanceof Ineligible) {
+                        $declined[] = ['tariffId' => $outcome->tariffId, 'reason' => $outcome->reason];
+                    } elseif ($outcome instanceof CarrierFailed) {
+                        $degraded[] = $this->degrade($searchId, $outcome->carrierCode, $outcome->why);
+                    }
+                }
+            } catch (InconsistentOffer) {
+                // One figure that does not add up discredits the whole answer of that carrier.
+                $this->gateway->reject($outcome->tariff->carrierCode, $risk);
+                $degraded[] = $this->degrade($searchId, $outcome->tariff->carrierCode, Degradation::SchemaRejected);
+                continue;
+            }
+
+            foreach ($fresh as $quote) {
+                $quotes[] = $quote;
+                $this->emit($searchId, SearchEvents::QUOTE, $quote->toPayload());
+            }
+            $cheapest = self::cheapestOnFrontier($quotes);
+            if (null !== $cheapest && $cheapest !== $leader) {
+                $leader = $cheapest;
+                $this->emit($searchId, SearchEvents::LEADER_CHANGED, ['tariffId' => $leader]);
+            }
+        }
+
+        $skyline = ParetoSkylineRanker::rank($quotes);
+        $this->emit($searchId, SearchEvents::COMPLETE, [
+            'quoted' => \count($quotes),
+            'declined' => $declined,
+            'degraded' => $degraded,
+            'frontier' => $skyline->frontier,
+            'dominated' => array_map(
+                static fn (Dominance $loss): array => ['tariffId' => $loss->tariffId, 'by' => $loss->byTariffId, 'betterOn' => $loss->betterOn],
+                $skyline->dominated,
+            ),
+        ]);
+    }
+
+    /**
+     * @return array{carrier: string, reason: string}
+     */
+    private function degrade(string $searchId, string $carrierCode, Degradation $why): array
+    {
+        $data = ['carrier' => $carrierCode, 'reason' => $why->value];
+        $this->emit($searchId, SearchEvents::CARRIER_DEGRADED, $data);
+
+        return $data;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function emit(string $searchId, string $type, array $data): void
+    {
+        $seq = $this->log->append($searchId, $type, $data);
+        $this->publisher->publish(SearchEvents::topic($searchId), $type, ['seq' => $seq] + $data);
+    }
+
+    /**
+     * @param list<AuditedQuote> $quotes
+     */
+    private static function cheapestOnFrontier(array $quotes): ?string
+    {
+        $onFrontier = array_flip(ParetoSkylineRanker::rank($quotes)->frontier);
+        $leader = null;
+        foreach ($quotes as $quote) {
+            $id = $quote->tariff->tariffId;
+            if (isset($onFrontier[$id]) && (null === $leader || [$quote->price->gross->value, $id] < [$leader->price->gross->value, $leader->tariff->tariffId])) {
+                $leader = $quote;
+            }
+        }
+
+        return $leader?->tariff->tariffId;
+    }
+}

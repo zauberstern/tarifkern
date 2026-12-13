@@ -2,10 +2,24 @@ import { useEffect, useState } from "react";
 import { goldenCases, runGoldenCase } from "../kernel/golden";
 import { loadKernel } from "../kernel/kernel";
 import { fetchHealth, type HealthReport } from "../transport/health";
-import { runSmokeStream, type SmokeProgress } from "../transport/smokeStream";
+import { type RiskPayload, runQuoteSearch } from "../transport/quoteSearch";
 import { type Check, type CheckState, type KernelResult, StatusView } from "../ui/StatusView";
 
 type Loadable<T> = { kind: "pending" } | { kind: "ok"; value: T } | { kind: "failed"; reason: string };
+
+type StreamProgress = { quotes: number; complete: boolean };
+
+/** A fixed, non-personal sample household for the end-to-end stream check. */
+const SAMPLE_RISK: RiskPayload = {
+  line: "hausrat",
+  plz: "60311",
+  area: 60,
+  sum: 39_000_00,
+  deductible: 0,
+  claims: 0,
+  elementar: true,
+  variant: "",
+};
 
 const PROBES: readonly { id: string; label: string; detail: string }[] = [
   { id: "postgres", label: "PostgreSQL 18", detail: "Erreichbar, Schema und Zeitraum-Sperre vorhanden" },
@@ -15,7 +29,7 @@ const PROBES: readonly { id: string; label: string; detail: string }[] = [
 
 export function StatusScreen() {
   const [health, setHealth] = useState<Loadable<HealthReport>>({ kind: "pending" });
-  const [stream, setStream] = useState<Loadable<SmokeProgress>>({ kind: "pending" });
+  const [stream, setStream] = useState<Loadable<StreamProgress>>({ kind: "pending" });
   const [kernel, setKernel] = useState<Loadable<KernelResult[]>>({ kind: "pending" });
 
   useEffect(() => {
@@ -30,14 +44,19 @@ export function StatusScreen() {
     return () => abort.abort();
   }, []);
 
-  useEffect(
-    () =>
-      runSmokeStream(
-        (value) => setStream({ kind: "ok", value }),
-        (reason) => setStream({ kind: "failed", reason }),
-      ),
-    [],
-  );
+  useEffect(() => {
+    let quotes = 0;
+    return runQuoteSearch(
+      SAMPLE_RISK,
+      (event) => {
+        if (event.type === "quote") {
+          quotes += 1;
+        }
+        setStream({ kind: "ok", value: { quotes, complete: event.type === "quote_complete" } });
+      },
+      (error) => setStream({ kind: "failed", reason: error.message }),
+    );
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,8 +96,8 @@ export function StatusScreen() {
     stream.kind === "failed"
       ? stream.reason
       : stream.kind === "ok"
-        ? `${stream.value.received} von ${stream.value.expected} Ereignissen empfangen`
-        : "Warte auf Ereignisse aus der Warteschlange";
+        ? `${stream.value.quotes} Angebote über den Ereignisstrom empfangen`
+        : "Warte auf Angebote der Versicherer";
 
   const kernelState: CheckState =
     kernel.kind === "ok" ? (kernel.value.every((row) => row.matches) ? "ok" : "failed") : kernel.kind;

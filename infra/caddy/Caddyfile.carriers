@@ -1,0 +1,18 @@
+{
+	auto_https off
+	frankenphp {
+		# One thread per in-flight carrier call; a slow carrier holds its thread, not the API's.
+		worker {
+			file /app/public/index.php
+			num 24
+			watch /app/src
+			watch /app/config
+		}
+	}
+}
+
+# The simulated carriers (ADR 0010). Not published outside the Compose network.
+:80 {
+	root * /app/public
+	php_server
+}

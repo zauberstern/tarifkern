@@ -93,6 +93,24 @@ final readonly class RiskProfile
     }
 
     /**
+     * Inverse of toPayload(), with every range check. Also the shape of a quote request.
+     *
+     * @param array<array-key, mixed> $payload
+     */
+    public static function fromPayload(array $payload): self
+    {
+        $line = ProductLine::tryFrom(self::text($payload, 'line')) ?? throw new \InvalidArgumentException('Unknown product line.');
+        $deductible = Cents::of(self::number($payload, 'deductible'));
+        $claims = self::number($payload, 'claims');
+
+        return match ($line) {
+            ProductLine::Hausrat => self::hausrat(Plz::of(self::text($payload, 'plz')), self::number($payload, 'area'), Cents::of(self::number($payload, 'sum')), $deductible, $claims, self::flag($payload, 'elementar')),
+            ProductLine::Wohngebaeude => self::wohngebaeude(Plz::of(self::text($payload, 'plz')), self::number($payload, 'area'), self::text($payload, 'variant'), $deductible, $claims, self::flag($payload, 'elementar')),
+            ProductLine::Privathaftpflicht => self::privathaftpflicht(self::text($payload, 'variant'), Cents::of(self::number($payload, 'sum')), $deductible, $claims),
+        };
+    }
+
+    /**
      * The same key for every household that gets the same quotes.
      */
     public function canonicalKey(): string
@@ -103,6 +121,36 @@ final readonly class RiskProfile
     public function withDeductible(Cents $deductible): self
     {
         return new self($this->line, $this->plz, $this->livingAreaSqm, $this->sumInsured, $deductible, $this->priorClaims, $this->elementar, $this->variant);
+    }
+
+    /**
+     * @param array<array-key, mixed> $payload
+     */
+    private static function text(array $payload, string $key): string
+    {
+        $value = $payload[$key] ?? null;
+
+        return \is_string($value) ? $value : throw new \InvalidArgumentException("Field {$key} must be text.");
+    }
+
+    /**
+     * @param array<array-key, mixed> $payload
+     */
+    private static function number(array $payload, string $key): int
+    {
+        $value = $payload[$key] ?? null;
+
+        return \is_int($value) ? $value : throw new \InvalidArgumentException("Field {$key} must be a whole number.");
+    }
+
+    /**
+     * @param array<array-key, mixed> $payload
+     */
+    private static function flag(array $payload, string $key): bool
+    {
+        $value = $payload[$key] ?? null;
+
+        return \is_bool($value) ? $value : throw new \InvalidArgumentException("Field {$key} must be true or false.");
     }
 
     private static function guardCommon(Cents $deductible, int $priorClaims): void

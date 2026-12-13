@@ -1,0 +1,192 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Application\QuoteSearch;
+
+use App\Application\QuoteSearch\CarrierFailed;
+use App\Application\QuoteSearch\CarrierGateway;
+use App\Application\QuoteSearch\CarrierOutcome;
+use App\Application\QuoteSearch\Degradation;
+use App\Application\QuoteSearch\Ineligible;
+use App\Application\QuoteSearch\Quoted;
+use App\Application\QuoteSearch\RunQuoteSearch;
+use App\Application\QuoteSearch\RunQuoteSearchHandler;
+use App\Domain\Pricing\CarrierOffer;
+use App\Domain\Pricing\PricingKernel;
+use App\Domain\Pricing\RatingStep;
+use App\Domain\Pricing\RiskProfile;
+use App\Domain\Pricing\TariffSpec;
+use App\Domain\Shared\BasisPoints;
+use App\Domain\Shared\Cents;
+use App\Tests\Support\InMemorySearch;
+use App\Tests\Support\StubCatalogue;
+use App\Tests\Unit\Domain\Pricing\Sample;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\TestCase;
+
+#[Group('unit')]
+final class RunQuoteSearchHandlerTest extends TestCase
+{
+    private const string ID = 'search-1';
+
+    private InMemorySearch $search;
+    /** @var \ArrayObject<int, string> */
+    private \ArrayObject $rejected;
+
+    protected function setUp(): void
+    {
+        $this->search = new InMemorySearch();
+        $this->search->acquire(self::ID);
+        $this->rejected = new \ArrayObject();
+    }
+
+    /**
+     * @param list<list<CarrierOutcome>> $replies one list per carrier, in order of arrival
+     */
+    private function search(array $replies): void
+    {
+        $gateway = new class($replies, $this->rejected) implements CarrierGateway {
+            /**
+             * @param list<list<CarrierOutcome>> $replies
+             * @param \ArrayObject<int, string>  $rejected
+             */
+            public function __construct(private readonly array $replies, private readonly \ArrayObject $rejected)
+            {
+            }
+
+            public function quoteAll(RiskProfile $risk, array $tariffsByCarrier): iterable
+            {
+                yield from $this->replies;
+            }
+
+            public function reject(string $carrierCode, RiskProfile $risk): void
+            {
+                $this->rejected->append($carrierCode.'@'.$risk->canonicalKey());
+            }
+        };
+        $catalogue = new StubCatalogue();
+
+        (new RunQuoteSearchHandler($catalogue, $catalogue, $gateway, $this->search, $this->search, $this->search))(
+            new RunQuoteSearch(self::ID, Sample::hausratRisk()->toPayload()),
+        );
+    }
+
+    private static function quoted(TariffSpec $tariff, int $netOffBy = 0): Quoted
+    {
+        $base = PricingKernel::catalogueBase(Sample::hausratRisk(), $tariff);
+
+        return new Quoted($tariff, new CarrierOffer($base, [new RatingStep('deductible', BasisPoints::of(10_000))], Cents::of($base->value + $netOffBy)));
+    }
+
+    public function testQuotesAreLoggedAndPublishedInOrderOfArrivalThenCompleted(): void
+    {
+        $this->search([
+            [self::quoted(Sample::hausratTariff('b-dear', 200))],
+            [self::quoted(Sample::hausratTariff('a-cheap', 100))],
+        ]);
+
+        self::assertSame(['quote', 'pareto_leader_changed', 'quote', 'pareto_leader_changed', 'quote_complete'], $this->search->types(self::ID));
+        self::assertSame(['b-dear', 'a-cheap'], [$this->search->log[self::ID][0]['data']['tariffId'], $this->search->log[self::ID][2]['data']['tariffId']]);
+        self::assertSame(['tariffId' => 'a-cheap'], $this->search->log[self::ID][3]['data']);
+        self::assertSame(
+            ['quoted' => 2, 'declined' => [], 'degraded' => [], 'frontier' => ['a-cheap'], 'dominated' => [['tariffId' => 'b-dear', 'by' => 'a-cheap', 'betterOn' => ['price']]]],
+            $this->search->log[self::ID][4]['data'],
+        );
+    }
+
+    public function testEveryPublishedEventCarriesItsLogSequenceNumberOnTheSearchTopic(): void
+    {
+        $this->search([[self::quoted(Sample::hausratTariff('a', 100))]]);
+
+        self::assertSame([1, 2, 3], array_map(static fn (array $p): mixed => $p['data']['seq'], $this->search->published));
+        self::assertSame(['https://tarifkern.invalid/searches/'.self::ID], array_values(array_unique(array_column($this->search->published, 'topic'))));
+        self::assertSame(array_column($this->search->log[self::ID], 'type'), array_column($this->search->published, 'type'));
+    }
+
+    public function testTheLeaderIsAnnouncedOnlyWhenItChanges(): void
+    {
+        $this->search([
+            [self::quoted(Sample::hausratTariff('a-cheap', 100))],
+            [self::quoted(Sample::hausratTariff('b-dear', 200))],
+        ]);
+
+        self::assertSame(['quote', 'pareto_leader_changed', 'quote', 'quote_complete'], $this->search->types(self::ID));
+    }
+
+    public function testAFailedCarrierIsReportedAndTheOthersStillQuote(): void
+    {
+        $this->search([
+            [new CarrierFailed('slowpoke', Degradation::TimedOut)],
+            [self::quoted(Sample::hausratTariff('a', 100))],
+            [new CarrierFailed('broken', Degradation::CircuitOpen)],
+        ]);
+
+        self::assertSame(['carrier_degraded', 'quote', 'pareto_leader_changed', 'carrier_degraded', 'quote_complete'], $this->search->types(self::ID));
+        $complete = $this->search->log[self::ID][4]['data'];
+        self::assertSame(1, $complete['quoted']);
+        self::assertSame([['carrier' => 'slowpoke', 'reason' => 'timeout'], ['carrier' => 'broken', 'reason' => 'circuit_open']], $complete['degraded']);
+    }
+
+    public function testOneFigureThatDoesNotAddUpDiscreditsThatCarriersWholeAnswer(): void
+    {
+        $this->search([
+            [self::quoted(Sample::hausratTariff('good-1', 100)), self::quoted(Sample::hausratTariff('bad-2', 120), netOffBy: 1)],
+            [self::quoted(Sample::hausratTariff('other', 150))],
+        ]);
+
+        self::assertSame(['carrier_degraded', 'quote', 'pareto_leader_changed', 'quote_complete'], $this->search->types(self::ID));
+        self::assertSame(['carrier' => 'sample', 'reason' => 'schema'], $this->search->log[self::ID][0]['data']);
+        self::assertSame('other', $this->search->log[self::ID][1]['data']['tariffId']);
+        self::assertSame(['sample@'.Sample::hausratRisk()->canonicalKey()], $this->rejected->getArrayCopy());
+    }
+
+    public function testAnAnswerThatAddsUpIsNotRejected(): void
+    {
+        $this->search([[self::quoted(Sample::hausratTariff('a', 100))], [new CarrierFailed('slowpoke', Degradation::TimedOut)]]);
+
+        self::assertSame([], $this->rejected->getArrayCopy());
+    }
+
+    public function testDeclinedTariffsAreListedAtTheEndAndAreNotDegradation(): void
+    {
+        $this->search([[self::quoted(Sample::hausratTariff('a', 100)), new Ineligible('a-premium', 'claims_history')]]);
+
+        $complete = $this->search->log[self::ID][2]['data'];
+        self::assertSame([['tariffId' => 'a-premium', 'reason' => 'claims_history']], $complete['declined']);
+        self::assertSame([], $complete['degraded']);
+    }
+
+    public function testASearchWithNoAnswersStillCompletes(): void
+    {
+        $this->search([]);
+
+        self::assertSame(['quote_complete'], $this->search->types(self::ID));
+        self::assertSame(['quoted' => 0, 'declined' => [], 'degraded' => [], 'frontier' => [], 'dominated' => []], $this->search->log[self::ID][0]['data']);
+    }
+
+    public function testTheLockIsReleasedWhenTheSearchEndsEvenIfItFails(): void
+    {
+        $this->search([]);
+        self::assertArrayNotHasKey(self::ID, $this->search->locks);
+
+        $this->search->acquire(self::ID);
+        $catalogue = new StubCatalogue();
+        $failing = new class implements CarrierGateway {
+            public function quoteAll(RiskProfile $risk, array $tariffsByCarrier): iterable
+            {
+                throw new \RuntimeException('boom');
+            }
+
+            public function reject(string $carrierCode, RiskProfile $risk): void
+            {
+            }
+        };
+        try {
+            (new RunQuoteSearchHandler($catalogue, $catalogue, $failing, $this->search, $this->search, $this->search))(new RunQuoteSearch(self::ID, Sample::hausratRisk()->toPayload()));
+            self::fail('Expected the failure to surface.');
+        } catch (\RuntimeException) {
+            self::assertArrayNotHasKey(self::ID, $this->search->locks);
+        }
+    }
+}

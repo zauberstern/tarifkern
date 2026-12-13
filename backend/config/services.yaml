@@ -20,9 +20,16 @@ services:
         arguments:
             $probes: !tagged_iterator app.health_probe
 
+    App\Simulator\CarrierEndpoint:
+        tags: ['controller.service_arguments']
+
     # Application handlers stay framework-free; they are wired here, not by attribute.
-    App\Application\Smoke\EmitSmokeEventsHandler:
+    App\Application\QuoteSearch\RunQuoteSearchHandler:
         tags: ['messenger.message_handler']
+
+    App\Infrastructure\Insurer\HttpCarrierGateway:
+        arguments:
+            $carriersUrl: '%env(CARRIERS_URL)%'
 
     App\Infrastructure\Postgres\PostgresConnection:
         arguments:

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Mercure;
 
-use App\Application\Smoke\EventPublisher;
+use App\Application\Shared\EventPublisher;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Mercure\Update;
 
@@ -18,7 +18,8 @@ final readonly class MercureEventPublisher implements EventPublisher
     {
         $this->hub->publish(new Update(
             topics: $topic,
-            data: json_encode($data, \JSON_THROW_ON_ERROR),
+            data: json_encode($data, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE),
+            private: true,
             type: $type,
         ));
     }

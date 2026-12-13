@@ -25,9 +25,9 @@
 			}
 		}
 		resource_identifier {$MERCURE_PUBLIC_URL}
-		# Scaffold only: the smoke topic is public. Real topics get scoped
-		# subscriber tokens (ticket 0003).
-		anonymous
+		# Plain-HTTP development cannot use the default __Secure- cookie name. Must match
+		# what the backend sets (symfony/mercure picks the same name for an http public URL).
+		cookie_name mercure_access_token
 	}
 
 	@api path /api/*

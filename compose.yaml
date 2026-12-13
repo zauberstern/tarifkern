@@ -18,6 +18,8 @@ x-backend: &backend
     MERCURE_PUBLIC_URL: http://localhost:8080/.well-known/mercure
     MERCURE_PUBLIC_PATH: /.well-known/mercure
     MERCURE_JWT_SECRET: dev-only-mercure-secret-0123456789abcdef0123456789abcdef
+    CARRIERS_URL: http://carriers
+    APP_CHAOS: ${APP_CHAOS:-1}
   volumes:
     - ./backend:/app
     - ./infra/caddy/Caddyfile:/etc/tarifkern/Caddyfile:ro
@@ -37,11 +39,26 @@ services:
       timeout: 3s
       retries: 20
 
+  # Each consumer runs one search at a time and asks all carriers at once,
+  # so the replica count is the number of searches in flight.
   worker:
     <<: *backend
-    command: ["php", "bin/console", "messenger:consume", "async", "--time-limit=3600", "--memory-limit=192M", "-vv"]
+    command: ["php", "bin/console", "messenger:consume", "async", "--time-limit=3600", "--memory-limit=192M"]
     restart: unless-stopped
     healthcheck: { disable: true }
+    deploy: { replicas: 4 }
+
+  # The eight fictional carriers, in their own process (ADR 0010).
+  carriers:
+    <<: *backend
+    volumes:
+      - ./backend:/app
+      - ./infra/caddy/Caddyfile.carriers:/etc/tarifkern/Caddyfile:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost/api/v1/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   db:
     image: pgvector/pgvector:0.8.7-pg18-trixie

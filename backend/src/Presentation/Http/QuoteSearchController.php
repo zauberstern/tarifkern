@@ -1,0 +1,74 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Presentation\Http;
+
+use App\Application\QuoteSearch\QuoteEventLog;
+use App\Application\QuoteSearch\SearchEvents;
+use App\Application\QuoteSearch\StartQuoteSearch;
+use App\Application\Shared\Failure;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\HttpFoundation\Exception\JsonException;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Mercure\Authorization;
+use Symfony\Component\Mercure\Jwt\Grant;
+use Symfony\Component\Routing\Attribute\Route;
+
+final readonly class QuoteSearchController
+{
+    private const int SUBSCRIBER_SECONDS = 600;
+
+    public function __construct(
+        private Authorization $authorization,
+        #[Autowire(env: 'MERCURE_PUBLIC_PATH')] private string $hubPath,
+    ) {
+    }
+
+    /**
+     * Starts (or joins) the search for a risk profile and returns at once.
+     * The response carries a cookie that lets this browser subscribe to this
+     * search's topic and nothing else. Quotes arrive as events; the event
+     * log at `eventsUrl` holds the same events for late joiners (ADR 0009).
+     */
+    #[Route('/api/v1/quotes/searches', methods: ['POST'])]
+    public function start(Request $request, StartQuoteSearch $start): JsonResponse
+    {
+        try {
+            $input = $request->toArray();
+        } catch (JsonException) {
+            throw Failure::invalid('INVALID_RISK_PROFILE', 'The request body must be a JSON object.');
+        }
+        $search = $start($input);
+
+        $this->authorization->setCookie(
+            $request,
+            [new Grant([Grant::ACTION_SUBSCRIBE], [$search->topic])],
+            additionalClaims: ['exp' => new \DateTimeImmutable('+'.self::SUBSCRIBER_SECONDS.' seconds')],
+        );
+
+        return new JsonResponse(
+            [
+                'searchId' => $search->searchId,
+                'topic' => $search->topic,
+                'hub' => $this->hubPath,
+                'eventsUrl' => "/api/v1/quotes/searches/{$search->searchId}/events",
+                'complete' => $search->complete,
+            ],
+            $search->complete ? Response::HTTP_OK : Response::HTTP_ACCEPTED,
+        );
+    }
+
+    #[Route('/api/v1/quotes/searches/{searchId}/events', methods: ['GET'], requirements: ['searchId' => '[0-9a-f]{64}'])]
+    public function events(string $searchId, Request $request, QuoteEventLog $log): JsonResponse
+    {
+        $events = $log->read($searchId, max(0, $request->query->getInt('after')));
+
+        return new JsonResponse(
+            ['events' => $events, 'complete' => SearchEvents::isComplete($events)],
+            headers: ['Cache-Control' => 'no-store'],
+        );
+    }
+}

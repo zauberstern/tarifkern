@@ -16,9 +16,9 @@ test("the whole stack answers through the browser", async ({ page }) => {
     await expect(page.getByTestId(`check-${id}`)).toHaveAttribute("data-state", "ok");
   }
 
-  // Browser -> API -> queue -> consumer -> hub -> browser.
+  // Browser -> API -> queue -> consumer -> eight carriers -> hub -> browser.
   await expect(page.getByTestId("check-stream")).toHaveAttribute("data-state", "ok");
-  await expect(page.getByTestId("check-stream")).toContainText("3 von 3");
+  await expect(page.getByTestId("check-stream")).toContainText("24 Angebote");
 
   // WASM result equals the native golden value in every row.
   await expect(page.getByTestId("check-kernel")).toHaveAttribute("data-state", "ok");
@@ -37,9 +37,9 @@ test("the whole stack answers through the browser", async ({ page }) => {
   expect(consoleErrors).toEqual([]);
 });
 
-test("a malformed stream request is rejected with a problem document", async ({ request }) => {
-  const response = await request.post("/api/v1/smoke/streams", { data: { streamId: "not-hex" } });
+test("a malformed quote request is rejected with a problem document", async ({ request }) => {
+  const response = await request.post("/api/v1/quotes/searches", { data: { line: "hausrat", plz: "not-a-plz" } });
   expect(response.status()).toBe(422);
   expect(response.headers()["content-type"]).toContain("application/problem+json");
-  expect((await response.json()).errorCode).toBe("INVALID_STREAM_ID");
+  expect((await response.json()).errorCode).toBe("INVALID_RISK_PROFILE");
 });

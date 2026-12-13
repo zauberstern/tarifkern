@@ -50,6 +50,7 @@ wasm:                 ## build the kernel for the browser
 	$(RK) wasm-pack build --release --target web --out-dir pkg --no-pack
 
 e2e: wasm up          ## build the frontend and drive it in a browser
+	@$(DC) restart worker >/dev/null 2>&1   # consumers are long-running: load the current code
 	$(FE) pnpm exec vite build
 	$(FE) pnpm exec playwright test
 

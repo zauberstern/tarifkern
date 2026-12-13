@@ -16,6 +16,10 @@ deptrac:
         - name: Presentation
           collectors:
               - { type: classLike, value: '^App\\Presentation\\.*' }
+        # The fictional carriers: an outside system that happens to share the codebase (ADR 0010).
+        - name: Simulator
+          collectors:
+              - { type: classLike, value: '^App\\Simulator\\.*' }
         - name: Bootstrap
           collectors:
               - { type: classLike, value: '^App\\Kernel$' }
@@ -32,4 +36,5 @@ deptrac:
         Application: [Domain]
         Infrastructure: [Domain, Application, Vendor, IoExtension]
         Presentation: [Application, Vendor]
+        Simulator: [Domain, Application, Vendor]
         Bootstrap: [Vendor]

@@ -3,4 +3,4 @@ framework:
         transports:
             async: '%env(MESSENGER_TRANSPORT_DSN)%'
         routing:
-            App\Application\Smoke\EmitSmokeEvents: async
+            App\Application\QuoteSearch\RunQuoteSearch: async
