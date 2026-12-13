@@ -1,0 +1,93 @@
+# Public data sources. `commit` says what may enter the repository:
+#   "never"      raw and derived files stay local (no open licence, copyright, or size)
+#   "derived"    small derived tables may be committed with the attribution given
+# Checksums are recorded in data_checksums.json on first download and verified afterwards.
+
+[bafin_complaints_2025]
+url = "https://www.bafin.de/SharedDocs/Downloads/DE/Statistik/Beschwerde/dl_st_2025_beschwerde.xlsx?__blob=publicationFile&v=2"
+file = "bafin_beschwerdestatistik_2025.xlsx"
+licence = "No open licence stated by BaFin"
+attribution = "BaFin, Beschwerdestatistik 2025 (Versicherungsunternehmen)"
+commit = "never"
+
+[bka_pks_2025_districts]
+url = "https://www.bka.de/SharedDocs/Downloads/DE/Publikationen/PolizeilicheKriminalstatistik/2025/Kreis/Faelle/KR-F-01-T01-Kreise-Faelle-HZ_xls.xlsx?__blob=publicationFile&v=2"
+file = "pks_2025_kreise_faelle.xlsx"
+licence = "No licence stated by BKA"
+attribution = "Bundeskriminalamt, Polizeiliche Kriminalstatistik 2025, Tabelle T01 Kreise"
+commit = "never"
+
+[kostra_60min]
+url = "https://opendata.dwd.de/climate_environment/CDC/grids_germany/return_periods/precipitation/KOSTRA/KOSTRA_DWD_2020/tab/StatRR_KOSTRA-DWD-2020_D00060.csv.zip"
+file = "kostra_dwd_2020_d00060.csv.zip"
+licence = "CC BY 4.0"
+attribution = "Deutscher Wetterdienst, KOSTRA-DWD-2020, doi:10.5676/DWD/KOSTRA-DWD-2020"
+commit = "derived"
+
+[kostra_grid]
+url = "https://opendata.dwd.de/climate_environment/CDC/grids_germany/return_periods/precipitation/KOSTRA/KOSTRA_DWD_2020/tab/KOSTRA-DWD-2020_geog_Bezug.xlsx"
+file = "kostra_dwd_2020_geog_bezug.xlsx"
+licence = "CC BY 4.0"
+attribution = "Deutscher Wetterdienst, KOSTRA-DWD-2020"
+commit = "derived"
+
+[plz_geometry]
+url = "https://github.com/yetzt/postleitzahlen/releases/download/2026.02/postleitzahlen.geojson.br"
+file = "postleitzahlen.geojson.br"
+licence = "ODbL 1.0 (OpenStreetMap-derived)"
+attribution = "© OpenStreetMap contributors, via yetzt/postleitzahlen 2026.02"
+commit = "derived"
+
+[gdv_vhb_2022]
+url = "https://www.gdv.de/resource/blob/6114/4c564710042fc13f8fb4894cb3754623/allgemeine-hausrat-versicherungsbedingungen-vhb-2022-quadratmetermodell--data.pdf"
+file = "gdv_vhb_2022_quadratmetermodell.pdf"
+licence = "© GDV, non-binding model wording; no reuse licence"
+attribution = "GDV, Allgemeine Hausrat Versicherungsbedingungen (VHB 2022, Quadratmetermodell)"
+commit = "never"
+product_line = "hausrat"
+
+[gdv_vgb_2022]
+url = "https://www.gdv.de/resource/blob/37090/78ea743a90b81b8a6339ca209229b16e/allgemeine-wohngebaeude-versicherungsbedingungen-vgb-2022-wohnflaechenmodell--data.pdf"
+file = "gdv_vgb_2022_wohnflaechenmodell.pdf"
+licence = "© GDV, non-binding model wording; no reuse licence"
+attribution = "GDV, Allgemeine Wohngebäude Versicherungsbedingungen (VGB 2022, Wohnflächenmodell)"
+commit = "never"
+product_line = "wohngebaeude"
+
+[gdv_avb_phv]
+url = "https://www.gdv.de/resource/blob/6242/a2a3a3bf2f4e8aa5dc2fc8b9e3a9f7b8/04-avb-phv-gdv-2020-data.pdf"
+file = "gdv_avb_phv.pdf"
+licence = "© GDV, non-binding model wording; no reuse licence"
+attribution = "GDV, Allgemeine Versicherungsbedingungen für die Privathaftpflichtversicherung (AVB PHV)"
+commit = "never"
+product_line = "privathaftpflicht"
+
+[zensus_building_age]
+url = "https://www.destatis.de/static/DE/zensus/gitterdaten/Gebaeude_nach_Baujahr_in_Mikrozensus_Klassen.zip"
+file = "zensus2022_gebaeude_baujahr.zip"
+licence = "Open data with attribution (Statistische Ämter des Bundes und der Länder)"
+attribution = "Statistische Ämter des Bundes und der Länder, Zensus 2022"
+commit = "derived"
+
+[zensus_heating]
+url = "https://www.destatis.de/static/DE/zensus/gitterdaten/Zensus2022_Heizungsart.zip"
+file = "zensus2022_heizungsart.zip"
+licence = "Open data with attribution (Statistische Ämter des Bundes und der Länder)"
+attribution = "Statistische Ämter des Bundes und der Länder, Zensus 2022"
+commit = "derived"
+
+[zensus_rent]
+url = "https://www.destatis.de/static/DE/zensus/gitterdaten/Zensus2022_Durchschn_Nettokaltmiete.zip"
+file = "zensus2022_nettokaltmiete.zip"
+licence = "Open data with attribution (Statistische Ämter des Bundes und der Länder)"
+attribution = "Statistische Ämter des Bundes und der Länder, Zensus 2022"
+commit = "derived"
+
+# Opt-in (2.9 GB): uv run fetch_data.py --with-caselaw
+[caselaw_openlegaldata]
+url = "https://huggingface.co/datasets/harshildarji/openlegaldata/resolve/main/cases.jsonl.gz"
+file = "openlegaldata_cases.jsonl.gz"
+licence = "ODbL 1.0"
+attribution = "Open Legal Data, via harshildarji/openlegaldata"
+commit = "never"
+optional = true

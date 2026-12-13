@@ -1,0 +1,10 @@
+{
+	auto_https off
+	frankenphp {
+		worker /spike/public/index.php 8
+	}
+}
+:80 {
+	root * /spike/public
+	php_server
+}

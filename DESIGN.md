@@ -19,7 +19,7 @@ Deliver a mobile-first comparison, auditing and policy-binding engine on hexagon
 ### Goals (`[G-*]`)
 - **[G-01] End-to-end funnel for the three lines.** Guided intake with an instant PLZ heavy-rain badge (KOSTRA-DWD-2020 derived class), progressive comparison across 8 simulated carriers × 3 tiers, Pareto skyline with explain trees, deductible advisor, building-value renewal auditor, idempotent checkout into a policy wallet, exportable hash-chained advisory record.
 - **[G-02] Hexagonal architecture, mechanically enforced.** Four layers (`Domain` / `Application` / `Infrastructure` / `Presentation`) checked by Deptrac with vendor and PHP-internal classes collected, so `Domain` cannot import framework, PDO, FFI or Valkey code.
-- **[G-03] Rust where it pays.** One crate, `tarifkern-core`, runs the household loss Monte Carlo (compound Poisson–Gamma, 10,000 paths) that drives the deductible advisor. Primary target is WASM in the browser, so slider interaction costs no server CPU. A server-side FFI build is gated on a spike (ADR 0002).
+- **[G-03] Rust where it pays.** One crate, `tarifkern-core`, runs the household loss Monte Carlo (compound Poisson–Gamma, 10,000 paths) that drives the deductible advisor. Primary target is WASM in the browser, so slider interaction costs no server CPU. Server-side FFI was tested and rejected: bindings do not load inside FrankenPHP worker threads (ADR 0002).
 - **[G-04] Graceful carrier chaos.** `Carrier Slow`, `Carrier Dirty` and `Carrier Flaky` adapters, Valkey Lua circuit breakers and singleflight, with a chaos drawer in the UI for reviewers.
 - **[G-05] Deterministic advisory wall.** No language model participates in premiums, taxes, deductibles or coverage verdicts. The MVP ships with no LLM at all.
 - **[G-06] Mechanical verification (`make verify`).** One command runs Deptrac, dependency-cruiser, PHPStan level 10 with no baseline, PHP-CS-Fixer, `tsc`, Biome, clippy, PHPUnit, Vitest + fast-check, cargo tests, and Infection mutation testing on `Domain/`.
@@ -104,7 +104,7 @@ Every invariant maps to a test or a database constraint.
 - **`backend/`** PHP 8.5 + Symfony 7.4 on FrankenPHP worker mode. Intake validation, pricing, traps, prover, persistence, advisory export.
 - **Mercure hub** (built into FrankenPHP/Caddy, Go). Holds all browser streams with `Last-Event-ID` replay. PHP only publishes.
 - **Messenger consumers** (same image, separate service). Bounded pool that performs carrier fan-out and outbox processing.
-- **`rust-kernel/`** `tarifkern-core`, no async runtime, built to WASM for the browser and natively for tests. FFI build only if ADR 0002's spike succeeds.
+- **`rust-kernel/`** `tarifkern-core`, no async runtime, built to WASM for the browser and natively for tests. No FFI (ADR 0002).
 - **`frontend/`** React 19, strict TypeScript, Vite, Tailwind 4. No `dangerouslySetInnerHTML`.
 
 ### Quote streaming flow (ADR 0001)

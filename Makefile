@@ -11,7 +11,7 @@ bootstrap:            ## one-time setup: deps, plugins, WASM, frontend build
 
 up:                   ## start the stack and wait until healthy
 	@mkdir -p frontend/dist
-	@$(DC) up -d --wait >/dev/null
+	@$(DC) up -d --wait >/dev/null 2>&1 || $(DC) up -d --wait
 	@$(APP) test -d vendor || $(APP) composer install -q
 
 down:

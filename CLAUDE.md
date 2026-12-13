@@ -43,7 +43,7 @@ PHP runs only in the container (host PHP is a different version).
 - Mercure 1.x token rules: issuer and audience must match between `infra/caddy/Caddyfile` and `backend/config/packages/mercure.yaml`. Subscribers use `?match=`, not `?topic=`.
 - The browser subscribes before it asks the backend to start a stream.
 - dependency-cruiser needs TypeScript 6 (not 7.0).
-- FFI is not used at runtime; see ADR 0002 for the spike result.
+- No FFI: bindings fail to load in FrankenPHP worker threads (ADR 0002, `make spike-ffi`).
 
 ## graphify
 

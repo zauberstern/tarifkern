@@ -129,3 +129,51 @@ CREATE TABLE tariff_clauses (
 CREATE INDEX idx_clauses_tariff ON tariff_clauses (tariff_id);
 CREATE INDEX idx_clauses_fts    ON tariff_clauses USING gin (search_vector);
 CREATE INDEX idx_clauses_trgm   ON tariff_clauses USING gin (section_ref gin_trgm_ops);
+
+-- 9. Public reference data (loaded from seed/out/*.sql; sources in scripts/data_manifest.toml)
+CREATE TABLE public_reference_bafin_complaints (
+    year         smallint NOT NULL,
+    line         text NOT NULL CHECK (line IN ('hausrat', 'wohngebaeude', 'privathaftpflicht')),
+    insurer_no   text NOT NULL,
+    insurer_name text NOT NULL,
+    contracts    bigint CHECK (contracts >= 0),          -- NULL where BaFin states "k.A."
+    complaints   integer NOT NULL CHECK (complaints >= 0),
+    PRIMARY KEY (year, line, insurer_no)
+);
+
+CREATE TABLE public_reference_burglary (
+    year           smallint NOT NULL,
+    district_key   char(5) NOT NULL,
+    district_name  text NOT NULL,
+    district_type  text NOT NULL,
+    cases          integer NOT NULL CHECK (cases >= 0),
+    cases_per_100k numeric(10, 2) NOT NULL CHECK (cases_per_100k >= 0),
+    PRIMARY KEY (year, district_key)
+);
+
+-- Relative heavy-rain class from KOSTRA-DWD-2020. Not a ZÜRS zone.
+CREATE TABLE public_reference_plz_rain (
+    plz           char(5) PRIMARY KEY CHECK (plz ~ '^[0-9]{5}$'),
+    kostra_index  integer NOT NULL,
+    mm_60min_100y numeric(6, 1) NOT NULL CHECK (mm_60min_100y > 0),
+    rain_class    smallint NOT NULL CHECK (rain_class BETWEEN 1 AND 4)
+);
+
+CREATE TABLE public_reference_gdv_clauses (
+    clause_id     text PRIMARY KEY,
+    document      text NOT NULL,
+    product_line  text NOT NULL CHECK (product_line IN ('hausrat', 'wohngebaeude', 'privathaftpflicht')),
+    section_ref   text NOT NULL,
+    verbatim_text text NOT NULL,
+    search_vector tsvector GENERATED ALWAYS AS (to_tsvector('german', verbatim_text)) STORED
+);
+CREATE INDEX idx_gdv_clauses_fts ON public_reference_gdv_clauses USING gin (search_vector);
+
+CREATE TABLE public_reference_building_index (
+    year               smallint PRIMARY KEY,
+    anpassungsfaktor   numeric(6, 2) NOT NULL,
+    neuwertfaktor      numeric(6, 1) NOT NULL,
+    baupreisindex_1914 numeric(8, 1) NOT NULL,
+    source_quality     text NOT NULL CHECK (source_quality IN ('primary', 'secondary')),
+    source_url         text NOT NULL
+);
