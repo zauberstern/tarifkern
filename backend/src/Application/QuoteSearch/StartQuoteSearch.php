@@ -44,6 +44,6 @@ final readonly class StartQuoteSearch
             $this->bus->dispatch(new RunQuoteSearch($searchId, $risk->toPayload()));
         }
 
-        return new StartedSearch($searchId, SearchEvents::topic($searchId), $reusable);
+        return new StartedSearch($searchId, SearchEvents::topic($searchId), $reusable, $risk->toPayload());
     }
 }

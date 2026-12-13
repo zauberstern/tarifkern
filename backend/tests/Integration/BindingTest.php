@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Application\Advisory\AdvisoryRecord;
 use App\Application\Binding\BindingReceipt;
 use App\Application\Binding\BindPolicy;
 use App\Application\Binding\OutboxProcessor;
@@ -20,6 +21,7 @@ use App\Domain\Pricing\RiskProfile;
 use App\Domain\Shared\BasisPoints;
 use App\Domain\Shared\Cents;
 use App\Domain\Shared\Plz;
+use App\Infrastructure\Postgres\PgAdvisoryLog;
 use App\Infrastructure\Postgres\PgBindingLedger;
 use App\Infrastructure\Postgres\PgBindingQueue;
 use App\Infrastructure\Postgres\PgPlzFactsProvider;
@@ -52,6 +54,7 @@ final class BindingTest extends DatabaseTestCase
     private PgBindingQueue $queue;
     private PgTariffCatalogue $catalogue;
     private PgPlzFactsProvider $facts;
+    private AdvisoryRecord $advisory;
     private BindPolicy $bind;
     private ScriptedCarriers $carriers;
     private InMemorySearch $published;
@@ -69,7 +72,8 @@ final class BindingTest extends DatabaseTestCase
         $this->queue = new PgBindingQueue($connection);
         $this->catalogue = new PgTariffCatalogue($connection);
         $this->facts = new PgPlzFactsProvider($connection);
-        $this->bind = new BindPolicy($this->ledger, $this->catalogue, $this->facts, $this->tokens, $this->walletTokens, $this->clock, 'integration-salt-0123456789');
+        $this->advisory = new AdvisoryRecord(new PgAdvisoryLog($connection), new InMemorySearch(), $this->clock);
+        $this->bind = new BindPolicy($this->ledger, $this->catalogue, $this->facts, $this->tokens, $this->walletTokens, $this->clock, $this->advisory, 'integration-salt-0123456789');
         $this->carriers = new ScriptedCarriers();
         $this->published = new InMemorySearch();
         $this->outbox = new OutboxProcessor($this->queue, $this->carriers, $this->published, $this->clock, static fn (): int => 250);
@@ -414,6 +418,38 @@ final class BindingTest extends DatabaseTestCase
         self::assertCount(1, $contents['policies']);
         self::assertSame('BOUND', $this->stored($receipt->attemptId)['status']);
         self::assertSame($receipt->walletTopic, $wallet->topicFor($receipt->walletToken));
+    }
+
+    public function testTheBindDecisionGoesOnTheAdvisoryRecordAndSurvivesErasure(): void
+    {
+        $session = '0198c0de-5e55-7000-8000-000000000001';
+        $this->advisory->noteRiskIntake($session, self::hausrat()->canonicalKey(), self::hausrat()->toPayload());
+        $receipt = ($this->bind)(self::KEY_A, $this->body(['advisorySession' => $session]), null);
+        ($this->bind)(self::KEY_A, $this->body(['advisorySession' => $session]), null);
+
+        $record = $this->advisory->receipt($session);
+        self::assertNull($record['brokenAt']);
+        self::assertSame(['RISK_INTAKE', 'BIND_DECISION'], array_column($record['events'], 'type'), 'a replay adds nothing');
+        $decision = $record['events'][1]['data'];
+        self::assertIsArray($decision);
+        self::assertSame([$receipt->attemptId, 'nordlicht-hausrat-komfort'], [$decision['attemptId'], $decision['tariffId']]);
+        self::assertStringNotContainsStringIgnoringCase('mustermann', json_encode($record, \JSON_THROW_ON_ERROR));
+
+        // INV-12: the record names nobody, so erasing the person leaves it whole and verifiable.
+        new Wallet($this->ledger, $this->walletTokens)->erasePerson($receipt->walletToken);
+        self::assertSame($record, $this->advisory->receipt($session));
+    }
+
+    public function testARefusedBindLeavesNoDecisionOnTheRecord(): void
+    {
+        $session = '0198c0de-5e55-7000-8000-000000000002';
+        $this->advisory->noteRiskIntake($session, self::hausrat()->canonicalKey(), self::hausrat()->toPayload());
+
+        $this->refused('PRICE_DRIFT_DETECTED', fn () => ($this->bind)(self::KEY_A, $this->body(['advisorySession' => $session, 'quoteToken' => 'x']), null));
+        $bound = ($this->bind)(self::KEY_B, $this->body(['advisorySession' => 'not-a-session']), null);
+
+        self::assertSame('INITIATED', $bound->status, 'a malformed session id only means: no record wanted');
+        self::assertSame(['RISK_INTAKE'], array_column($this->advisory->receipt($session)['events'], 'type'));
     }
 
     public function testAWalletWithoutAValidTokenIsEmptyAndHasNoTopic(): void

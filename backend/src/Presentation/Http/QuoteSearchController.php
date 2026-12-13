@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Http;
 
+use App\Application\Advisory\AdvisoryRecord;
 use App\Application\Binding\Wallet;
 use App\Application\QuoteSearch\QuoteEventLog;
 use App\Application\QuoteSearch\SearchEvents;
@@ -35,7 +36,7 @@ final readonly class QuoteSearchController
      * log at `eventsUrl` holds the same events for late joiners (ADR 0009).
      */
     #[Route('/api/v1/quotes/searches', methods: ['POST'])]
-    public function start(Request $request, StartQuoteSearch $start, Wallet $wallet): JsonResponse
+    public function start(Request $request, StartQuoteSearch $start, Wallet $wallet, AdvisoryRecord $advisory): JsonResponse
     {
         try {
             $input = $request->toArray();
@@ -43,6 +44,7 @@ final readonly class QuoteSearchController
             throw Failure::invalid('INVALID_RISK_PROFILE', 'The request body must be a JSON object.');
         }
         $search = $start($input);
+        $advisory->noteRiskIntake($request->headers->get(AdvisoryController::SESSION_HEADER), $search->searchId, $search->risk);
 
         // A browser that already has a wallet keeps hearing about its contracts.
         $walletTopic = $wallet->topicFor($request->cookies->getString(BindingController::WALLET_COOKIE) ?: null);

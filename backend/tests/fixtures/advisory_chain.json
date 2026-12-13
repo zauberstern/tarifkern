@@ -1,0 +1,84 @@
+{
+    "sessionId": "0198c0de-5e55-7000-8000-000000000001",
+    "events": [
+        {
+            "seq": 1,
+            "type": "RISK_INTAKE",
+            "at": "2027-01-15T10:00:00Z",
+            "data": {
+                "riskKey": "abababababababababababababababababababababababababababababababab",
+                "line": "hausrat",
+                "plz": "60311",
+                "area": 60,
+                "sum": 3900000,
+                "deductible": 0,
+                "claims": 0,
+                "elementar": true,
+                "variant": ""
+            },
+            "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "hash": "610fb5cb0931873f3c78c7b5c42f6d2bb50db4ea07ead83b5e04f4bd4593a96b"
+        },
+        {
+            "seq": 2,
+            "type": "QUOTES_PRESENTED",
+            "at": "2027-01-15T10:00:01Z",
+            "data": {
+                "searchId": "abababababababababababababababababababababababababababababababab",
+                "quoted": 24,
+                "degraded": 0,
+                "digest": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+            },
+            "prevHash": "610fb5cb0931873f3c78c7b5c42f6d2bb50db4ea07ead83b5e04f4bd4593a96b",
+            "hash": "381a9258b459bba81c17291f01f06dcbab0a6c2640aee9312b65ffff6cb716bc"
+        },
+        {
+            "seq": 3,
+            "type": "TRAP_WARNING_SHOWN",
+            "at": "2027-01-15T10:00:02Z",
+            "data": {
+                "tariffId": "nordlicht-hausrat-basis",
+                "code": "NO_GROSS_NEGLIGENCE_WAIVER"
+            },
+            "prevHash": "381a9258b459bba81c17291f01f06dcbab0a6c2640aee9312b65ffff6cb716bc",
+            "hash": "2688999beba6f53cbc10a8e173bf3fa37cf2e67e8f08f9fd8b213e3af20f8cdc"
+        },
+        {
+            "seq": 4,
+            "type": "DEDUCTIBLE_ADVICE",
+            "at": "2027-01-15T10:00:03Z",
+            "data": {
+                "tariffId": "nordlicht-hausrat-komfort",
+                "chosenCents": 15000,
+                "recommendedCents": 30000
+            },
+            "prevHash": "2688999beba6f53cbc10a8e173bf3fa37cf2e67e8f08f9fd8b213e3af20f8cdc",
+            "hash": "2ee84aecd1fa21643c3b469ae72d11bfa78337207fcd9bf430eabe565fe8a25a"
+        },
+        {
+            "seq": 5,
+            "type": "CLAUSE_VERDICT",
+            "at": "2027-01-15T10:00:04Z",
+            "data": {
+                "tariffId": "nordlicht-hausrat-komfort",
+                "outcome": "COVERED_REDUCED",
+                "verdictDigest": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+            },
+            "prevHash": "2ee84aecd1fa21643c3b469ae72d11bfa78337207fcd9bf430eabe565fe8a25a",
+            "hash": "21d2b132e889bb3a133f3e974586dfd5dc1160ecdfb8d6f686cc1da2469a66fe"
+        },
+        {
+            "seq": 6,
+            "type": "BIND_DECISION",
+            "at": "2027-01-15T10:00:05Z",
+            "data": {
+                "attemptId": "0198c0de-0000-7000-8000-00000000000a",
+                "tariffId": "nordlicht-hausrat-komfort",
+                "grossCents": 12345,
+                "quoteTokenHash": "0101010101010101010101010101010101010101010101010101010101010101"
+            },
+            "prevHash": "21d2b132e889bb3a133f3e974586dfd5dc1160ecdfb8d6f686cc1da2469a66fe",
+            "hash": "e89481fb80fe18f25381b9951d1b7c977d2811dc67019e44853f82772605bb1e"
+        }
+    ]
+}

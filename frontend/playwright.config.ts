@@ -36,7 +36,7 @@ export default defineConfig({
     },
     {
       name: "api-bind",
-      testMatch: /bind\.api\.spec\.ts$/,
+      testMatch: /(bind|advisory)\.api\.spec\.ts$/,
       fullyParallel: false,
       dependencies: ["api"],
       use: { ...devices["Desktop Chrome"] },

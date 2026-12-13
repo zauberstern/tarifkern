@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Application\Binding;
 
+use App\Application\Advisory\AdvisoryRecord;
 use App\Application\Catalogue\PlzFactsProvider;
 use App\Application\Catalogue\TariffCatalogue;
 use App\Application\Shared\Failure;
+use App\Domain\Advisory\AdvisoryEventType;
 use App\Domain\Binding\Applicant;
 use App\Domain\Binding\AttemptStatus;
 use App\Domain\Binding\CoverPeriod;
@@ -36,12 +38,13 @@ final readonly class BindPolicy
         private QuoteTokenCodec $tokens,
         private WalletToken $wallets,
         private ClockPort $clock,
+        private AdvisoryRecord $advisory,
         #[\SensitiveParameter] private string $riskLocationSalt,
     ) {
     }
 
     /**
-     * @param array<array-key, mixed> $body quoteToken, person, address, startDate
+     * @param array<array-key, mixed> $body quoteToken, person, address, startDate, optional advisorySession
      */
     public function __invoke(string $idempotencyKey, array $body, ?string $walletToken): BindingReceipt
     {
@@ -113,6 +116,14 @@ final readonly class BindPolicy
             new NewAttempt($idempotencyKey, $payloadHash, $snapshot, $holder, $tariff, $period, $location),
             $tariff->carrierCode,
         );
+
+        // The decision goes on the advisory record in the same transaction as the attempt (ADR 0006).
+        $this->advisory->note(\is_string($body['advisorySession'] ?? null) ? $body['advisorySession'] : null, AdvisoryEventType::BindDecision, [
+            'attemptId' => $attemptId,
+            'tariffId' => $tariff->tariffId,
+            'grossCents' => $quote->price->gross->value,
+            'quoteTokenHash' => $sealed->tokenHashHex,
+        ]);
 
         return $this->receipt($attemptId, $holder, AttemptStatus::Initiated, null, null, false);
     }
