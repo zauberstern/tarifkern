@@ -158,6 +158,30 @@ final readonly class PgBindingLedger implements BindingLedger
 
     public function wallet(string $policyholderId): array
     {
+        // Three queries, one snapshot: read one after the other, a carrier confirmation committing
+        // in between showed an attempt as bound with no policy yet. Inside a caller's transaction
+        // (tests) the caller's snapshot applies.
+        $pdo = $this->connection->pdo();
+        if ($pdo->inTransaction()) {
+            return $this->readWallet($policyholderId);
+        }
+        $pdo->exec('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+        try {
+            $wallet = $this->readWallet($policyholderId);
+            $pdo->exec('COMMIT');
+
+            return $wallet;
+        } catch (\Throwable $failure) {
+            $pdo->exec('ROLLBACK');
+            throw $failure;
+        }
+    }
+
+    /**
+     * @return array{personOnFile: bool, policies: list<array<string, mixed>>, attempts: list<array<string, mixed>>}
+     */
+    private function readWallet(string $policyholderId): array
+    {
         $person = Rows::all($this->run('SELECT 1 FROM policyholders WHERE policyholder_id = :holder', ['holder' => $policyholderId]));
         $policies = Rows::all($this->run(
             <<<'SQL'
