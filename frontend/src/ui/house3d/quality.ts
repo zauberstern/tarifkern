@@ -8,11 +8,11 @@ export const QUALITY: Readonly<Record<Quality, QualitySettings>> = {
   low: { pixelRatioCap: 1, shadows: false, ao: false, bloom: false, samples: 0 },
 };
 
-const SAMPLES = 20;
+const SAMPLES = 8;
 const BUDGET_MS = 24;
 const DOWN: Readonly<Record<Quality, Quality>> = { high: "medium", medium: "low", low: "low" };
 
-/** One step down when the median of the last twenty animated frames is over budget; never up. */
+/** One step down when the median of the last eight animated frames is over budget; never up. */
 export function nextQuality(current: Quality, frameMs: readonly number[]): Quality {
   if (frameMs.length < SAMPLES) {
     return current;
@@ -20,4 +20,17 @@ export function nextQuality(current: Quality, frameMs: readonly number[]): Quali
   const recent = [...frameMs.slice(-SAMPLES)].sort((a, b) => a - b);
   const median = ((recent[SAMPLES / 2 - 1] as number) + (recent[SAMPLES / 2] as number)) / 2;
   return median > BUDGET_MS ? DOWN[current] : current;
+}
+
+const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+
+/** Where to start: low when WebGL is drawn by the CPU (blocklisted GPU, VM, remote desktop), else high. */
+export function startQuality(renderer: string): Quality {
+  return SOFTWARE.test(renderer) ? "low" : "high";
+}
+
+/** The renderer's name, where the browser tells it. */
+export function rendererName(gl: WebGL2RenderingContext): string {
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  return info === null ? "" : String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
 }

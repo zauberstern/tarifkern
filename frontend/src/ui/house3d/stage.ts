@@ -26,7 +26,7 @@ import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { nextQuality, QUALITY, type Quality } from "./quality";
+import { nextQuality, QUALITY, type Quality, rendererName, startQuality } from "./quality";
 
 /** Blue hour over Frankfurt: deep blue above, a warm band low on the horizon. */
 function duskBackdrop(): Texture {
@@ -71,8 +71,10 @@ export class Stage {
   private height = 1;
 
   constructor(canvas: HTMLCanvasElement, quality: Quality) {
-    this.quality = quality;
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+    // Drawn by the CPU, the full pipeline would freeze the page: start at the bottom.
+    this.quality =
+      startQuality(rendererName(this.renderer.getContext() as WebGL2RenderingContext)) === "low" ? "low" : quality;
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = AgXToneMapping ?? ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1;
@@ -191,7 +193,7 @@ export class Stage {
     if (now < this.until) {
       if (this.last > 0) {
         this.frameTimes.push(now - this.last);
-        this.frameTimes = this.frameTimes.slice(-20);
+        this.frameTimes = this.frameTimes.slice(-8);
         this.degradeIfSlow();
       }
       this.last = now;

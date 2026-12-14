@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fitCamera, placeLabels, type Vec3 } from "../src/ui/house3d/fit";
-import { nextQuality, QUALITY } from "../src/ui/house3d/quality";
+import { nextQuality, QUALITY, startQuality } from "../src/ui/house3d/quality";
 
 const MIN: Vec3 = [-0.3, -2.5, -4.75];
 const MAX: Vec3 = [11.8, 9.3, 0.2];
@@ -36,8 +36,8 @@ describe("fitCamera", () => {
 });
 
 describe("nextQuality", () => {
-  const slow = Array.from({ length: 20 }, () => 30);
-  it("waits for twenty animated frames", () => {
+  const slow = Array.from({ length: 8 }, () => 30);
+  it("decides after eight animated frames, so a slow device steps down within one light-up", () => {
     expect(nextQuality("high", slow.slice(1))).toBe("high");
   });
   it("steps down one tier when the median frame is over 24 ms", () => {
@@ -48,13 +48,32 @@ describe("nextQuality", () => {
     expect(
       nextQuality(
         "high",
-        Array.from({ length: 20 }, () => 20),
+        Array.from({ length: 8 }, () => 20),
       ),
     ).toBe("high");
     expect(nextQuality("low", slow)).toBe("low");
   });
   it("judges the median, so one hitch does not count", () => {
-    expect(nextQuality("high", [...Array.from({ length: 19 }, () => 10), 500])).toBe("high");
+    expect(nextQuality("high", [...Array.from({ length: 7 }, () => 10), 500])).toBe("high");
+    expect(nextQuality("high", [...Array.from({ length: 30 }, () => 10), ...slow])).toBe("medium");
+  });
+});
+
+describe("startQuality", () => {
+  it("starts low on a software renderer, where every frame is drawn by the CPU", () => {
+    for (const renderer of [
+      "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0) (0x0000C0DE)), SwiftShader driver)",
+      "llvmpipe (LLVM 15.0.7, 256 bits)",
+      "Microsoft Basic Render Driver",
+      "Software Rasterizer",
+    ]) {
+      expect(startQuality(renderer), renderer).toBe("low");
+    }
+  });
+  it("starts high on a real GPU, or when the renderer is not told", () => {
+    expect(startQuality("ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)")).toBe("high");
+    expect(startQuality("Adreno (TM) 640")).toBe("high");
+    expect(startQuality("")).toBe("high");
   });
 });
 
