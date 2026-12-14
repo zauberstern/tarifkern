@@ -13,6 +13,7 @@ import { fitCamera, orbit, outline, placeLabels, VIEW } from "./house3d/fit";
 import { furnish, loadFurniture } from "./house3d/furnish";
 import { look, type RoomTone } from "./house3d/looks";
 import type { Quality } from "./house3d/quality";
+import { roomLightParams } from "./house3d/roomLight";
 import { Stage } from "./house3d/stage";
 import { tweenValue } from "./house3d/tween";
 import type { SceneLayout, Vec3 } from "./house3d/types";
@@ -29,6 +30,11 @@ export type HouseSceneProps = {
   /** Places in reading order; also the order the lights change in. */
   order: readonly string[];
   tones: Readonly<Record<string, RoomTone>>;
+  /**
+   * How brightly each room is lit, 0..1 (how far the tariff pays). Missing: 1 for a covered
+   * or limited room, 0 otherwise. The tone still picks colour and hazard.
+   */
+  levels?: Readonly<Record<string, number>>;
   labels: Readonly<Record<string, string>>;
   /** The verdict in a word per room, shown in the label from the small breakpoint up. */
   verdicts?: Readonly<Record<string, string>>;
@@ -56,8 +62,6 @@ const LIGHT_MS = 600;
 const STAGGER_MS = 180;
 const CAMERA_MS = 900;
 const SPRING_MS = 1200;
-/** Scales the looks to this scene: a lamp lights its room warm without blowing out the walls. */
-const LAMP = 0.36;
 /** Roof slab and tiles above the gable line, in metres: part of the attic's outline. */
 const ROOF_DEPTH = 0.55;
 
@@ -74,12 +78,13 @@ type World = {
   scenes: number;
 };
 
-function lit(tone: RoomTone): Lit {
-  const l = look(tone);
-  const fill = l.light > 0 ? l.light * 0.04 : l.hazardVisible ? 0.035 : 0.02;
-  // How much of the dusk outside reaches in: a dark room stays dark, a lit one shows it all.
-  const shade = l.light > 0 ? (l.light > 3 ? 1 : 0.6) : l.hazardVisible ? 0.16 : 0.3;
-  return { power: l.light * LAMP, fill, glow: l.window, shade, color: new Color(l.color) };
+function levelOf(tone: RoomTone, level: number | undefined): number {
+  return level ?? (tone === "good" || tone === "wait" ? 1 : 0);
+}
+
+function lit(tone: RoomTone, level: number): Lit {
+  const p = roomLightParams(tone, level);
+  return { power: p.lamp, fill: p.fill, glow: p.glow, shade: p.shade, color: new Color(look(tone).color) };
 }
 
 function poseFor(min: Vec3, max: Vec3, aspect: number, margin: number): Pose {
@@ -367,12 +372,17 @@ export default function HouseScene(props: HouseSceneProps) {
         }
         for (const [place, rig] of building.rigs) {
           const placed = furnish(rig, models);
-          const actor = actorFor(rig, { layout, ridge: building.ridge, placed });
+          const actor = actorFor(rig, { layout, ridge: building.ridge, placed, quality: stage.quality });
           const tone = latest.current.tones[place] ?? "none";
           actor.show(tone === "bad");
-          const now = lit(tone);
+          const now = lit(tone, levelOf(tone, latest.current.levels?.[place]));
           state.rooms.set(place, { rig, actor, from: now, to: now, start: 0, duration: 0 });
         }
+        stage.onQuality((q) => {
+          for (const room of state.rooms.values()) {
+            room.actor.quality?.(q);
+          }
+        });
         world.current = state;
         setReady(true);
         reportOutline = true;
@@ -401,6 +411,13 @@ export default function HouseScene(props: HouseSceneProps) {
   }, [layout, assetBase]);
 
   // Light is cover: rooms change one after another, in reading order.
+  // Keyed on content, not on the objects: a parent re-render with the same tones draws nothing.
+  const lighting = order
+    .map((place) => {
+      const tone = tones[place] ?? "none";
+      return `${place}:${tone}:${levelOf(tone, props.levels?.[place])}`;
+    })
+    .join(" ");
   useEffect(() => {
     const state = world.current;
     if (state === null || !ready) {
@@ -409,14 +426,20 @@ export default function HouseScene(props: HouseSceneProps) {
     const now = performance.now();
     let i = 0;
     let last = now;
-    for (const place of order) {
+    for (const entry of lighting.split(" ")) {
+      const [place = "", toneText, levelText] = entry.split(":");
       const room = state.rooms.get(place);
       if (room === undefined) {
         continue;
       }
-      const tone = tones[place] ?? "none";
-      const target = lit(tone);
-      if (target.power === room.to.power && target.shade === room.to.shade && target.glow === room.to.glow) {
+      const tone = toneText as RoomTone;
+      const target = lit(tone, Number(levelText));
+      if (
+        target.power === room.to.power &&
+        target.shade === room.to.shade &&
+        target.glow === room.to.glow &&
+        target.fill === room.to.fill
+      ) {
         continue;
       }
       const start = calm ? now : now + i * STAGGER_MS;
@@ -426,8 +449,10 @@ export default function HouseScene(props: HouseSceneProps) {
       last = Math.max(last, start + (calm ? 0 : LIGHT_MS));
       i += 1;
     }
-    state.stage.animate(last + 16);
-  }, [tones, order, ready, calm]);
+    if (i > 0) {
+      state.stage.animate(last + 16);
+    }
+  }, [lighting, ready, calm]);
 
   // The camera: whole house, or into one room.
   useEffect(() => {

@@ -4,6 +4,45 @@
  * are not insured; a per-room term cannot leak, and costs less than a light.
  */
 import { Color, type Material, Vector3 } from "three";
+import { look, type RoomTone } from "./looks";
+
+/** Scales the looks to this scene: a lamp lights its room warm without blowing out the walls. */
+const LAMP = 0.26;
+/** Even fill per unit of look light: the whole room glows, not only the spot under the lamp. */
+const FILL = 0.025;
+
+export type RoomLightParams = {
+  /** The room lamp's strength (uRoomPower). */
+  lamp: number;
+  /** Window and lamp-shade glow (emissive intensity). */
+  glow: number;
+  /** Share of the dusk outside that reaches in (uRoomShade). */
+  shade: number;
+  /** Even fill light (uRoomFill). */
+  fill: number;
+};
+
+/**
+ * A room's light for its verdict: the tone picks colour and hazard, `level` (0..1, how far
+ * the tariff pays) scales the lamp and the window glow linearly. Level 0 is a dark room.
+ */
+export function roomLightParams(tone: RoomTone, level: number): RoomLightParams {
+  const l = look(tone);
+  const k = Math.min(Math.max(level, 0), 1);
+  const darkFill = l.hazardVisible ? 0.035 : 0.02;
+  // A dark room stays dark under the dusk; a lit one shows it all.
+  const darkShade = l.hazardVisible ? 0.16 : 0.3;
+  if (l.light === 0) {
+    return { lamp: 0, glow: 0, shade: darkShade, fill: darkFill };
+  }
+  const litShade = l.light > 3 ? 0.75 : 0.5;
+  return {
+    lamp: l.light * LAMP * k,
+    glow: l.window * k,
+    shade: darkShade + (litShade - darkShade) * k,
+    fill: darkFill + (l.light * FILL - darkFill) * k,
+  };
+}
 
 export type RoomUniforms = {
   uRoomPos: { value: Vector3 };

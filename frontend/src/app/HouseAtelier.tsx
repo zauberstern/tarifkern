@@ -6,7 +6,8 @@ import type { RoomTone } from "../ui/house3d/looks";
 
 /**
  * Development only: the house alone, full screen, for looking at it and for rendering the
- * stills. `?tones=dach:good,keller:bad` (or `all-good`), `&focus=kueche`, `&calm=1`, `&quality=high`.
+ * stills. `?tones=dach:good,keller:bad` (or `all-good`), `&levels=terrasse:0.6`, `&focus=kueche`,
+ * `&calm=1`, `&quality=high`.
  * When drawn, the room outlines are on `body[data-outline]` (JSON), for scripts/house-stills.mjs.
  */
 const TONES: readonly RoomTone[] = ["good", "wait", "bad", "none"];
@@ -22,6 +23,15 @@ function tonesFrom(text: string | null): Record<string, RoomTone> {
   );
 }
 
+function levelsFrom(text: string | null): Record<string, number> {
+  const pairs = (text ?? "").split(",").map((pair) => pair.split(":"));
+  return Object.fromEntries(
+    pairs.flatMap(([place, value]) =>
+      place === undefined || value === undefined || Number.isNaN(Number(value)) ? [] : [[place, Number(value)]],
+    ),
+  );
+}
+
 export default function HouseAtelier() {
   const [params] = useSearchParams();
   const focus = params.get("focus");
@@ -32,6 +42,7 @@ export default function HouseAtelier() {
         layout={ALTBAU}
         order={PLACES.map((p) => p.id)}
         tones={tonesFrom(params.get("tones"))}
+        levels={levelsFrom(params.get("levels"))}
         labels={Object.fromEntries(PLACES.map((p) => [p.id, p.label]))}
         focus={focus}
         play={play === null ? null : { place: play, at: 1 }}

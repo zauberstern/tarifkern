@@ -19,8 +19,10 @@ import {
   LineSegments,
   Mesh,
   MeshBasicMaterial,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   type Object3D,
+  PlaneGeometry,
   Points,
   PointsMaterial,
   Quaternion,
@@ -29,6 +31,8 @@ import {
 } from "three";
 import { ROOF_THICK, type RoomRig, rightSlope, roofExtent } from "./building";
 import { bicycle } from "./furnish";
+import { waterLook } from "./looks";
+import type { Quality } from "./quality";
 import { ease } from "./tween";
 import type { SceneLayout } from "./types";
 
@@ -41,9 +45,17 @@ export type Actor = {
   play(progress: number): void;
   /** Back to the still state after a scene. */
   end(): void;
+  /** The rendering tier changed (water refracts only above low). */
+  quality?(q: Quality): void;
 };
 
-type Context = { layout: SceneLayout; ridge: number; placed: ReadonlyMap<string, Object3D> };
+type Context = {
+  layout: SceneLayout;
+  ridge: number;
+  placed: ReadonlyMap<string, Object3D>;
+  /** The tier at build time; later changes come through `Actor.quality`. Default high. */
+  quality?: Quality;
+};
 
 /** A small fixed-seed generator, so particles look the same every time. */
 function seeded(seed: number): () => number {
@@ -54,8 +66,17 @@ function seeded(seed: number): () => number {
   };
 }
 
-const water = () =>
-  new MeshStandardMaterial({ color: "#4f83ad", roughness: 0.08, transparent: true, opacity: 0.6, depthWrite: false });
+/** A puddle: the flood's colour, plain alpha (too small to be worth a refraction pass). */
+const water = () => {
+  const w = waterLook("low");
+  return new MeshStandardMaterial({
+    color: w.color,
+    roughness: w.roughness,
+    transparent: true,
+    opacity: w.opacity,
+    depthWrite: false,
+  });
+};
 const glow = (color: string) =>
   new MeshBasicMaterial({
     color: new Color(color),
@@ -360,28 +381,114 @@ function pipeActor(rig: RoomRig): Actor {
   };
 }
 
-function floodActor(rig: RoomRig): Actor {
+/** Flood water for a tier: refracting on high and medium, plain alpha on low. */
+function floodWater(material: MeshPhysicalMaterial, q: Quality): void {
+  const w = waterLook(q);
+  material.color.set(w.color);
+  material.opacity = w.opacity;
+  material.transmission = w.transmission;
+  material.roughness = w.roughness;
+}
+
+/** Cardboard floats: these stand in the cellar and rise with the water. */
+const FLOATS = ["cardboardBoxClosed", "cardboardBoxOpen"] as const;
+/** How deep a floating box sits in the water, in metres. */
+const DRAFT = 0.07;
+/** The swell of standing water, in metres: enough for its facets to catch the light. */
+const STILL_SWELL = 0.012;
+
+function floodActor(rig: RoomRig, ctx: Context): Actor {
   const { min, max } = rig.room;
-  const flood = new Mesh(new BoxGeometry(max[0] - min[0] - 0.06, 1, -min[2] - 0.25), water());
-  flood.position.set((min[0] + max[0]) / 2, min[1], min[2] / 2 - 0.1);
+  const full = waterLook("high").height;
+  const floor = min[1] + 0.02;
+  const front = -0.25;
+  const back = min[2] + 0.03;
+  const width = max[0] - min[0] - 0.06;
+  const material = new MeshPhysicalMaterial({
+    transparent: true,
+    depthWrite: false,
+    ior: 1.33,
+    thickness: 0.3,
+    attenuationColor: new Color("#2f5a63"),
+    attenuationDistance: 0.8,
+    flatShading: true,
+    side: DoubleSide,
+  });
+  floodWater(material, ctx.quality ?? "high");
+  const flood = new Group();
   flood.userData.piece = { place: rig.room.place, name: "flood" };
-  const level = (h: number) => {
+  // The surface: a thin sheet with enough facets to ripple, low-poly like the rest.
+  const sheet = new PlaneGeometry(width, front - back, 18, 10);
+  sheet.rotateX(-Math.PI / 2);
+  const surface = new Mesh(sheet, material);
+  surface.position.set((min[0] + max[0]) / 2, floor, (front + back) / 2);
+  // Where the section cuts the water: its depth, seen edge on, lighter than the surface the
+  // way a glass tank's side is, so it reads as a body of water and not as a slab.
+  const side = new MeshStandardMaterial({
+    color: "#6fa3ba",
+    roughness: 0.1,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+  });
+  const edge = new Mesh(new PlaneGeometry(width, 1), side);
+  edge.position.set(surface.position.x, floor, front);
+  flood.add(surface, edge);
+  const flat = Float32Array.from(sheet.getAttribute("position").array);
+  const ripple = (amplitude: number, t: number) => {
+    const pos = sheet.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      const x = flat[i * 3] as number;
+      const z = flat[i * 3 + 2] as number;
+      pos.setY(i, amplitude * (Math.sin(x * 4.5 + t) + Math.cos(z * 3.7 - t * 1.3)) * 0.5);
+    }
+    pos.needsUpdate = true;
+  };
+  const boxes = FLOATS.flatMap((name, i) => {
+    const box = ctx.placed.get(name);
+    return box === undefined
+      ? []
+      : [{ box, home: box.position.clone(), turn: box.rotation.clone(), side: i % 2 ? -1 : 1 }];
+  });
+  const level = (h: number, t: number, bob: number) => {
     flood.visible = h > 0.005;
-    flood.scale.y = Math.max(h, 0.001);
-    flood.position.y = min[1] + 0.02 + h / 2;
+    surface.position.y = floor + h;
+    edge.scale.y = Math.max(h, 0.001);
+    edge.position.y = floor + h / 2;
+    for (const { box, home, turn, side } of boxes) {
+      const lift = Math.max(0, floor + h - DRAFT - home.y);
+      const afloat = Math.min(1, lift / 0.05);
+      box.position.y = home.y + lift + Math.sin(t * 1.7 + side) * 0.012 * bob;
+      box.rotation.set(
+        turn.x + afloat * 0.08 * side + Math.sin(t * 1.3) * 0.04 * bob,
+        turn.y + afloat * 0.25 * side,
+        turn.z + afloat * 0.1 * side + Math.cos(t * 1.1 + side) * 0.05 * bob,
+      );
+    }
   };
   rig.group.add(flood);
   let danger = false;
   return {
     show(on) {
       danger = on;
-      level(on ? 0.16 : 0);
+      // Standing water is never quite flat: a frozen swell catches the light (no frames at rest).
+      ripple(STILL_SWELL, 0);
+      level(on ? full : 0, 0, 0);
     },
     play(p) {
-      level(ease(window01(p, 0, 0.85)) * 0.5 + Math.sin(p * 30) * 0.008);
+      // The ripple swells and settles inside the scene: at rest the water lies flat.
+      const t = p * 16;
+      const calm = Math.sin(Math.PI * p);
+      ripple(STILL_SWELL + 0.03 * calm, t);
+      // In an insured cellar the water drains again before the scene ends.
+      const rise = ease(window01(p, 0, 0.6)) - (danger ? 0 : ease(window01(p, 0.75, 1)));
+      level(rise * full, t, calm);
     },
     end() {
       this.show(danger);
+    },
+    quality(q) {
+      floodWater(material, q);
     },
   };
 }
@@ -433,7 +540,7 @@ export function actorFor(rig: RoomRig, ctx: Context): Actor {
     case "pipe":
       return pipeActor(rig);
     case "flood":
-      return floodActor(rig);
+      return floodActor(rig, ctx);
     case "snatch":
       return snatchActor(ctx);
   }

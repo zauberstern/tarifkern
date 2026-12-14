@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { look } from "../src/ui/house3d/looks";
+import { look, waterLook } from "../src/ui/house3d/looks";
 import { ease, tweenValue } from "../src/ui/house3d/tween";
 
 describe("look: light is cover", () => {
@@ -14,6 +14,23 @@ describe("look: light is cover", () => {
   });
   it("leaves an unknown room dark and calm", () => {
     expect(look("none")).toEqual({ light: 0, color: "#8fa6c8", window: 0, hazardVisible: false, tag: null });
+  });
+});
+
+describe("waterLook: a flood you can see through", () => {
+  it("is translucent and ankle deep at most, on every tier", () => {
+    for (const q of ["high", "medium", "low"] as const) {
+      const w = waterLook(q);
+      expect(w.transparent).toBe(true);
+      expect(w.opacity).toBeLessThan(1);
+      expect(w.height).toBeLessThanOrEqual(0.25);
+      expect(w.height).toBeGreaterThan(0.15);
+    }
+  });
+  it("refracts on high and medium, plain alpha on low", () => {
+    expect(waterLook("high").transmission).toBeGreaterThan(0);
+    expect(waterLook("medium").transmission).toBeGreaterThan(0);
+    expect(waterLook("low").transmission).toBe(0);
   });
 });
 
