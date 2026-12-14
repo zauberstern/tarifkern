@@ -87,3 +87,14 @@ export function tally(painted: Readonly<Record<PlaceId, Painted>>): Record<Tone,
   }
   return counts;
 }
+
+const WORD: Readonly<Record<string, string>> = {
+  COVERED: "bezahlt",
+  LIMITED: "Grenze",
+  REDUCTION_POSSIBLE: "Kürzung",
+  NOT_COVERED: "nicht versichert",
+};
+
+/** The verdict in one or two words, for a room's label in the picture. */
+export const verdictWord = (outcome: string | null): string =>
+  outcome !== null && Object.hasOwn(WORD, outcome) ? (WORD[outcome] as string) : "offen";

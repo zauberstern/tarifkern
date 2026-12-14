@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HOUSE_CLAIMS, type PlaceId, paint } from "../kernel/house";
 import { type CoverDiff, defaultRival, diff, type TariffCover } from "../kernel/houseCompare";
 import { ApiProblem } from "../transport/api";
 import { assessClaim, assessScenarios, type ScenarioVerdict, type Verdict } from "../transport/clauses";
 import type { Quote, RiskPayload } from "../transport/quoteSearch";
 import { problemText } from "../ui/text";
+import { latestOnly } from "./latestOnly";
 import { advisorySession } from "./session";
 
 type Batch = Record<string, Record<string, ScenarioVerdict>>;
@@ -32,6 +33,8 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [asking, setAsking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** Only the newest verdict request may answer (tariff toggled, room changed meanwhile). */
+  const asked = useRef(latestOnly()).current;
   const contract = { sumInsuredCents: risk.sum, livingAreaSqm: risk.area, deductibleCents: risk.deductible };
   const tariffKey = enabled ? tariffIds.join(",") : "";
 
@@ -87,8 +90,10 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
     setPlace(next);
     setProblem(null);
     if (forTariff === null) {
+      asked.reset();
       return;
     }
+    const request = asked.next();
     setAsking(true);
     const claim = HOUSE_CLAIMS[next];
     assessClaim(
@@ -104,10 +109,13 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
       },
       advisorySession(),
     )
-      .then(setVerdict, (error: unknown) =>
-        setProblem(error instanceof ApiProblem ? problemText(error.errorCode) : problemText("NETWORK")),
+      .then(
+        (answer) => request.current() && setVerdict(answer),
+        (error: unknown) =>
+          request.current() &&
+          setProblem(error instanceof ApiProblem ? problemText(error.errorCode) : problemText("NETWORK")),
       )
-      .finally(() => setAsking(false));
+      .finally(() => request.current() && setAsking(false));
   };
   const reask = (tariff: string | null) => {
     if (place !== null) {
@@ -132,10 +140,12 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
     reask(next === "rival" ? rival : base);
   };
   const clear = useCallback(() => {
+    asked.reset();
+    setAsking(false);
     setPlace(null);
     setVerdict(null);
     setProblem(null);
-  }, []);
+  }, [asked]);
 
   return {
     enabled,
@@ -148,7 +158,8 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
     /** The tariff the house shows now. */
     tariffId: shown,
     painted,
-    compare,
+    /** "off" when the person chose no comparison; null when no tariff is better. */
+    compare: rivalId === null ? ("off" as const) : compare,
     place,
     verdict,
     asking,

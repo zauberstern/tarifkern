@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { HOUSE_CLAIMS, OUTCOMES, PLACES, paint, type Tone, tally, tone } from "../src/kernel/house";
+import { HOUSE_CLAIMS, OUTCOMES, PLACES, paint, type Tone, tally, tone, verdictWord } from "../src/kernel/house";
 
 const PERILS = [
   "brand",
@@ -78,5 +78,16 @@ describe("Colour for a verdict", () => {
         },
       ),
     );
+  });
+});
+
+describe("verdictWord", () => {
+  it("puts each outcome into one or two words for the label in the picture", () => {
+    expect(verdictWord("COVERED")).toBe("bezahlt");
+    expect(verdictWord("LIMITED")).toBe("Grenze");
+    expect(verdictWord("REDUCTION_POSSIBLE")).toBe("Kürzung");
+    expect(verdictWord("NOT_COVERED")).toBe("nicht versichert");
+    expect(verdictWord("UNDETERMINED")).toBe("offen");
+    expect(verdictWord(null)).toBe("offen");
   });
 });

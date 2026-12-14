@@ -13,12 +13,18 @@ const join = (names: readonly string[]): string =>
   names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} und ${names.at(-1)}`;
 const verb = (count: number): string => (count === 1 ? "wird" : "werden");
 
-/** One sentence: what the other tariff costs and which rooms it lights up or darkens. */
+/**
+ * One sentence: what the other tariff costs and which rooms it lights up or darkens.
+ * null: no tariff pays at least as much everywhere; "off": the person chose no comparison.
+ */
 export function compareLine(
-  diff: CompareDiff | null,
+  diff: CompareDiff | null | "off",
   labels: Readonly<Record<string, string>>,
   format: (cents: number) => string,
 ): string {
+  if (diff === "off") {
+    return "Kein Vergleich gewählt.";
+  }
   if (diff === null) {
     return "Kein anderer Tarif deckt mehr ab, ohne woanders weniger zu zahlen.";
   }

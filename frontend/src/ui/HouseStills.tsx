@@ -11,6 +11,7 @@ type Props = {
   outline: StillsOutline;
   tones: Readonly<Record<string, RoomTone>>;
   names: Readonly<Record<string, string>>;
+  verdicts?: Readonly<Record<string, string>>;
   base?: string;
 };
 
@@ -37,7 +38,7 @@ function Still({ name, base, style }: { name: string; base: string; style?: CSSP
  * The house without WebGL: painted stills of the same scene. The dark still is the base;
  * each insured room shows through from the lit one, clipped to that room's outline.
  */
-export function HouseStills({ outline, tones, names, base = "/house/" }: Props) {
+export function HouseStills({ outline, tones, names, verdicts, base = "/house/" }: Props) {
   return (
     <div data-testid="house-stills" aria-hidden="true" className="absolute inset-0">
       <Still name="base" base={base} />
@@ -78,6 +79,7 @@ export function HouseStills({ outline, tones, names, base = "/house/" }: Props) 
           >
             <span className={`size-1.5 rounded-full ${DOT[tone]}`} />
             {names[place] ?? place}
+            {verdicts?.[place] === undefined ? null : <span className="max-sm:hidden"> · {verdicts[place]}</span>}
           </span>
         );
       })}

@@ -54,6 +54,10 @@ test("the house shows what a better tariff buys, room by room, and each room pro
   await expect(place(page, "keller")).toHaveAttribute("data-tone", "bad");
   await expect(place(page, "keller")).toContainText("Nicht versichert");
   await expect(page.getByTestId("house-scene")).toHaveAttribute("data-tones", /keller:bad/);
+  // From the small breakpoint up, the picture says the verdict in words; on a phone the buttons do.
+  if ((page.viewportSize()?.width ?? 0) >= 640) {
+    await expect(page.getByTestId("house-scene").locator("[data-label=keller]")).toContainText("nicht versichert");
+  }
 
   // The toggle lights the house as the other tariff would.
   const toggle = page.getByTestId("compare-toggle");
@@ -91,6 +95,39 @@ test("the house shows what a better tariff buys, room by room, and each room pro
 
   await expectSound(page, "house");
   expect(await layoutShift(), "cumulative layout shift").toBeLessThanOrEqual(0.01);
+  expect(errors).toEqual([]);
+});
+
+test("opening a room plays its scene once, and a late answer never lands under the wrong tariff", async ({ page }) => {
+  const { errors } = await watch(page);
+  await compare(page);
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  await page.locator("#house-rival").selectOption("nordlicht-hausrat-komfort");
+  const scene = page.getByTestId("house-scene");
+  await expect(scene).toHaveAttribute("data-ready", "true");
+  await framesAtRest(page);
+  const scenes = Number((await scene.getAttribute("data-scenes")) ?? "0");
+
+  await place(page, "keller").click();
+  await expect(page.getByTestId("house-proof").getByTestId("verdict")).toHaveAttribute("data-outcome", "NOT_COVERED");
+  await framesAtRest(page);
+  expect(Number(await scene.getAttribute("data-scenes"))).toBe(scenes + 1);
+
+  // Komfort's answer is slow; by the time it arrives the person is back on Basis.
+  await page.route("**/tariffs/nordlicht-hausrat-komfort/verdicts", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    await route.continue();
+  });
+  const toggle = page.getByTestId("compare-toggle");
+  await toggle.click();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await page.waitForTimeout(2_500);
+  await expect(page.getByTestId("house-proof").getByTestId("verdict")).toHaveAttribute("data-outcome", "NOT_COVERED");
+  // Choosing no comparison is not the same as there being nothing better.
+  await page.locator("#house-rival").selectOption("");
+  await expect(page.getByTestId("compare-line")).toHaveText("Kein Vergleich gewählt.");
+  await expect(toggle).toBeDisabled();
   expect(errors).toEqual([]);
 });
 
@@ -196,6 +233,21 @@ test("without WebGL the house is painted stills, and every room still proves its
   await expect(page.getByTestId("house-proof").getByTestId("verdict")).toHaveAttribute("data-outcome", /.+/);
   await expectSound(page, "house-stills");
   expect(errors).toEqual([]);
+});
+
+test("when the GPU drops the scene, the stills take its place and the rooms keep working", async ({ page }) => {
+  const { errors } = await watch(page);
+  await compare(page);
+  const scene = page.getByTestId("house-scene");
+  await expect(scene).toHaveAttribute("data-ready", "true");
+  await scene.locator("canvas").evaluate((canvas: HTMLCanvasElement) => {
+    canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+  });
+  await expect(page.getByTestId("house-stills")).toBeVisible();
+  await expect(scene).toHaveCount(0);
+  await place(page, "keller").click();
+  await expect(page.getByTestId("house-proof").getByTestId("verdict")).toHaveAttribute("data-outcome", /.+/);
+  expect(errors.filter((e) => !/CONTEXT_LOST|context lost/i.test(e))).toEqual([]);
 });
 
 test("when the furniture cannot load, the stills take over without an error on the page", async ({ page }) => {

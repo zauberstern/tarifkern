@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
-import { PLACES, type PlaceId } from "../kernel/house";
+import { PLACES, type PlaceId, verdictWord } from "../kernel/house";
 import { ALTBAU } from "../kernel/houseLayout";
 import { reportAdvisory } from "../transport/advisory";
 import { type ChaosState, fetchChaos, setChaos } from "../transport/chaos";
@@ -100,11 +100,26 @@ function Results({ risk }: { risk: RiskPayload }) {
     return { ...place, tone: painted.tone, verdictText: title === null ? null : `${title}${paid}` };
   });
   const tones = Object.fromEntries(places.map((p) => [p.id, p.tone]));
-  const stills = <HouseStills outline={stillsOutline} tones={tones} names={labels} />;
+  // In the picture each room says its verdict in a word, not only by colour.
+  const words = Object.fromEntries(PLACES.map((p) => [p.id, verdictWord(house.painted[p.id].outcome)]));
+  const stills = <HouseStills outline={stillsOutline} tones={tones} names={labels} verdicts={words} />;
+  // The scene to play: the room just opened, or the claim the timeline just passed; latest wins.
+  const cues = useRef(0);
+  const [cue, setCue] = useState<{ place: string; at: number } | null>(null);
+  const timelinePlace = years.play?.place ?? null;
+  const timelineAt = years.play?.at ?? null;
+  useEffect(() => {
+    if (timelinePlace !== null && timelineAt !== null) {
+      cues.current += 1;
+      setCue({ place: timelinePlace, at: cues.current });
+    }
+  }, [timelinePlace, timelineAt]);
   const openPlace = (id: string) => {
     const place = PLACES.find((p) => p.id === id);
     if (place !== undefined) {
       house.open(place.id);
+      cues.current += 1;
+      setCue({ place: place.id, at: cues.current });
     }
   };
 
@@ -213,8 +228,9 @@ function Results({ risk }: { risk: RiskPayload }) {
                     order={PLACES.map((p) => p.id)}
                     tones={tones}
                     labels={labels}
+                    verdicts={words}
                     focus={house.place}
-                    play={years.play}
+                    play={cue}
                     calm={calm}
                     onSelect={(id) => openPlace(id as PlaceId)}
                     onFallback={() => setScene(false)}

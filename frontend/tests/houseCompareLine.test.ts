@@ -60,6 +60,10 @@ describe("compareLine", () => {
     );
   });
 
+  it("says no comparison is chosen when the person picked none, never that nothing better exists", () => {
+    expect(compareLine("off", LABELS, formatCents)).toBe("Kein Vergleich gewählt.");
+  });
+
   it("says when nothing better exists", () => {
     expect(line(null)).toBe("Kein anderer Tarif deckt mehr ab, ohne woanders weniger zu zahlen.");
   });

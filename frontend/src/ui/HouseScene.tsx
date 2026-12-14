@@ -30,6 +30,8 @@ export type HouseSceneProps = {
   order: readonly string[];
   tones: Readonly<Record<string, RoomTone>>;
   labels: Readonly<Record<string, string>>;
+  /** The verdict in a word per room, shown in the label from the small breakpoint up. */
+  verdicts?: Readonly<Record<string, string>>;
   focus: string | null;
   /** A scene to play in a room, started at `at` (any increasing number). */
   play: { place: string; at: number } | null;
@@ -68,6 +70,8 @@ type World = {
   pose: { from: Pose; to: Pose; start: number; duration: number };
   tilt: { yaw: number; pitch: number; fromYaw: number; fromPitch: number; release: number };
   vignette: { place: string; start: number } | null;
+  /** Room scenes started so far (data-scenes), for tests: one per cue, never per re-render. */
+  scenes: number;
 };
 
 function lit(tone: RoomTone): Lit {
@@ -164,6 +168,7 @@ export default function HouseScene(props: HouseSceneProps) {
       pose: { from: first, to: first, start: 0, duration: 0 },
       tilt: { yaw: 0, pitch: 0, fromYaw: 0, fromPitch: 0, release: 0 },
       vignette: null,
+      scenes: 0,
     };
 
     const placeCamera = (now: number) => {
@@ -207,12 +212,22 @@ export default function HouseScene(props: HouseSceneProps) {
         const corners: [number, number][] = [];
         for (const x of xs) {
           // A room that reaches the roof owns the roof too: its damage (loose tiles) shows there.
-          const top = inside ? (roofAt(x) < r.max[1] ? roofAt(x) + ROOF_DEPTH : r.max[1]) : r.max[1];
-          for (const y of [r.min[1], top]) {
-            for (const z of [r.min[2], 0]) {
-              projected.set(x, y, z).project(stage.camera);
-              corners.push([((projected.x + 1) / 2) * width, ((1 - projected.y) / 2) * height]);
-            }
+          const underRoof = inside && roofAt(x) < r.max[1];
+          const top = underRoof ? roofAt(x) + ROOF_DEPTH : r.max[1];
+          // Inside the house a room is seen through its cut face (z = 0): its outline is that face,
+          // so neighbours never share pixels. The roof's top runs back, so it keeps the back edge too;
+          // the café stands alone and keeps its whole box.
+          const points: [number, number][] = inside
+            ? [[r.min[1], 0], [top, 0], ...(underRoof ? ([[top, r.min[2]]] as [number, number][]) : [])]
+            : [
+                [r.min[1], r.min[2]],
+                [r.min[1], 0],
+                [top, r.min[2]],
+                [top, 0],
+              ];
+          for (const [y, z] of points) {
+            projected.set(x, y, z).project(stage.camera);
+            corners.push([((projected.x + 1) / 2) * width, ((1 - projected.y) / 2) * height]);
           }
         }
         polygons[place] = outline(corners, width, height);
@@ -436,19 +451,26 @@ export default function HouseScene(props: HouseSceneProps) {
   }, [focus, ready, calm, layout]);
 
   // A scene in a room (opened, or a simulated claim).
+  // Keyed on the cue's values, not the object: a parent re-render must not restart a scene.
+  const playPlace = play?.place ?? null;
+  const playAt = play?.at ?? null;
   useEffect(() => {
     const state = world.current;
-    if (state === null || !ready || play === null || calm) {
+    if (state === null || !ready || playPlace === null || playAt === null || calm) {
       return;
     }
     const previous = state.vignette;
     if (previous !== null) {
       state.rooms.get(previous.place)?.actor.end();
     }
-    const delay = latest.current.focus === play.place ? CAMERA_MS * 0.6 : 0;
-    state.vignette = { place: play.place, start: performance.now() + delay };
+    const delay = latest.current.focus === playPlace ? CAMERA_MS * 0.6 : 0;
+    state.vignette = { place: playPlace, start: performance.now() + delay };
+    state.scenes += 1;
+    if (host.current !== null) {
+      host.current.dataset.scenes = String(state.scenes);
+    }
     state.stage.animate(state.vignette.start + VIGNETTE_MS + 32);
-  }, [play, ready, calm]);
+  }, [playPlace, playAt, ready, calm]);
 
   return (
     <div
@@ -460,6 +482,7 @@ export default function HouseScene(props: HouseSceneProps) {
       data-quality={quality}
       data-ready={ready ? "true" : "false"}
       data-frames="0"
+      data-scenes="0"
     >
       <canvas ref={canvas} className="block h-full w-full" />
       <div className="pointer-events-none absolute inset-0">
@@ -480,6 +503,9 @@ export default function HouseScene(props: HouseSceneProps) {
           >
             <span className={`size-1.5 rounded-full ${DOT[tones[place] ?? "none"]}`} />
             {labels[place] ?? place}
+            {props.verdicts?.[place] === undefined ? null : (
+              <span className="max-sm:hidden"> · {props.verdicts[place]}</span>
+            )}
           </div>
         ))}
       </div>
