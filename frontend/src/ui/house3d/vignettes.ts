@@ -6,11 +6,13 @@
  */
 import {
   AdditiveBlending,
+  Box3,
   BoxGeometry,
   BufferGeometry,
   CircleGeometry,
   Color,
   ConeGeometry,
+  DoubleSide,
   Float32BufferAttribute,
   Group,
   LineBasicMaterial,
@@ -21,9 +23,11 @@ import {
   type Object3D,
   Points,
   PointsMaterial,
+  Quaternion,
   SphereGeometry,
+  Vector3,
 } from "three";
-import { type RoomRig, roofPoint } from "./building";
+import { ROOF_THICK, type RoomRig, rightSlope } from "./building";
 import { bicycle } from "./furnish";
 import { ease } from "./tween";
 import type { SceneLayout } from "./types";
@@ -77,20 +81,46 @@ function points(count: number, size: number, color: string): Points<BufferGeomet
 function roofActor(rig: RoomRig, ctx: Context): Actor {
   const group = new Group();
   const [ax] = rig.room.anchor;
+  const slope = rightSlope(ctx.layout, ctx.ridge);
+  const tilt = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), slope.angle);
+  const up = new Vector3(0, 1, 0);
+  // Resting on the tile battens (gap 0.02, height 0.06): half a tile above their tops.
+  const lift = ROOF_THICK + 0.08 + 0.025;
+  const eave = (ctx.layout.width / 2 + 0.3 + 0.55) / slope.down.x;
   const tiles: Mesh[] = [];
   const tileMat = new MeshStandardMaterial({ color: "#a4553d", roughness: 0.8 });
   for (let i = 0; i < 5; i++) {
-    const x = ax - 0.6 + i * 0.3;
-    const { y, angle } = roofPoint(ctx.layout, ctx.ridge, x);
     const t = new Mesh(new BoxGeometry(0.32, 0.05, 0.42), tileMat);
-    t.position.set(x, y, -1.4 - (i % 2) * 0.5);
-    t.rotation.z = angle;
     t.castShadow = true;
-    t.userData.home = t.position.clone();
-    t.userData.angle = angle;
+    t.userData.piece = { place: rig.room.place, name: `tile-${i}` };
+    t.userData.along = (ax - 1.0 + i * 0.5 - ctx.layout.width / 2) / slope.down.x;
+    // At the roof's front edge, where the resting camera sees them on the slope.
+    t.userData.z = 0.12 - (i % 2) * 0.22;
     tiles.push(t);
     group.add(t);
   }
+  /** Each tile slid `slide` metres down the slope and turned in its plane; past the eave it falls. */
+  const loosen = (slide: number, turn: number) => {
+    tiles.forEach((t, i) => {
+      const along = (t.userData.along as number) + slide * (1 + i * 0.35);
+      // Laid tiles are the roof itself: only loose ones are drawn.
+      t.visible = slide > 0;
+      const on = Math.min(along, eave);
+      const over = Math.max(0, along - eave);
+      t.position
+        .copy(slope.top)
+        .addScaledVector(slope.down, on)
+        .addScaledVector(slope.normal, lift)
+        .add(new Vector3(over * 0.6, -over * over * 1.5, 0));
+      t.position.z = t.userData.z as number;
+      t.quaternion
+        .copy(tilt)
+        .multiply(new Quaternion().setFromAxisAngle(up, turn * (0.6 + i * 0.3) * (i % 2 ? -1 : 1)));
+      if (over > 0) {
+        t.rotateZ(-over * 1.2);
+      }
+    });
+  };
   const rain = new LineSegments(
     new BufferGeometry(),
     new LineBasicMaterial({ color: "#9fb8d6", transparent: true, opacity: 0.6 }),
@@ -105,21 +135,15 @@ function roofActor(rig: RoomRig, ctx: Context): Actor {
   rain.frustumCulled = false;
   group.add(rain);
   rig.group.add(group);
-  const lift = (amount: number) => {
-    tiles.forEach((t, i) => {
-      const home = t.userData.home as { x: number; y: number; z: number };
-      t.position.set(home.x + amount * (0.4 + i * 0.25), home.y + amount * (0.5 + (i % 3) * 0.3), home.z);
-      t.rotation.z = (t.userData.angle as number) + amount * (1.4 + i * 0.4);
-    });
-  };
   let danger = false;
   return {
     show(on) {
       danger = on;
-      lift(on ? 0.35 : 0);
+      loosen(on ? 0.25 : 0, on ? 1 : 0);
     },
     play(p) {
-      lift(0.35 + ease(window01(p, 0, 0.6)) * 2.2);
+      const k = ease(window01(p, 0, 0.75));
+      loosen(0.25 + k * (eave + 1.2), 1 + k * 0.8);
       rain.visible = p > 0.25 && p < 0.98;
       const top = rig.room.max[1];
       const fall = (p * 3) % 1;
@@ -132,7 +156,7 @@ function roofActor(rig: RoomRig, ctx: Context): Actor {
     },
     end() {
       rain.visible = false;
-      lift(danger ? 0.35 : 0);
+      loosen(danger ? 0.25 : 0, danger ? 1 : 0);
     },
   };
 }
@@ -198,12 +222,14 @@ function fireActor(rig: RoomRig): Actor {
   const [ax, ay, az] = rig.room.anchor;
   const fire = new Group();
   fire.position.set(ax, ay, az);
+  fire.userData.piece = { place: rig.room.place, name: "fire" };
   const pan = new Mesh(
     new SphereGeometry(0.2, 16, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
     new MeshStandardMaterial({ color: "#2f3735", metalness: 0.6, roughness: 0.4 }),
   );
-  pan.position.y = 0.17;
-  pan.rotation.x = Math.PI;
+  // A bowl standing on the hob: the lower half of a sphere, seen from inside too.
+  (pan.material as MeshStandardMaterial).side = DoubleSide;
+  pan.position.y = 0.2;
   fire.add(pan);
   const flames = [glow("#ff8a3d"), glow("#ffd27a")].map((m, i) => {
     const f = new Mesh(new ConeGeometry(0.16 - i * 0.06, 0.5 - i * 0.18, 12), m);
@@ -274,14 +300,10 @@ function fireActor(rig: RoomRig): Actor {
 function bikeActor(rig: RoomRig): Actor {
   const bike = bicycle(rig.own);
   const [ax, ay, az] = rig.room.anchor;
-  bike.position.set(ax, ay, az + 0.15);
-  bike.rotation.z = 0.04;
-  const hook = new Mesh(
-    new BoxGeometry(0.06, 0.12, 0.14),
-    new MeshStandardMaterial({ color: "#3b4644", metalness: 0.6, roughness: 0.4 }),
-  );
-  hook.position.set(ax, 1.25, az - 0.02);
-  rig.group.add(bike, hook);
+  bike.position.set(ax, ay, az);
+  // Leaning a little onto its stand.
+  bike.rotation.x = -0.06;
+  rig.group.add(bike);
   let danger = false;
   return {
     show(on) {
@@ -341,6 +363,7 @@ function floodActor(rig: RoomRig): Actor {
   const { min, max } = rig.room;
   const flood = new Mesh(new BoxGeometry(max[0] - min[0] - 0.06, 1, -min[2] - 0.25), water());
   flood.position.set((min[0] + max[0]) / 2, min[1], min[2] / 2 - 0.1);
+  flood.userData.piece = { place: rig.room.place, name: "flood" };
   const level = (h: number) => {
     flood.visible = h > 0.005;
     flood.scale.y = Math.max(h, 0.001);
@@ -367,14 +390,19 @@ function snatchActor(ctx: Context): Actor {
   const chair = ctx.placed.get("chairRounded");
   const home = laptop?.position.clone();
   const chairTilt = chair?.rotation.z ?? 0;
+  const chairHome = chair?.position.clone();
+  // The chair tips over its front edge (toward the viewer), so it never sinks into the ground.
+  const edge = chair === undefined ? 0 : new Box3().setFromObject(chair).max.z - (chairHome?.z ?? 0);
   let danger = false;
   const place = (out: number, tip: number) => {
     if (laptop !== undefined && home !== undefined) {
       laptop.position.set(home.x + out * 2.4, home.y + Math.sin(out * Math.PI) * 0.3, home.z + out * 0.8);
       laptop.visible = out < 0.95;
     }
-    if (chair !== undefined) {
-      chair.rotation.z = chairTilt + tip * 1.25;
+    if (chair !== undefined && chairHome !== undefined) {
+      const a = tip * 1.25;
+      chair.rotation.z = chairTilt + a;
+      chair.position.set(chairHome.x, chairHome.y + edge * Math.sin(a), chairHome.z + edge * (1 - Math.cos(a)));
     }
   };
   return {

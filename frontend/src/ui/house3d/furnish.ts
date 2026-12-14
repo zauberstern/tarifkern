@@ -15,16 +15,22 @@ import {
   MeshStandardMaterial,
   type Object3D,
   TorusGeometry,
+  Vector3,
 } from "three";
 import type { RoomRig } from "./building";
 import { type GlbMaterial, parseGlb } from "./glb";
 
-/** Fetches and builds the packed furniture: one Group per model, materials shared by name. */
+/** Fetches and builds the packed furniture. */
 export async function loadFurniture(url: string): Promise<Map<string, Object3D>> {
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`furniture: ${response.status}`);
   }
+  return furnitureFrom(await response.arrayBuffer());
+}
+
+/** Builds the packed furniture from the file's bytes: one Group per model, materials shared by name. */
+export function furnitureFrom(buffer: ArrayBuffer): Map<string, Object3D> {
   const shared = new Map<string, MeshStandardMaterial>();
   const materialFor = (m: GlbMaterial) => {
     const known = shared.get(m.name);
@@ -47,7 +53,7 @@ export async function loadFurniture(url: string): Promise<Map<string, Object3D>>
     return made;
   };
   const models = new Map<string, Object3D>();
-  for (const model of parseGlb(await response.arrayBuffer())) {
+  for (const model of parseGlb(buffer)) {
     const group = new Group();
     group.name = model.name;
     for (const part of model.parts) {
@@ -75,6 +81,7 @@ export function furnish(rig: RoomRig, models: ReadonlyMap<string, Object3D>): Ma
     const copy = source.clone(true);
     copy.position.set(...item.at);
     copy.rotation.y = item.rotY;
+    copy.userData.piece = { place: rig.room.place, name: item.model };
     copy.traverse((object) => {
       const mesh = object as Mesh;
       if (!mesh.isMesh) {
@@ -99,6 +106,7 @@ export function furnish(rig: RoomRig, models: ReadonlyMap<string, Object3D>): Ma
 /** A city bike in the kit's palette: red frame, dark wheels, cream saddle. Faces +x. */
 export function bicycle(own: (m: Material) => Material): Group {
   const bike = new Group();
+  bike.userData.piece = { place: "flur", name: "bike" };
   const frame = own(new MeshStandardMaterial({ color: "#b8543f", roughness: 0.5, metalness: 0.2 }));
   const dark = own(new MeshStandardMaterial({ color: "#2f3735", roughness: 0.6, metalness: 0.4 }));
   const cream = own(new MeshStandardMaterial({ color: "#ece6da", roughness: 0.8 }));
@@ -131,6 +139,16 @@ export function bicycle(own: (m: Material) => Material): Group {
   const saddle = new Mesh(new BoxGeometry(0.24, 0.05, 0.12), cream);
   saddle.position.set(seat[0] - 0.02, seat[1] + 0.05, 0);
   bike.add(bar, saddle);
+  // A side stand from the crank down to the floor, splayed toward the back.
+  const foot = new Vector3(-0.2, -r - 0.03, -0.16);
+  const stand = new Mesh(new CylinderGeometry(0.015, 0.015, foot.length(), 6), dark);
+  stand.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), foot.clone().normalize());
+  stand.position.set(crank[0] + foot.x / 2, crank[1] + foot.y / 2, foot.z / 2);
+  bike.add(stand);
+  // Tyres touch the floor: the tube's thickness lifts everything.
+  for (const part of bike.children) {
+    part.position.y += 0.03;
+  }
   bike.traverse((o) => {
     o.castShadow = true;
     o.receiveShadow = true;

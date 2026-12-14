@@ -19,7 +19,11 @@ export type Room = {
   hazard: Hazard;
   /** Where the hazard shows and its vignette plays. */
   anchor: Vec3;
+  /** Where the room's note is pinned: at the thing at risk. */
+  note: Vec3;
   furniture: readonly Furniture[];
+  /** Model pairs allowed to overlap, e.g. a parasol pole through a table. */
+  nested?: readonly (readonly [string, string])[];
 };
 export type HouseLayout = {
   width: number;
@@ -55,10 +59,11 @@ export const ALTBAU: HouseLayout = {
       window: null,
       hazard: "roof",
       anchor: [5.4, 8.4, -2.2],
+      note: [4, 8.4, -1.2],
       furniture: [
-        f("bedDouble", 4, ATTIC, -3.2),
-        f("sideTable", 2.6, ATTIC, -3.9),
-        f("lampRoundTable", 2.6, ATTIC + 0.62, -3.9),
+        f("bedDouble", 4, ATTIC, -3.15),
+        f("sideTable", 2.55, ATTIC, -3.9),
+        f("lampRoundTable", 2.55, ATTIC + 0.73, -3.9),
         f("rugRound", 4, ATTIC, -1.7),
         f("cardboardBoxClosed", 1.0, ATTIC, -2.0),
       ],
@@ -70,18 +75,19 @@ export const ALTBAU: HouseLayout = {
       light: [2.2, 5.15, -2.2],
       window: "back",
       hazard: "fire",
-      anchor: [2.6, 3.85, -3.85],
+      anchor: [2.6, UPPER + 0.85, -3.8],
+      note: [2.6, UPPER + 1.2, -3.5],
       furniture: [
-        f("kitchenFridgeLarge", 0.75, UPPER, -3.85),
-        f("kitchenCabinet", 1.7, UPPER, -3.85),
-        f("kitchenStove", 2.6, UPPER, -3.85),
-        f("kitchenSink", 3.5, UPPER, -3.85),
-        f("kitchenCabinetUpper", 1.7, UPPER + 1.55, -4.05),
-        f("hoodModern", 2.6, UPPER + 1.45, -4.0),
+        f("kitchenFridgeLarge", 0.75, UPPER, -3.82),
+        f("kitchenCabinet", 1.7, UPPER, -3.8),
+        f("kitchenStove", 2.6, UPPER, -3.8),
+        f("kitchenSink", 3.5, UPPER, -3.8),
+        f("kitchenCabinetUpper", 1.7, UPPER + 1.55, -4.03),
+        f("hoodModern", 2.6, UPPER + 1.45, -3.97),
         f("tableRound", 2.4, UPPER, -1.5),
         f("chair", 1.55, UPPER, -1.5, QUARTER),
         f("chair", 3.25, UPPER, -1.5, -QUARTER),
-        f("lampSquareCeiling", 2.2, 5.3, -2.2),
+        f("lampSquareCeiling", 2.2, 5.6 - 0.46, -2.2),
       ],
     },
     {
@@ -91,12 +97,14 @@ export const ALTBAU: HouseLayout = {
       light: [6.1, 5.15, -2.2],
       window: "back",
       hazard: "pipe",
-      anchor: [5.85, 3.3, -4.15],
+      anchor: [6.25, 3.3, -4.15],
+      note: [7.15, UPPER + 1.0, -2.6],
       furniture: [
         f("bathtub", 7.15, UPPER, -2.6, QUARTER),
-        f("toilet", 4.95, UPPER, -3.85),
-        f("bathroomSink", 5.85, UPPER, -3.95),
-        f("bathroomMirror", 5.85, UPPER + 1.3, -4.2),
+        // Clear of the partition: from the resting camera, the left wall's cut hides the back left.
+        f("toilet", 5.4, UPPER, -3.78),
+        f("bathroomSink", 6.25, UPPER, -3.95),
+        f("bathroomMirror", 6.25, UPPER + 1.3, -4.09),
         f("pottedPlant", 4.85, UPPER, -0.8),
       ],
     },
@@ -108,6 +116,7 @@ export const ALTBAU: HouseLayout = {
       window: "back",
       hazard: "door",
       anchor: [3.9, 1.1, -4.2],
+      note: [3.9, 1.4, -3.9],
       furniture: [
         f("loungeSofa", 1.7, GROUND, -3.8),
         f("rugRectangle", 1.9, GROUND, -2.5),
@@ -116,7 +125,7 @@ export const ALTBAU: HouseLayout = {
         f("loungeChair", 3.3, GROUND, -1.9, -QUARTER),
         f("bookcaseOpen", 0.5, GROUND, -1.6, QUARTER),
         f("pottedPlant", 4.6, GROUND, -3.95),
-        f("lampSquareCeiling", 2.1, 2.4, -2.3),
+        f("lampSquareCeiling", 2.1, 2.7 - 0.46, -2.3),
       ],
     },
     {
@@ -126,11 +135,13 @@ export const ALTBAU: HouseLayout = {
       light: [6.4, 2.25, -2.3],
       window: null,
       hazard: "bike",
-      anchor: [6.05, GROUND, -3.95],
+      // The bike stands in the hall on its stand, clear of the left wall's cut.
+      anchor: [6.45, GROUND, -2.3],
+      note: [6.45, 1.2, -2.3],
       furniture: [
         f("coatRackStanding", 7.4, GROUND, -1.2),
         f("rugDoormat", 7.25, GROUND, -3.75),
-        f("lampSquareCeiling", 6.4, 2.4, -2.3),
+        f("lampSquareCeiling", 6.4, 2.7 - 0.46, -2.3),
       ],
     },
     {
@@ -141,29 +152,33 @@ export const ALTBAU: HouseLayout = {
       window: null,
       hazard: "flood",
       anchor: [4, CELLAR, -2.2],
+      note: [4, CELLAR + 0.4, -1.6],
       furniture: [
         f("washerDryerStacked", 0.9, CELLAR, -3.85),
         f("washer", 1.85, CELLAR, -3.85),
         f("cardboardBoxClosed", 4.2, CELLAR, -3.8),
         f("cardboardBoxOpen", 5.0, CELLAR, -3.55),
         f("bookcaseOpenLow", 6.6, CELLAR, -3.9),
-        f("lampSquareCeiling", 4, -0.45, -2.3),
+        f("lampSquareCeiling", 4, -0.2 - 0.46, -2.3),
       ],
     },
     {
       place: "cafe",
-      min: [9.6, GROUND, -2.6],
-      max: [11.6, 2.6, -0.2],
-      light: [10.5, 2.3, -1.4],
+      min: [9.2, GROUND, -2.8],
+      max: [11.8, 2.8, -0.2],
+      // The parasol stands where the light hangs: through the table's centre.
+      light: [10.6, 2.3, -1.5],
       window: null,
       hazard: "snatch",
-      anchor: [10.5, 0.75, -1.4],
+      anchor: [10.6, 0.7, -1.5],
+      note: [10.3, 1.0, -1.5],
       furniture: [
-        f("tableRound", 10.5, GROUND, -1.4),
-        f("chairRounded", 9.95, GROUND, -1.4, QUARTER),
-        f("laptop", 10.5, 0.75, -1.4),
-        f("pottedPlant", 11.3, GROUND, -2.3),
+        f("tableRound", 10.6, GROUND, -1.5),
+        f("chairRounded", 9.7, GROUND, -1.5, QUARTER),
+        f("laptop", 10.3, 0.7, -1.5, -QUARTER),
+        f("pottedPlant", 11.45, GROUND, -2.55),
       ],
+      nested: [["parasol", "tableRound"]],
     },
   ],
   bounds: { min: [-0.3, -2.5, -4.75], max: [11.8, 9.3, 0.2] },

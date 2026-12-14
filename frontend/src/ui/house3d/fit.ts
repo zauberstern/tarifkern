@@ -1,6 +1,18 @@
 /** Camera framing for a box seen from the front (looking down -z), at any aspect ratio. */
 export type Vec3 = readonly [number, number, number];
 
+/** The resting view: field of view, and the orbit's yaw and pitch (radians) around the target. */
+export const VIEW = { fovDeg: 30, yaw: -0.17, pitch: 0.15 } as const;
+
+/** Where the camera stands when it orbits `target` at `distance`, turned by yaw and pitch. */
+export function orbit(target: Vec3, distance: number, yaw: number, pitch: number): Vec3 {
+  return [
+    target[0] + Math.sin(yaw) * Math.cos(pitch) * distance,
+    target[1] + Math.sin(pitch) * distance,
+    target[2] + Math.cos(yaw) * Math.cos(pitch) * distance,
+  ];
+}
+
 /**
  * The target is the box centre; the distance is the smallest that keeps every corner
  * within (1 - margin) of the edge, horizontally and vertically, in perspective.

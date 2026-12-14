@@ -12,7 +12,11 @@ export type SceneRoom = {
   window: "back" | null;
   hazard: Hazard;
   anchor: Vec3;
+  /** Where the room's note is pinned. */
+  note: Vec3;
   furniture: readonly SceneFurniture[];
+  /** Model pairs allowed to overlap. */
+  nested?: readonly (readonly [string, string])[];
 };
 export type SceneLayout = {
   width: number;

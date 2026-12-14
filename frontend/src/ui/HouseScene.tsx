@@ -9,7 +9,7 @@ import {
   Vector3,
 } from "three";
 import { buildHouse, type RoomRig } from "./house3d/building";
-import { fitCamera, outline, placeLabels } from "./house3d/fit";
+import { fitCamera, orbit, outline, placeLabels, VIEW } from "./house3d/fit";
 import { furnish, loadFurniture } from "./house3d/furnish";
 import { look, type RoomTone } from "./house3d/looks";
 import type { Quality } from "./house3d/quality";
@@ -49,9 +49,9 @@ export type HouseSceneProps = {
 export type HouseOutline = { polygons: Record<string, string>; labels: Record<string, [number, number]> };
 
 const DOT: Readonly<Record<RoomTone, string>> = { good: "bg-good", wait: "bg-wait", bad: "bg-bad", none: "bg-muted" };
-const FOV = 30;
-const YAW = -0.17;
-const PITCH = 0.15;
+const FOV = VIEW.fovDeg;
+const YAW = VIEW.yaw;
+const PITCH = VIEW.pitch;
 const LIGHT_MS = 600;
 const STAGGER_MS = 180;
 const CAMERA_MS = 900;
@@ -182,11 +182,7 @@ export default function HouseScene(props: HouseSceneProps) {
       }
       const y = YAW + state.tilt.yaw;
       const p = PITCH + state.tilt.pitch;
-      stage.camera.position.set(
-        target.x + Math.sin(y) * Math.cos(p) * distance,
-        target.y + Math.sin(p) * distance,
-        target.z + Math.cos(y) * Math.cos(p) * distance,
-      );
+      stage.camera.position.set(...orbit([target.x, target.y, target.z], distance, y, p));
       stage.camera.lookAt(target);
       stage.camera.updateMatrixWorld();
     };

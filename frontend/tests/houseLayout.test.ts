@@ -21,10 +21,11 @@ describe("The Altbau", () => {
     }
   });
 
-  it("keeps furniture, light and hazard inside their room", () => {
+  it("keeps furniture, light, hazard and note inside their room", () => {
     for (const room of ALTBAU.rooms) {
       expect(inside(room.light, room.min, room.max), `${room.place} light`).toBe(true);
       expect(inside(room.anchor, room.min, room.max), `${room.place} anchor`).toBe(true);
+      expect(inside(room.note, room.min, room.max), `${room.place} note`).toBe(true);
       for (const f of room.furniture) {
         expect(inside(f.at, room.min, room.max), `${room.place} ${f.model}`).toBe(true);
       }
