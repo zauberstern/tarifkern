@@ -4,6 +4,7 @@ import { breakEvenYears, recommend, totalCostCents } from "../kernel/deductibleA
 import type { RiskPayload } from "../transport/quoteSearch";
 import { ClauseProver } from "../ui/ClauseProver";
 import { type AdvisorRow, type BreakEven, DeductibleAdvisor } from "../ui/DeductibleAdvisor";
+import { RenewalAudit } from "../ui/RenewalAudit";
 import { PageTitle } from "../ui/Shell";
 import { TariffDetail } from "../ui/TariffDetail";
 import { LINE, TIER } from "../ui/text";
@@ -13,6 +14,7 @@ import { useQuoteSearch } from "./searchStore";
 import { recallRisk, rememberRisk } from "./session";
 import { useClauseProver } from "./useClauseProver";
 import { useDeductibleAdvice } from "./useDeductibleAdvice";
+import { useRenewal } from "./useRenewal";
 
 export function TariffScreen() {
   const risk = recallRisk();
@@ -28,6 +30,7 @@ function Tariff({ risk }: { risk: RiskPayload }) {
   // The loss model behind the advice is the Hausrat one (docs/assumptions.md).
   const advice = useDeductibleAdvice(risk.line === "hausrat" ? quote : undefined, risk);
   const [caution, setCaution] = useState(50);
+  const renewal = useRenewal(risk.line === "wohngebaeude" && quote !== undefined ? quote.grossCents : null);
   const prover = useClauseProver(tariffId ?? "", risk, quote?.deductibleCents ?? risk.deductible);
 
   const options = advice.kind === "ready" ? advice.options : [];
@@ -103,6 +106,8 @@ function Tariff({ risk }: { risk: RiskPayload }) {
               hits={prover.hits}
               onSearch={prover.search}
             />
+          ) : risk.line === "wohngebaeude" ? (
+            <RenewalAudit renewal={renewal.renewal} state={renewal.state} />
           ) : null
         }
         onSelect={() => {

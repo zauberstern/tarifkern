@@ -1,7 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
 import { expectSound, watch } from "./support";
 
-async function bindCheapest(page: Page, plz: string | null, fireTax: boolean): Promise<string> {
+async function bindCheapest(
+  page: Page,
+  plz: string | null,
+  fireTax: boolean,
+  onTariff: (gross: string) => Promise<void> = async () => undefined,
+): Promise<string> {
   await page.getByRole("button", { name: "Tarife vergleichen" }).click();
   await expect(page.getByTestId("quote-progress")).toContainText("24 Angebote");
   const row = page.getByTestId("quote-row").first();
@@ -11,6 +16,7 @@ async function bindCheapest(page: Page, plz: string | null, fireTax: boolean): P
   // The deductible advisor and the clause prover model Hausrat only.
   await expect(page.getByTestId("advisor")).toHaveCount(0);
   await expect(page.getByTestId("prover")).toHaveCount(0);
+  await onTariff(listPrice);
 
   await page.getByRole("button", { name: "Diesen Tarif abschließen" }).click();
   // Building cover carries fire protection tax (14 % of the 19 %); liability carries none.
@@ -54,7 +60,19 @@ test("a Wohngebäude contract: area and build year, no sum insured, fire tax on 
   await expectSound(page, "intake-wohngebaeude");
 
   await expect(page.locator("main")).toContainText("Wohngebäudeversicherung");
-  await bindCheapest(page, "60311", true);
+  await bindCheapest(page, "60311", true, async (gross) => {
+    // Next year's premium: the 2026 to 2027 adjustment factor, labelled as a secondary source,
+    // explained by the VGB sentences themselves.
+    const renewal = page.getByTestId("renewal");
+    await expect(renewal).toHaveAttribute("data-state", "ready");
+    await expect(renewal).toContainText(`statt ${gross}`);
+    await expect(renewal).toContainText("von 27,63 auf 28,95");
+    await expect(renewal.getByTestId("secondary-source")).toBeVisible();
+    await expect(renewal.getByTestId("renewal-citation")).toHaveCount(3);
+    await expect(renewal).toContainText("verändert sich der Beitrag");
+    await expect(renewal).toContainText("A 13.1.3");
+    await expectSound(page, "tariff-wohngebaeude");
+  });
   await expect(page.getByTestId("policy")).toContainText("Wohngebäude");
 
   await page.getByRole("link", { name: /Beratungsbeleg/ }).click();
