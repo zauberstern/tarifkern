@@ -54,3 +54,27 @@ export function placeLabels(boxes: readonly LabelBox[], width: number): Record<s
   }
   return result;
 }
+
+type Point = [number, number];
+const cross = (o: Point, a: Point, b: Point) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+const pct = (v: number, of: number) => `${Number(Math.min(100, Math.max(0, (v / of) * 100)).toFixed(1))}%`;
+
+/**
+ * The convex hull of screen points (pixels) as a CSS polygon in percent of the canvas:
+ * a room's outline, so a still can light exactly that room.
+ */
+export function outline(points: readonly Point[], width: number, height: number): string {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (list: readonly Point[]) => {
+    const out: Point[] = [];
+    for (const p of list) {
+      while (out.length >= 2 && cross(out[out.length - 2] as Point, out[out.length - 1] as Point, p) <= 0) {
+        out.pop();
+      }
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  const hull = [...half(sorted), ...half([...sorted].reverse())];
+  return hull.map(([x, y]) => `${pct(x, width)} ${pct(y, height)}`).join(", ");
+}

@@ -70,11 +70,14 @@ export class Stage {
   private width = 1;
   private height = 1;
 
-  constructor(canvas: HTMLCanvasElement, quality: Quality) {
+  /** `adapt`: start low on a software renderer; off when the caller fixes the tier. */
+  constructor(canvas: HTMLCanvasElement, quality: Quality, adapt = true) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     // Drawn by the CPU, the full pipeline would freeze the page: start at the bottom.
     this.quality =
-      startQuality(rendererName(this.renderer.getContext() as WebGL2RenderingContext)) === "low" ? "low" : quality;
+      adapt && startQuality(rendererName(this.renderer.getContext() as WebGL2RenderingContext)) === "low"
+        ? "low"
+        : quality;
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = AgXToneMapping ?? ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1;

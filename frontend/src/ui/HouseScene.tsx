@@ -9,7 +9,7 @@ import {
   Vector3,
 } from "three";
 import { buildHouse, type RoomRig } from "./house3d/building";
-import { fitCamera, placeLabels } from "./house3d/fit";
+import { fitCamera, outline, placeLabels } from "./house3d/fit";
 import { furnish, loadFurniture } from "./house3d/furnish";
 import { look, type RoomTone } from "./house3d/looks";
 import type { Quality } from "./house3d/quality";
@@ -37,8 +37,14 @@ export type HouseSceneProps = {
   assetBase?: string;
   onSelect: (place: string) => void;
   onFallback: () => void;
-  onReady?: () => void;
+  /** Once the whole house is drawn: each room's outline and label spot, for the stills. */
+  onReady?: (outline: HouseOutline) => void;
+  /** Fixes the rendering tier (the stills want the best, even on a software renderer). */
+  quality?: Quality;
 };
+
+/** In percent of the canvas: a CSS polygon per room, and the top-left of each label. */
+export type HouseOutline = { polygons: Record<string, string>; labels: Record<string, [number, number]> };
 
 const DOT: Readonly<Record<RoomTone, string>> = { good: "bg-good", wait: "bg-wait", bad: "bg-bad", none: "bg-muted" };
 const FOV = 30;
@@ -50,6 +56,8 @@ const CAMERA_MS = 900;
 const SPRING_MS = 1200;
 /** Scales the looks to this scene: a lamp lights its room warm without blowing out the walls. */
 const LAMP = 0.36;
+/** Roof slab and tiles above the gable line, in metres: part of the attic's outline. */
+const ROOF_DEPTH = 0.55;
 
 type Pose = { target: Vector3; distance: number };
 type Lit = { power: number; fill: number; glow: number; shade: number; color: Color };
@@ -118,7 +126,8 @@ export default function HouseScene(props: HouseSceneProps) {
     let stage: Stage;
     try {
       const coarse = globalThis.matchMedia?.("(pointer: coarse)").matches === true;
-      stage = new Stage(element, coarse ? "medium" : "high");
+      const fixed = latest.current.quality;
+      stage = new Stage(element, fixed ?? (coarse ? "medium" : "high"), fixed === undefined);
     } catch {
       latest.current.onFallback();
       return;
@@ -178,6 +187,42 @@ export default function HouseScene(props: HouseSceneProps) {
     };
 
     const projected = new Vector3();
+    const labelAt = new Map<string, { x: number; y: number }>();
+    const pitch = (layout.roofPitchDeg * Math.PI) / 180;
+    let reportOutline = false;
+    const outlineNow = (): HouseOutline => {
+      const width = box.clientWidth;
+      const height = box.clientHeight;
+      const polygons: Record<string, string> = {};
+      const labelSpots: Record<string, [number, number]> = {};
+      for (const [place, room] of state.rooms) {
+        const r = room.rig.room;
+        // Under the gable a room ends at the roof line, not at its box: its outline follows the slopes.
+        const inside = r.min[0] >= 0 && r.max[0] <= layout.width;
+        const roofAt = (x: number) => building.ridge - Math.abs(x - layout.width / 2) * Math.tan(pitch);
+        const xs =
+          inside && r.min[0] < layout.width / 2 && r.max[0] > layout.width / 2
+            ? [r.min[0], layout.width / 2, r.max[0]]
+            : [r.min[0], r.max[0]];
+        const corners: [number, number][] = [];
+        for (const x of xs) {
+          // A room that reaches the roof owns the roof too: its damage (loose tiles) shows there.
+          const top = inside ? (roofAt(x) < r.max[1] ? roofAt(x) + ROOF_DEPTH : r.max[1]) : r.max[1];
+          for (const y of [r.min[1], top]) {
+            for (const z of [r.min[2], 0]) {
+              projected.set(x, y, z).project(stage.camera);
+              corners.push([((projected.x + 1) / 2) * width, ((1 - projected.y) / 2) * height]);
+            }
+          }
+        }
+        polygons[place] = outline(corners, width, height);
+        const at = labelAt.get(place);
+        if (at !== undefined) {
+          labelSpots[place] = [Number(((at.x / width) * 100).toFixed(1)), Number(((at.y / height) * 100).toFixed(1))];
+        }
+      }
+      return { polygons, labels: labelSpots };
+    };
     const placeLabelsNow = () => {
       const width = box.clientWidth;
       const height = box.clientHeight;
@@ -201,6 +246,7 @@ export default function HouseScene(props: HouseSceneProps) {
       }
       boxes.sort((a, b) => a.y - b.y);
       for (const [id, at] of Object.entries(placeLabels(boxes, width))) {
+        labelAt.set(id, at);
         const el = labelRefs.current.get(id);
         if (el !== undefined) {
           el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
@@ -233,6 +279,10 @@ export default function HouseScene(props: HouseSceneProps) {
         }
       }
       placeLabelsNow();
+      if (reportOutline) {
+        reportOutline = false;
+        latest.current.onReady?.(outlineNow());
+      }
       box.dataset.frames = String(stage.frames + 1);
     });
 
@@ -311,8 +361,8 @@ export default function HouseScene(props: HouseSceneProps) {
         }
         world.current = state;
         setReady(true);
+        reportOutline = true;
         stage.requestFrame();
-        latest.current.onReady?.();
       })
       .catch((error: unknown) => {
         if (import.meta.env.DEV) {

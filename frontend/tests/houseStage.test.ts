@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitCamera, placeLabels, type Vec3 } from "../src/ui/house3d/fit";
+import { fitCamera, outline, placeLabels, type Vec3 } from "../src/ui/house3d/fit";
 import { nextQuality, QUALITY, startQuality } from "../src/ui/house3d/quality";
 
 const MIN: Vec3 = [-0.3, -2.5, -4.75];
@@ -56,6 +56,32 @@ describe("nextQuality", () => {
   it("judges the median, so one hitch does not count", () => {
     expect(nextQuality("high", [...Array.from({ length: 7 }, () => 10), 500])).toBe("high");
     expect(nextQuality("high", [...Array.from({ length: 30 }, () => 10), ...slow])).toBe("medium");
+  });
+});
+
+describe("outline", () => {
+  it("is the convex hull of the points, in percent of the canvas, counter-clockwise from the lowest", () => {
+    const square: [number, number][] = [
+      [10, 10],
+      [90, 10],
+      [50, 50],
+      [90, 90],
+      [10, 90],
+    ];
+    expect(outline(square, 200, 100)).toBe("5% 10%, 45% 10%, 45% 90%, 5% 90%");
+  });
+  it("keeps one decimal and clamps to the canvas", () => {
+    expect(
+      outline(
+        [
+          [-20, 0],
+          [100.04, 0],
+          [100.04, 33.33],
+        ],
+        100,
+        100,
+      ),
+    ).toBe("0% 0%, 100% 0%, 100% 33.3%");
   });
 });
 

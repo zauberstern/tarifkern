@@ -179,6 +179,49 @@ test.describe("with reduced motion", () => {
   });
 });
 
+test("without WebGL the house is painted stills, and every room still proves its answer", async ({ page }) => {
+  const { errors } = await watch(page);
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+      return kind === "webgl2" ? null : (original as (...a: unknown[]) => unknown).call(this, kind, ...rest);
+    } as typeof original;
+  });
+  await compare(page);
+  const stills = page.getByTestId("house-stills");
+  await expect(stills).toBeVisible();
+  await expect(page.getByTestId("house-scene")).toHaveCount(0);
+  await expect(stills.locator("[data-place=keller]")).toHaveAttribute("data-tone", /good|wait|bad/);
+  await place(page, "keller").click();
+  await expect(page.getByTestId("house-proof").getByTestId("verdict")).toHaveAttribute("data-outcome", /.+/);
+  await expectSound(page, "house-stills");
+  expect(errors).toEqual([]);
+});
+
+test("when the furniture cannot load, the stills take over without an error on the page", async ({ page }) => {
+  const { errors } = await watch(page);
+  await page.route("**/house/furniture.glb", (route) => route.fulfill({ status: 404 }));
+  await compare(page);
+  await expect(page.getByTestId("house-stills")).toBeVisible();
+  await expect(page.getByTestId("house-scene")).toHaveCount(0);
+  // The browser itself reports the 404; nothing else may reach the console.
+  expect(errors.filter((e) => !e.includes("Failed to load resource"))).toEqual([]);
+});
+
+test.describe("in a dark colour scheme", () => {
+  test.use({ colorScheme: "dark" });
+
+  test("the house and its controls read well", async ({ page }) => {
+    const { errors } = await watch(page);
+    await compare(page);
+    await expect(page.getByTestId("house-scene")).toHaveAttribute("data-ready", "true");
+    await place(page, "bad").click();
+    await expect(page.getByTestId("house-proof").getByTestId("verdict")).toBeVisible();
+    await expectSound(page, "house-dark");
+    expect(errors).toEqual([]);
+  });
+});
+
 test("the batch endpoint refuses more than it may answer", async ({ request }) => {
   const claim = { peril: "brand", amountCents: 100_000 };
   const response = await request.post("/api/v1/tariffs/verdicts:batch", {

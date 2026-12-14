@@ -6,7 +6,8 @@ import type { RoomTone } from "../ui/house3d/looks";
 
 /**
  * Development only: the house alone, full screen, for looking at it and for rendering the
- * stills. `?tones=dach:good,keller:bad` (or `all-good`), `&focus=kueche`, `&calm=1`.
+ * stills. `?tones=dach:good,keller:bad` (or `all-good`), `&focus=kueche`, `&calm=1`, `&quality=high`.
+ * When drawn, the room outlines are on `body[data-outline]` (JSON), for scripts/house-stills.mjs.
  */
 const TONES: readonly RoomTone[] = ["good", "wait", "bad", "none"];
 
@@ -37,6 +38,8 @@ export default function HouseAtelier() {
         calm={params.get("calm") === "1"}
         onSelect={() => undefined}
         onFallback={() => document.body.setAttribute("data-fallback", "true")}
+        onReady={(outline) => document.body.setAttribute("data-outline", JSON.stringify(outline))}
+        {...(params.get("quality") === "high" ? { quality: "high" as const } : {})}
       />
     </div>
   );

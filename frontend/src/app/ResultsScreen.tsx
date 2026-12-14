@@ -8,6 +8,7 @@ import type { Quote, RiskPayload } from "../transport/quoteSearch";
 import { ChaosDrawer } from "../ui/ChaosDrawer";
 import { formatCents } from "../ui/format";
 import { compareLine, HouseCompare } from "../ui/HouseCompare";
+import { HouseStills } from "../ui/HouseStills";
 import { type HousePlace, HouseView } from "../ui/HouseView";
 import { HouseYears } from "../ui/HouseYears";
 import { QuoteList, type SortKey } from "../ui/QuoteList";
@@ -16,6 +17,7 @@ import { buttonQuiet, PageTitle } from "../ui/Shell";
 import { CARRIER, TIER } from "../ui/text";
 import { OUTCOME } from "../ui/VerdictCard";
 import { type View, ViewSwitch } from "../ui/ViewSwitch";
+import stillsOutline from "./houseStills.json";
 import { toQuoteViews } from "./quoteViews";
 import { describeRisk } from "./riskText";
 import { canShowScene, prefersCalm } from "./sceneSupport";
@@ -97,6 +99,8 @@ function Results({ risk }: { risk: RiskPayload }) {
         : "";
     return { ...place, tone: painted.tone, verdictText: title === null ? null : `${title}${paid}` };
   });
+  const tones = Object.fromEntries(places.map((p) => [p.id, p.tone]));
+  const stills = <HouseStills outline={stillsOutline} tones={tones} names={labels} />;
   const openPlace = (id: string) => {
     const place = PLACES.find((p) => p.id === id);
     if (place !== undefined) {
@@ -202,12 +206,12 @@ function Results({ risk }: { risk: RiskPayload }) {
           }
           scene={
             !house.ready ? null : scene ? (
-              <SceneBoundary fallback={<NoScene />}>
+              <SceneBoundary fallback={stills}>
                 <Suspense fallback={null}>
                   <HouseScene
                     layout={ALTBAU}
                     order={PLACES.map((p) => p.id)}
-                    tones={Object.fromEntries(places.map((p) => [p.id, p.tone]))}
+                    tones={tones}
                     labels={labels}
                     focus={house.place}
                     play={years.play}
@@ -218,7 +222,7 @@ function Results({ risk }: { risk: RiskPayload }) {
                 </Suspense>
               </SceneBoundary>
             ) : (
-              <NoScene />
+              stills
             )
           }
         />
@@ -235,14 +239,5 @@ function Results({ risk }: { risk: RiskPayload }) {
         />
       )}
     </>
-  );
-}
-
-/** Until the stills exist: the room buttons say everything the picture would. */
-function NoScene() {
-  return (
-    <p className="flex h-full items-center justify-center p-6 text-center text-sm text-[#e8e2d6]">
-      Das Bild des Hauses lässt sich hier nicht zeigen. Die Räume daneben sagen dasselbe.
-    </p>
   );
 }
