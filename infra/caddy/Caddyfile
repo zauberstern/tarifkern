@@ -13,6 +13,20 @@
 :80 {
 	encode zstd gzip
 
+	# Everything is same-origin: the bundle, the WASM kernel and its worker, the API and the hub.
+	# 'wasm-unsafe-eval' lets the kernel compile; nothing may run inline. HSTS belongs to the TLS proxy in front.
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		X-Frame-Options "DENY"
+		-Server
+		-X-Powered-By
+	}
+
 	# Browser streams terminate here (Go), never in PHP threads. See ADR 0001.
 	mercure {
 		# Mercure 1.x token validation: issuer, audience and expiry are checked.
@@ -27,7 +41,7 @@
 		resource_identifier {$MERCURE_PUBLIC_URL}
 		# Plain-HTTP development cannot use the default __Secure- cookie name. Must match
 		# what the backend sets (symfony/mercure picks the same name for an http public URL).
-		cookie_name mercure_access_token
+		cookie_name {$MERCURE_COOKIE_NAME}
 	}
 
 	@api path /api/*

@@ -4,7 +4,7 @@ APP := $(DC) exec -T app
 FE  := cd frontend &&
 RK  := cd rust-kernel &&
 
-.PHONY: bootstrap up down arch static test-fast test mutation gates wasm e2e verify data seed db-reset spike-ffi
+.PHONY: prod-secrets prod-build prod-up prod-e2e prod-down bootstrap up down arch static test-fast test mutation gates audit invariants wasm e2e verify data seed db-reset spike-ffi
 
 bootstrap:            ## one-time setup: deps, plugins, WASM, frontend build
 	scripts/bootstrap.sh
@@ -56,7 +56,15 @@ e2e: wasm up          ## build the frontend and drive it in a browser
 	$(FE) pnpm exec vite build
 	$(FE) pnpm exec playwright test
 
-verify: arch static test mutation gates e2e
+audit: up             ## known vulnerabilities in PHP, JS (runtime) and Rust dependencies
+	$(APP) composer audit --no-interaction
+	$(FE) pnpm audit --prod
+	$(RK) cargo audit --deny warnings
+
+invariants:           ## every invariant in docs/invariants.md names a test that exists
+	cd scripts && uv run pytest -q tests/test_invariants_map.py
+
+verify: arch static test mutation gates audit invariants e2e
 	@echo "verify: all gates green"
 
 data:                 ## fetch public data, stage it, write seed SQL
@@ -72,3 +80,30 @@ db-reset:             ## drop the database volume, recreate the schema, reload s
 
 spike-ffi: up         ## non-gating: does FFI preload work under worker mode? (ADR 0002)
 	scripts/spike_ffi.sh
+
+PROD := docker compose -f compose.prod.yaml --env-file .env.prod
+
+prod-secrets:         ## write random local secrets to .env.prod (never committed)
+	@test ! -f .env.prod || { echo ".env.prod exists already; keep it or move it away first"; exit 1; }
+	@umask 077; { \
+	  echo "APP_SECRET=$$(openssl rand -hex 32)"; \
+	  echo "DATABASE_PASSWORD=$$(openssl rand -hex 24)"; \
+	  echo "MERCURE_JWT_SECRET=$$(openssl rand -hex 32)"; \
+	  echo "QUOTE_TOKEN_KEYS=k1:$$(openssl rand -hex 32)"; \
+	  echo "RISK_LOCATION_SALT=$$(openssl rand -hex 32)"; \
+	  echo "PUBLIC_ORIGIN=http://localhost:8090"; echo "PORT=8090"; echo "APP_CHAOS=$${APP_CHAOS:-0}"; \
+	} > .env.prod; echo "wrote .env.prod"
+
+prod-build: wasm      ## build the frontend and the production image
+	$(FE) pnpm build
+	docker build -f infra/docker/prod.Dockerfile -t tarifkern-backend:prod .
+
+prod-up: prod-build   ## start the production-shaped stack on :8090 and seed it
+	$(PROD) up -d --wait
+	$(MAKE) seed DC="$(PROD)"
+
+prod-e2e:             ## the browser suite against the production stack (needs APP_CHAOS=1 in .env.prod)
+	$(FE) E2E_BASE_URL=http://localhost:8090 pnpm exec playwright test
+
+prod-down:            ## stop the production stack and drop its data volume
+	$(PROD) down -v

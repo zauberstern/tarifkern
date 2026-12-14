@@ -12,3 +12,4 @@ __pycache__/
 # Local Claude state
 .claude/settings.local.json
 .env.local
+.env.prod

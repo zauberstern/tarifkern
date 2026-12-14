@@ -1,6 +1,14 @@
 framework:
     messenger:
         transports:
-            async: '%env(MESSENGER_TRANSPORT_DSN)%'
+            async:
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options:
+                    # One consumer name per container (Docker sets HOSTNAME). With a shared name, a
+                    # restarting consumer would claim the pending searches another one is still running.
+                    consumer: '%env(default:consumer_default:HOSTNAME)%'
         routing:
             App\Application\QuoteSearch\RunQuoteSearch: async
+    # Fallback for processes without HOSTNAME (tests, CLI on a host).
+parameters:
+    consumer_default: consumer

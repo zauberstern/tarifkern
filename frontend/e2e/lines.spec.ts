@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { expectSound, watch } from "./support";
+import { COMPLETE, expectSound, watch } from "./support";
 
 async function bindCheapest(
   page: Page,
@@ -8,7 +8,7 @@ async function bindCheapest(
   onTariff: (gross: string) => Promise<void> = async () => undefined,
 ): Promise<string> {
   await page.getByRole("button", { name: "Tarife vergleichen" }).click();
-  await expect(page.getByTestId("quote-progress")).toContainText("24 Angebote");
+  await expect(page.getByTestId("quote-progress")).toContainText(COMPLETE);
   const row = page.getByTestId("quote-row").first();
   const listPrice = await row.getByTestId("quote-price").innerText();
   await row.getByRole("link", { name: /Details/ }).click();

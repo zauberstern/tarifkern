@@ -1,0 +1,18 @@
+# Only backend source, the built frontend and infra config go into images.
+.git
+data
+graphify-out
+.venv
+**/__pycache__
+**/node_modules
+backend/vendor
+backend/var
+backend/.deptrac.cache
+backend/.php-cs-fixer.cache
+rust-kernel/target
+frontend/test-results
+frontend/playwright-report
+scripts
+seed
+*.log
+.env.local

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fillIntake, randomSumEuro } from "./support";
+import { COMPLETE, fillIntake, randomSumEuro } from "./support";
 
 /**
  * DESIGN target: the first quote is on screen within 800 ms of asking, on a
@@ -23,7 +23,7 @@ test("the first quote is on screen within 800 ms on a throttled phone", async ({
     const asked = Date.now();
     await expect(page.getByTestId("quote-row").first()).toBeVisible();
     measured.push(Date.now() - asked);
-    await expect(page.getByTestId("quote-progress")).toContainText("24 Angebote");
+    await expect(page.getByTestId("quote-progress")).toContainText(COMPLETE);
   }
 
   console.log(`time to first quote, throttled phone: ${measured.join(" / ")} ms`);

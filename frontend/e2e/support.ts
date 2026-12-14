@@ -49,3 +49,6 @@ export async function fillIntake(page: Page, area: number, sumEuro: number): Pro
 }
 
 export const randomSumEuro = (): number => 60_000 + Math.floor(Math.random() * 900) * 1_000;
+
+/** All 24 quotes are in; "13 von 24 Angeboten eingetroffen" while streaming must not match. */
+export const COMPLETE = /\b24 Angebote\b/;

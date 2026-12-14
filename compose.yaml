@@ -17,6 +17,7 @@ x-backend: &backend
     MERCURE_URL: http://app/.well-known/mercure
     MERCURE_PUBLIC_URL: http://localhost:8080/.well-known/mercure
     MERCURE_PUBLIC_PATH: /.well-known/mercure
+    MERCURE_COOKIE_NAME: mercure_access_token
     MERCURE_JWT_SECRET: dev-only-mercure-secret-0123456789abcdef0123456789abcdef
     CARRIERS_URL: http://carriers
     APP_CHAOS: ${APP_CHAOS:-1}

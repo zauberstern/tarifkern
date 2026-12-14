@@ -48,7 +48,7 @@ export default defineConfig({
     },
     {
       name: "api",
-      testMatch: /search\.api\.spec\.ts$/,
+      testMatch: /(search|headers)\.api\.spec\.ts$/,
       fullyParallel: false,
       dependencies: ["chaos-ui"],
       use: { ...devices["Desktop Chrome"] },

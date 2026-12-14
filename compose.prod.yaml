@@ -1,0 +1,98 @@
+# Production-shaped stack: the code is in the image, nothing is mounted from the host,
+# secrets come only from the environment (see .env.prod.example; `make prod-secrets`
+# writes a random .env.prod for a local run). Only the web port is published.
+#   make prod-up        build, start, seed
+#   make prod-e2e       the browser suite against it
+name: tarifkern-prod
+
+x-backend: &backend
+  image: tarifkern-backend:prod
+  # Read-only root: only the app cache pool (var/share), logs and Caddy state are writable, in memory.
+  read_only: true
+  tmpfs: ["/tmp", "/app/var/log:uid=10001", "/app/var/share:uid=10001"]
+  environment: &backend-env
+    APP_ENV: prod
+    APP_DEBUG: "0"
+    APP_SECRET: ${APP_SECRET:?set APP_SECRET}
+    DATABASE_DSN: pgsql:host=db;port=5432;dbname=tarifkern
+    DATABASE_USER: tarifkern
+    DATABASE_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD}
+    VALKEY_HOST: valkey
+    MESSENGER_TRANSPORT_DSN: redis://valkey:6379/tarifkern-messages
+    MERCURE_URL: http://app/.well-known/mercure
+    MERCURE_PUBLIC_URL: ${PUBLIC_ORIGIN:-http://localhost:8090}/.well-known/mercure
+    MERCURE_PUBLIC_PATH: /.well-known/mercure
+    # Behind TLS: __Secure-mercure_access_token. Plain HTTP (a local run) cannot use the prefix.
+    MERCURE_COOKIE_NAME: ${MERCURE_COOKIE_NAME:-mercure_access_token}
+    MERCURE_JWT_SECRET: ${MERCURE_JWT_SECRET:?set MERCURE_JWT_SECRET}
+    CARRIERS_URL: http://carriers
+    # The chaos switches exist only for demos and the e2e suite.
+    APP_CHAOS: ${APP_CHAOS:-0}
+    QUOTE_TOKEN_KEYS: ${QUOTE_TOKEN_KEYS:?set QUOTE_TOKEN_KEYS}
+    RISK_LOCATION_SALT: ${RISK_LOCATION_SALT:?set RISK_LOCATION_SALT}
+  restart: unless-stopped
+  depends_on:
+    db: { condition: service_healthy }
+    valkey: { condition: service_healthy }
+
+services:
+  app:
+    <<: *backend
+    # Caddy keeps its state under /data and /config.
+    tmpfs: ["/tmp", "/app/var/log:uid=10001", "/app/var/share:uid=10001", "/data/caddy:uid=10001", "/config/caddy:uid=10001"]
+    ports: ["${PORT:-8090}:80"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost/api/v1/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    <<: *backend
+    command: ["php", "bin/console", "messenger:consume", "async", "--sleep=0.05", "--time-limit=3600", "--memory-limit=192M"]
+    healthcheck: { disable: true }
+    deploy: { replicas: 4 }
+
+  outbox:
+    <<: *backend
+    command: ["php", "bin/console", "app:outbox:run", "--time-limit=3600"]
+    healthcheck: { disable: true }
+    deploy: { replicas: 2 }
+
+  carriers:
+    <<: *backend
+    tmpfs: ["/tmp", "/app/var/log:uid=10001", "/app/var/share:uid=10001", "/data/caddy:uid=10001", "/config/caddy:uid=10001"]
+    command: ["frankenphp", "run", "--config", "/etc/tarifkern/Caddyfile.carriers"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost/api/v1/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  db:
+    image: pgvector/pgvector:0.8.7-pg18-trixie
+    environment:
+      POSTGRES_DB: tarifkern
+      POSTGRES_USER: tarifkern
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?set DATABASE_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tarifkern -d tarifkern"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  valkey:
+    image: valkey/valkey:8.1.13-trixie
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

@@ -3,6 +3,9 @@ mercure:
         default:
             url: '%env(MERCURE_URL)%'
             public_url: '%env(MERCURE_PUBLIC_URL)%'
+            # Explicit, so prod and dev agree with the hub (infra/caddy/Caddyfile reads the same variable).
+            # Plain HTTP needs a name without the "__Secure-" prefix; behind TLS use "__Secure-mercure_access_token".
+            cookie_name: '%env(MERCURE_COOKIE_NAME)%'
             jwt:
                 secret: '%env(MERCURE_JWT_SECRET)%'
                 publish: '*'

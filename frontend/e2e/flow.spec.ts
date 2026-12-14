@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectSound, fillIntake, randomSumEuro, watch } from "./support";
+import { COMPLETE, expectSound, fillIntake, randomSumEuro, watch } from "./support";
 
 test("from four answers to a contract and a verifiable receipt", async ({ page }, testInfo) => {
   const { errors, layoutShift } = await watch(page);
@@ -24,7 +24,7 @@ test("from four answers to a contract and a verifiable receipt", async ({ page }
 
   // Comparison: all 24 quotes arrive (how fast is measured alone, in timing.serial.spec.ts).
   await page.getByRole("button", { name: "Tarife vergleichen" }).click();
-  await expect(page.getByTestId("quote-progress")).toContainText("24 Angebote");
+  await expect(page.getByTestId("quote-progress")).toContainText(COMPLETE);
   await expect(page.getByTestId("quote-row")).toHaveCount(24);
 
   // Sorted by price; "Beste Wahl" marks the undominated ones.
@@ -126,7 +126,7 @@ test("the comparison page does not shift while quotes arrive", async ({ page }) 
   await page.goto("/");
   await fillIntake(page, 85, randomSumEuro());
   await page.getByRole("button", { name: "Tarife vergleichen" }).click();
-  await expect(page.getByTestId("quote-progress")).toContainText("24 Angebote");
+  await expect(page.getByTestId("quote-progress")).toContainText(COMPLETE);
   // Let late paints settle before reading the total.
   await page.waitForTimeout(600);
   expect(await layoutShift()).toBeLessThanOrEqual(0.01);
@@ -175,7 +175,7 @@ test("the clause prover answers with verbatim citations and the search only find
   await page.goto("/");
   await fillIntake(page, 60, randomSumEuro());
   await page.getByRole("button", { name: "Tarife vergleichen" }).click();
-  await expect(page.getByTestId("quote-progress")).toContainText("24 Angebote");
+  await expect(page.getByTestId("quote-progress")).toContainText(COMPLETE);
   // Rows outside the viewport are not rendered, so navigate in the app, the way a click does:
   // a reload would start a second search, which under load may miss a slow carrier.
   await page.evaluate(() => {

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fillIntake, randomSumEuro, watch } from "./support";
+import { COMPLETE, fillIntake, randomSumEuro, watch } from "./support";
 
 const DISTURBED = { nordlicht: "slow", elbkiesel: "dirty", kranichfeld: "flaky" } as const;
 
@@ -16,7 +16,7 @@ test("with three carriers disturbed from the drawer, the comparison still comple
   await page.goto("/");
   await fillIntake(page, 70, randomSumEuro());
   await page.getByRole("button", { name: "Tarife vergleichen" }).click();
-  await expect(page.getByTestId("quote-progress")).toContainText("24 Angebote");
+  await expect(page.getByTestId("quote-progress")).toContainText(COMPLETE);
 
   await page.getByTestId("chaos").locator("summary").click();
   const names = {
