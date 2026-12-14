@@ -97,6 +97,21 @@ describe("The ledger line", () => {
     );
   });
 
+  it("is singular for one year and silent for none", () => {
+    expect(line({ label: "A", col: col(100, 0) }, { label: "B", col: col(900, 0) }, 1)).toBe(
+      "Über 1 Jahr stand der Haushalt mit A um 8 € besser da.",
+    );
+    expect(line({ label: "A", col: col(100_00, 0) }, null, 1)).toMatch(/^Über 1 Jahr: /);
+    expect(line({ label: "A", col: col(0, 0) }, { label: "B", col: col(900, 0) }, 0)).toBe("");
+    expect(line({ label: "A", col: col(0, 0) }, null, 0)).toBe("");
+  });
+
+  it("calls a difference under one euro after rounding equal", () => {
+    expect(line({ label: "A", col: col(10_000, 0) }, { label: "B", col: col(10_049, 0) }, 3)).toBe(
+      "Über 3 Jahre stand der Haushalt mit beiden gleich da.",
+    );
+  });
+
   it("sums up a single tariff", () => {
     expect(
       line(

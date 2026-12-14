@@ -46,7 +46,8 @@ export function useHouseYears(
   const [params, setParams] = useSearchParams();
   const seed = parseSeed(params.get("jahre")) ?? DEFAULT_SEED;
   const [run, setRun] = useState<Run | null>(null);
-  const [byTariff, setByTariff] = useState<Record<string, Verdicts> | null>(null);
+  /** The last complete answer: the tariffs it covers, and the one that was shown when it was asked. */
+  const [answered, setAnswered] = useState<{ shown: string; byTariff: Record<string, Verdicts> } | null>(null);
   const asked = useRef(latestOnly()).current;
   const [failed, setFailed] = useState(false);
   const [shownYears, setShownYears] = useState(0);
@@ -60,6 +61,8 @@ export function useHouseYears(
     }
     let live = true;
     setRun(null);
+    // Other events: answers for the old ones would not fit.
+    setAnswered(null);
     setShownYears(0);
     setPlaying(false);
     Promise.all([fetchPlzFacts(plz), loadKernel()])
@@ -102,12 +105,12 @@ export function useHouseYears(
       { ...claim, householdValueCents: householdValueCents(area) },
     ]);
     if (entries.length === 0) {
-      setByTariff(Object.fromEntries(ids.map((id) => [id, {}])));
+      setAnswered({ shown: tariffId ?? "", byTariff: Object.fromEntries(ids.map((id) => [id, {}])) });
       return;
     }
     const request = asked.next();
     const contract = { sumInsuredCents: sum, livingAreaSqm: area, deductibleCents: deductible };
-    // The previous answers stay until these arrive: same events, so nothing jumps.
+    // The last complete answers stay up until these arrive (same events), then swap: nothing jumps.
     Promise.all(chunk(entries).map((part) => assessScenarios(ids, contract, part))).then(
       (answers) => {
         if (!request.current()) {
@@ -119,13 +122,16 @@ export function useHouseYears(
             Object.assign(merged[id] ?? {}, answer.verdicts[id] as Record<string, ScenarioVerdict> | undefined);
           }
         }
-        setByTariff(merged);
+        setAnswered({ shown: tariffId ?? "", byTariff: merged });
       },
       () => request.current() && setFailed(true),
     );
     return () => asked.reset();
-  }, [idKey, run, claims, sum, area, deductible, asked]);
-  const verdicts = tariffId === null ? null : (byTariff?.[tariffId] ?? null);
+  }, [idKey, tariffId, run, claims, sum, area, deductible, asked]);
+  const verdicts =
+    answered === null || tariffId === null
+      ? null
+      : (answered.byTariff[tariffId] ?? answered.byTariff[answered.shown] ?? null);
 
   // The long run for this tariff: what the household carries itself on average and in a bad year,
   // uncovered losses included. Same seed for every tariff, so tariffs differ only by their cover.
@@ -174,7 +180,9 @@ export function useHouseYears(
     calm || latestPlace === null ? null : { place: latestPlace, at: shownYears };
 
   return {
-    ready: run !== null && verdicts !== null && (rival === null || byTariff?.[rival] !== undefined),
+    ready: run !== null && verdicts !== null,
+    /** The tariffs the money below is for: the last complete answer. */
+    pair: answered === null ? [] : Object.keys(answered.byTariff),
     failed,
     seed,
     years: YEARS,
@@ -187,9 +195,9 @@ export function useHouseYears(
     allShown: shownYears >= YEARS,
     /** The money of the years shown so far under one tariff, or null while its verdicts are out. */
     column: (id: string, grossCents: number): LedgerColumn | null =>
-      run === null || byTariff?.[id] === undefined
+      run === null || answered?.byTariff[id] === undefined
         ? null
-        : ledger(run.events, run.perils, byTariff[id], grossCents, shownYears, owned),
+        : ledger(run.events, run.perils, answered.byTariff[id], grossCents, shownYears, owned),
     landscape,
     play,
     /** Drag to a year: the events up to it, paid as the shown tariff pays them. */

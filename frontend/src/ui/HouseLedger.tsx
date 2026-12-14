@@ -50,9 +50,11 @@ export function HouseLedger({ columns, line, seed }: { columns: readonly Column[
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-sm font-medium" data-testid="ledger-line">
-        {line}
-      </p>
+      {line === "" ? null : (
+        <p className="mt-3 text-sm font-medium" data-testid="ledger-line">
+          {line}
+        </p>
+      )}
       <p className="mt-1 text-xs text-muted">
         Eine simulierte Folge von zehn Jahren, Seed {seed}.{" "}
         <Link to="/annahmen" className="underline underline-offset-4">

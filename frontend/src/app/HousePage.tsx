@@ -79,11 +79,14 @@ export default function HousePage({
       ? id
       : `${quote.carrierName} ${TIER[quote.tier] ?? quote.tier} · ${formatCents(quote.grossCents)}`;
   };
-  const ledgerColumns = [house.base, house.rival].flatMap((id) => {
-    const quote = id === null ? undefined : quotes.find((q) => q.tariffId === id);
-    const col = quote === undefined ? null : years.column(quote.tariffId, quote.grossCents);
-    return quote === undefined || col === null ? [] : [{ label: tariffName(quote.tariffId), col }];
-  });
+  // The ledger is for the last complete pair, base first; a new pair replaces it when it is in.
+  const ledgerColumns = [...years.pair]
+    .sort((x, y) => Number(y === house.base) - Number(x === house.base))
+    .flatMap((id) => {
+      const quote = quotes.find((q) => q.tariffId === id);
+      const col = quote === undefined ? null : years.column(id, quote.grossCents);
+      return quote === undefined || col === null ? [] : [{ label: tariffName(id), col }];
+    });
   const places: HousePlace[] = PLACES.map((place) => {
     const painted = house.painted[place.id];
     if (!owned.has(place.id)) {

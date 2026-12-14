@@ -327,6 +327,36 @@ test("the ledger adds up", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("the ledger and the timeline stay up while another tariff is being priced", async ({ page }) => {
+  const { errors } = await watch(page);
+  await compare(page);
+  await page.goto("/vergleich?jahre=5&ansicht=haus");
+  await expect(page.getByTestId("house-tally")).toContainText("von 7 Schäden bezahlt");
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  await page.locator("#house-rival").selectOption("nordlicht-hausrat-komfort");
+  const ledger = page.getByTestId("house-ledger");
+  await page.locator("#years-scrub").fill("5");
+  await expect(ledger.getByTestId("ledger-Beiträge")).toHaveCount(2);
+
+  // The next batch is held back; until it comes, the last answers keep standing.
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/verdicts:batch", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-komfort");
+  await page.waitForTimeout(600);
+  await expect(ledger).toBeVisible();
+  await expect(ledger.getByTestId("ledger-Beiträge").first()).toBeVisible();
+  await expect(page.getByTestId("years-progress")).not.toHaveText("Wird gerechnet …");
+  release();
+  await expect(ledger).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test.describe("with reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
