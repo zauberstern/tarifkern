@@ -131,10 +131,13 @@ export function useHouseYears(risk: RiskPayload, quote: Quote | undefined, enabl
   const settled: SettledEvent[] = run === null || verdicts === null ? [] : settle(run.events, verdicts);
   const visible = settled.filter((e) => e.year < shownYears);
   const latest = visible.at(-1);
-  const pulse: PlaceId | null =
-    playing && latest !== undefined && latest.year === shownYears - 1 && run !== null
+  // The scene plays the latest event's scene when the timeline just passed it, by playback or by hand.
+  const latestPlace =
+    latest !== undefined && latest.year === shownYears - 1 && run !== null
       ? (PERIL_PLACE[run.perils[latest.peril]?.code ?? ""] ?? null)
       : null;
+  const play: { place: PlaceId; at: number } | null =
+    calm || latestPlace === null ? null : { place: latestPlace, at: shownYears };
 
   return {
     ready: run !== null && verdicts !== null,
@@ -150,8 +153,13 @@ export function useHouseYears(risk: RiskPayload, quote: Quote | undefined, enabl
     allShown: shownYears >= YEARS,
     unpriced: run === null ? 0 : Math.max(0, run.events.length - EVENT_SLOTS),
     landscape,
-    pulse,
-    play: () => {
+    play,
+    /** Drag to a year: the events up to it, paid as the shown tariff pays them. */
+    scrub: (year: number) => {
+      setPlaying(false);
+      setShownYears(Math.max(0, Math.min(YEARS, Math.round(year))));
+    },
+    start: () => {
       if (calm) {
         setShownYears(YEARS);
         return;

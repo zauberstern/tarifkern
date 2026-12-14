@@ -25,6 +25,7 @@ type Props = {
   premiumCents: number;
   landscape: { expectedCents: number; badYearCents: number } | null;
   onPlay: () => void;
+  onScrub: (year: number) => void;
   onShowAll: () => void;
   onReroll: () => void;
 };
@@ -44,6 +45,7 @@ export function HouseYears({
   premiumCents,
   landscape,
   onPlay,
+  onScrub,
   onShowAll,
   onReroll,
 }: Props) {
@@ -58,7 +60,7 @@ export function HouseYears({
       className="mt-10 rounded-lg border border-line bg-card px-4 py-5"
     >
       <h3 id="years-heading" className="font-semibold">
-        Zehn Jahre in 30 Sekunden
+        Zehn Jahre, Jahr für Jahr
       </h3>
       <p className="mt-1 max-w-prose text-sm text-muted">
         Ein möglicher Verlauf für Ihren Haushalt, gerechnet mit dem Schadenmodell aus den{" "}
@@ -89,6 +91,31 @@ export function HouseYears({
             <span className="text-xs text-muted" data-testid="years-seed">
               Startwert {seed}
             </span>
+          </div>
+
+          <div className="mt-5">
+            <label htmlFor="years-scrub" className="sr-only">
+              Jahr
+            </label>
+            <input
+              id="years-scrub"
+              type="range"
+              min={0}
+              max={years}
+              step={1}
+              value={Math.min(shownYears, years)}
+              aria-valuetext={`Jahr ${Math.min(shownYears, years)} von ${years}`}
+              disabled={status !== "ready"}
+              onChange={(e) => onScrub(Number(e.target.value))}
+              className="w-full accent-ink disabled:opacity-50"
+            />
+            <div aria-hidden="true" className="mt-1 flex justify-between text-xs tabular-nums text-muted">
+              {Array.from({ length: years + 1 }, (_, i) => i).map((year) => (
+                <span key={year} className={year % 5 === 0 ? "" : "max-sm:invisible"}>
+                  {year}
+                </span>
+              ))}
+            </div>
           </div>
 
           <div className="mt-4" aria-live="polite">

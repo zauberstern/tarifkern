@@ -3,7 +3,7 @@ import type { ClaimEvent } from "./kernel";
 import { FLAT, type HouseholdFacts, hausratPerils, type ModelPeril } from "./lossModel";
 
 /**
- * "Zehn Jahre in 30 Sekunden": simulated claim events played back on the house.
+ * "Zehn Jahre": simulated claim events played back on the house.
  * The events come from the WASM kernel with a stated seed; what the insurer pays for
  * each of them comes from the tariff's rules on the server. Nothing is decided here.
  */

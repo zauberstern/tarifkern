@@ -194,7 +194,8 @@ function Results({ risk }: { risk: RiskPayload }) {
               unpricedEvents={years.unpriced}
               premiumCents={shownQuote?.grossCents ?? 0}
               landscape={years.landscape}
-              onPlay={years.play}
+              onPlay={years.start}
+              onScrub={years.scrub}
               onShowAll={years.showAll}
               onReroll={years.reroll}
             />
@@ -209,7 +210,7 @@ function Results({ risk }: { risk: RiskPayload }) {
                     tones={Object.fromEntries(places.map((p) => [p.id, p.tone]))}
                     labels={labels}
                     focus={house.place}
-                    play={years.pulse === null ? null : { place: years.pulse, at: years.shownYears }}
+                    play={years.play}
                     calm={calm}
                     onSelect={(id) => openPlace(id as PlaceId)}
                     onFallback={() => setScene(false)}

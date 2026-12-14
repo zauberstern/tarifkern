@@ -131,7 +131,7 @@ test("on a phone, a swipe on the house scrolls the page and a tap opens a room",
 test.describe("with reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
-  test("the house stands still, and ten years are shown at once, replayable by their seed", async ({ page }) => {
+  test("the house stands still, and ten years can be dragged through, replayable by their seed", async ({ page }) => {
     const { errors } = await watch(page);
     await compare(page);
     await expect(page.getByTestId("house-scene")).toHaveAttribute("data-tones", /keller:(good|wait|bad)/);
@@ -142,7 +142,11 @@ test.describe("with reduced motion", () => {
     await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
     const years = page.getByTestId("house-years");
     await expect(years.getByTestId("years-seed")).toHaveText("Startwert 5");
-    await years.getByRole("button", { name: "Abspielen" }).click();
+    await expect(years.getByTestId("years-progress")).toHaveText("10 Jahre bereit.");
+
+    const scrub = page.locator("#years-scrub");
+    await scrub.fill("10");
+    await expect(scrub).toHaveAttribute("aria-valuetext", "Jahr 10 von 10");
     await expect(years.getByTestId("years-progress")).toHaveText("Jahr 10 von 10: 2 Schäden.");
     const events = years.getByTestId("years-events").locator("li");
     await expect(events).toHaveCount(2);
@@ -150,15 +154,25 @@ test.describe("with reduced motion", () => {
     await expect(events.nth(0)).toContainText("Nicht versichert: Versicherer 0,00 €");
     await expect(events.nth(1)).toContainText("Bad");
     await expect(years.getByTestId("years-landscape")).toContainText("im Mittel");
+    // Back to year 3: the list follows the scrubber.
+    await scrub.fill("3");
+    await expect(events).toHaveCount(1);
 
     // Komfort insures bicycles: the same year, paid differently.
     await page.locator("#house-base").selectOption("nordlicht-hausrat-komfort");
     await expect(events.nth(0)).not.toContainText("Nicht versichert");
 
+    // Under reduced motion the house is still drawn, and it does not move.
+    const scene = page.getByTestId("house-scene");
+    await expect(scene).toHaveAttribute("data-ready", "true");
+    const before = await framesAtRest(page);
+    await page.waitForTimeout(1_500);
+    expect(Number(await scene.getAttribute("data-frames"))).toBe(before);
+
     // Another run changes the address, so it can be shared and replayed.
     await years.getByRole("button", { name: "Anderer Verlauf" }).click();
     await expect(page).toHaveURL(/jahre=\d+/);
-    await expect(page).not.toHaveURL(/jahre=5$/);
+    await expect(page).not.toHaveURL(/jahre=5(&|$)/);
 
     await expectSound(page, "house-calm");
     expect(errors).toEqual([]);
