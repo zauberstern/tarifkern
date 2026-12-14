@@ -1,0 +1,106 @@
+import { useEffect, useMemo, useState } from "react";
+import { HOUSE_CLAIMS, type PlaceId, paint } from "../kernel/house";
+import { ApiProblem } from "../transport/api";
+import { assessClaim, assessScenarios, type ScenarioVerdict, type Verdict } from "../transport/clauses";
+import type { Quote, RiskPayload } from "../transport/quoteSearch";
+import { problemText } from "../ui/text";
+import { advisorySession } from "./session";
+
+type Batch = Record<string, Record<string, ScenarioVerdict>>;
+
+/**
+ * The house for a finished Hausrat comparison: one batch colours all places for every
+ * tariff; opening a place asks the single verdict, which the server puts on the record.
+ */
+export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: boolean) {
+  const { sum, area, deductible } = risk;
+  const enabled = complete && risk.line === "hausrat" && quotes.length > 0;
+  const tariffIds = useMemo(
+    () => [...quotes].sort((a, b) => a.grossCents - b.grossCents).map((q) => q.tariffId),
+    [quotes],
+  );
+  const [batch, setBatch] = useState<Batch | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tariffId, setTariffId] = useState<string | null>(null);
+  const [place, setPlace] = useState<PlaceId | null>(null);
+  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const contract = { sumInsuredCents: risk.sum, livingAreaSqm: risk.area, deductibleCents: risk.deductible };
+  const tariffKey = enabled ? tariffIds.join(",") : "";
+
+  useEffect(() => {
+    if (tariffKey === "") {
+      return;
+    }
+    let live = true;
+    setFailed(false);
+    assessScenarios(
+      tariffKey.split(","),
+      { sumInsuredCents: sum, livingAreaSqm: area, deductibleCents: deductible },
+      HOUSE_CLAIMS,
+    ).then(
+      (answer) => live && setBatch(answer.verdicts),
+      () => live && setFailed(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [tariffKey, sum, area, deductible]);
+
+  const shown = tariffId !== null && tariffIds.includes(tariffId) ? tariffId : (tariffIds[0] ?? null);
+  const painted = paint(shown === null ? undefined : batch?.[shown]);
+
+  const open = (next: PlaceId, forTariff: string | null = shown) => {
+    // Another tariff for the same room keeps the old answer up until the new one is in,
+    // so the page does not collapse and regrow under the reader.
+    if (next !== place) {
+      setVerdict(null);
+    }
+    setPlace(next);
+    setProblem(null);
+    if (forTariff === null) {
+      return;
+    }
+    setAsking(true);
+    const claim = HOUSE_CLAIMS[next];
+    assessClaim(
+      forTariff,
+      {
+        negligence: "keine",
+        daysUnoccupied: 0,
+        location: "wohnung",
+        itemClass: "hausrat",
+        circumstance: "keine",
+        ...claim,
+        ...contract,
+      },
+      advisorySession(),
+    )
+      .then(setVerdict, (error: unknown) =>
+        setProblem(error instanceof ApiProblem ? problemText(error.errorCode) : problemText("NETWORK")),
+      )
+      .finally(() => setAsking(false));
+  };
+  const chooseTariff = (next: string) => {
+    setTariffId(next);
+    if (place !== null) {
+      open(place, next);
+    }
+  };
+
+  return {
+    enabled,
+    ready: batch !== null,
+    failed,
+    tariffIds,
+    tariffId: shown,
+    painted,
+    place,
+    verdict,
+    asking,
+    problem,
+    open,
+    chooseTariff,
+  };
+}

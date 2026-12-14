@@ -1,6 +1,6 @@
 # 0011 "Das Haus": coverage as a place you can walk around
 
-Status: proposed, after v1.0.0. Not started.
+Status: done (first slice, Hausrat). See "As built" at the end.
 
 ## Why
 
@@ -45,3 +45,13 @@ Wohngebäude and Haftpflicht scenes (a street scene for liability), the price to
 - PHPUnit: the batch endpoint returns exactly what N single verdicts return (property test), and refuses more than 24 tariffs × 7 places.
 - Playwright at 390 / 768 / 1440: tap Bad on a Basis tariff and a Komfort tariff, see different colours and the cited sentence; the 2D fallback with reduced motion; axe clean; CLS ≤ 0.01; first-quote time unchanged.
 - `make verify` green.
+
+## As built
+
+- **Batch endpoint:** `POST /api/v1/tariffs/verdicts:batch` (`AssessScenarios`) asks `AssessClaim` for every cell, so the rules engine and the citation check are the only deciders. Cells omit the full clause texts (quotes stay). Up to 24 tariffs × 7 claims; one bad cell fails the batch. A seeded property test checks that every cell equals the single verdict. About 150 ms for the full 24 × 7 on the laptop.
+- **Places:** seven, as planned. The terrace became "Einbruch, Schmuck gestohlen" (valuables), because a plain burglary is covered by every tariff and would always be green. Places that differ across the 24 tariffs: Wohnzimmer, Küche, Keller, Flur.
+- **3D:** plain three.js (named imports), not react-three-fiber with drei. With r3f the lazy chunk measured 243 KB gzip; with three.js alone it is 140 KB. `frontend/scripts/bundle-budget.mjs` runs after every build in `make e2e`: entry ≤ 125 KB, 3D chunk ≤ 180 KB, and three.js must not be in the entry chunk.
+- **Fallback:** with reduced motion, without WebGL2, or if the scene throws, the 2D SVG plan stands in. The seven buttons are the interface in every case; the drawings are `aria-hidden`. A pointer on a room in 3D does what the room's button does.
+- **Played years:** ten years instead of one. At the model's rates a household has about one claim every nine years, so a single year is almost always empty. Events come from the new `simulate_years` in the Rust kernel, which has golden values that native and WASM must match. Each event's payout comes from the batch endpoint for the tariff shown; at most seven events per run are priced, and any others are counted as the household's and said so. The seed is in the address (`?jahre=`).
+- **Long run:** mean and bad year (worst 5 %, stressed parameters) over 20,000 simulated years per tariff. Uncovered losses count in full; sub-limits and cuts are not modelled there, and the text says so.
+- **Not done:** room labels inside the 3D model (the buttons carry them); the street scene, price tower and breakable chain stay follow-ups.

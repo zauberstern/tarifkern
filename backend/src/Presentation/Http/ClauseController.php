@@ -6,6 +6,7 @@ namespace App\Presentation\Http;
 
 use App\Application\Advisory\AdvisoryRecord;
 use App\Application\Clauses\AssessClaim;
+use App\Application\Clauses\AssessScenarios;
 use App\Application\Clauses\SearchClauses;
 use App\Application\Shared\Failure;
 use Symfony\Component\HttpFoundation\Exception\JsonException;
@@ -31,6 +32,23 @@ final readonly class ClauseController
         $record->noteVerdict($request->headers->get(AdvisoryController::SESSION_HEADER), AssessClaim::summary($verdict));
 
         return new JsonResponse($verdict, headers: ['Cache-Control' => 'no-store']);
+    }
+
+    /**
+     * The same claims under up to 24 tariffs, for the house view. Nothing goes on the
+     * advisory record: what the person opens is recorded through the single verdict.
+     * Registered before the single route so "verdicts:batch" is never taken for a tariff id.
+     */
+    #[Route('/api/v1/tariffs/verdicts:batch', methods: ['POST'], priority: 1)]
+    public function verdicts(Request $request, AssessScenarios $assess): JsonResponse
+    {
+        try {
+            $body = $request->toArray();
+        } catch (JsonException) {
+            throw Failure::invalid('INVALID_SCENARIO_BATCH', 'The request body must be a JSON object.');
+        }
+
+        return new JsonResponse($assess($body), headers: ['Cache-Control' => 'no-store']);
     }
 
     #[Route('/api/v1/clauses', methods: ['GET'])]

@@ -1,5 +1,5 @@
 import golden from "../../../rust-kernel/golden.json";
-import { type RetainedLoss, simulateMenu } from "./kernel";
+import { type RetainedLoss, simulateMenu, simulateYears } from "./kernel";
 
 export type GoldenCase = {
   seed: number;
@@ -25,4 +25,16 @@ export function runGoldenCase(c: GoldenCase): { got: RetainedLoss[]; matches: bo
       return loss.meanCents === mean && loss.var95Cents === var95 && loss.cvar95Cents === cvar95;
     });
   return { got, matches };
+}
+
+export type GoldenYears = { seed: number; perils: number[][]; years: number; expected: number[][] };
+export const goldenYears: readonly GoldenYears[] = golden.years;
+
+/** The claim events of a golden case in this build, as `[year, day, peril, cents]` rows. */
+export function runGoldenYears(c: GoldenYears): number[][] {
+  return simulateYears(
+    BigInt(c.seed),
+    c.perils.map(([claimsPerYear = 0, meanClaimCents = 0, shape = 0]) => ({ claimsPerYear, meanClaimCents, shape })),
+    c.years,
+  ).map((e) => [e.year, e.day, e.peril, e.claimCents]);
 }

@@ -16,6 +16,7 @@ Then open http://localhost:8080 and go through these steps:
 
 1. **Intake.** Type `60311`. The rain class for Frankfurt appears before anything is sent; it comes from a 9 KB table in the browser (5 KB compressed). Enter 60 m² and a sum of 20.000 €. The form warns that most tariffs would reduce the payout (§ 75 VVG) and offers 39.000 €.
 2. **Comparison.** 24 quotes stream in from eight carriers as they answer. "Beste Wahl" marks the tariffs no other tariff beats on price, cover, warnings and deductible at once (Pareto skyline). Open "Störungen simulieren" and make a carrier slow, dirty or flaky: the comparison still completes, and the broken carrier is named.
+   Below the list, "Was zahlt welcher Tarif in Ihrem Zuhause?" shows the home as a cut-open 3D model (a flat plan with reduced motion). Pick Nordlicht Basis, then Komfort: the cellar turns from red to green. Tap a room for the cited sentence. "Zehn Jahre in 30 Sekunden" plays simulated claims on the house; `?jahre=5` replays the same run.
 3. **Tariff page.** The price tree adds up to the listed price, with Versicherungsteuer and Feuerschutzsteuer split exactly. The deductible advisor simulates 10,000 years in WebAssembly and says after how many claim-free years a higher deductible pays for itself. Below it, ask "Einbruchdiebstahl, Raub" for "Schmuck, Wertsachen" at 300.000 €: the answer is "begrenzt" with the sentence from VHB A 4.1.1 that limits it, highlighted.
 4. **Contract.** Fill in the form and double-tap the button. You get one contract, not two (idempotent bind). The wallet shows it once the simulated carrier has confirmed it.
 5. **Receipt.** "Beratungsbeleg ansehen": the browser recomputes the SHA-256 chain over every step you took. Erase your personal data under "Verträge", and the receipt still verifies.
@@ -106,7 +107,7 @@ A CI workflow is in `.github/workflows/verify.yml`. It runs once the repository 
 | `DESIGN.md` | Specification (revision 3) |
 | `docs/adr/` | Decisions, including two the review overturned |
 | `docs/invariants.md` | Each invariant and the tests that hold it |
-| `docs/tickets/` | Work done and next (0011: the 3D coverage house) |
+| `docs/tickets/` | Work done and next |
 | `backend/` | PHP 8.5, Symfony 7.4, hexagonal layers; `src/Simulator` is the carriers |
 | `rust-kernel/` | Loss simulation; identical results on native and WASM |
 | `frontend/` | React 19, Tailwind 4; `ui` is props only |

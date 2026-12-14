@@ -53,3 +53,17 @@ export const searchClauses = (
   q: string,
 ): Promise<{ query: string; hits: ClauseHit[] }> =>
   api("GET", `/api/v1/clauses?${new URLSearchParams({ line, tariff: tariffId, q })}`);
+
+/** One cell of a batch: the single verdict without `tariffId` and without the full clause texts. */
+export type ScenarioVerdict = Omit<Verdict, "tariffId" | "citations"> & {
+  citations: Omit<VerdictCitation, "text">[];
+};
+export type ScenarioClaim = Partial<ClaimFacts> & Pick<ClaimFacts, "peril" | "amountCents">;
+
+/** The same named claims under up to 24 tariffs. Not recorded: only what the person opens is. */
+export const assessScenarios = (
+  tariffIds: readonly string[],
+  contract: ContractFacts,
+  claims: Readonly<Record<string, ScenarioClaim>>,
+): Promise<{ verdicts: Record<string, Record<string, ScenarioVerdict>> }> =>
+  api("POST", "/api/v1/tariffs/verdicts:batch", { body: { tariffIds, contract, claims } });

@@ -54,6 +54,7 @@ e2e: wasm up          ## build the frontend and drive it in a browser
 	@$(DC) restart app carriers worker outbox >/dev/null 2>&1   # long-running processes: load the current code
 	@$(DC) up -d --wait >/dev/null 2>&1
 	$(FE) pnpm exec vite build
+	$(FE) node scripts/bundle-budget.mjs
 	$(FE) pnpm exec playwright test
 
 audit: up             ## known vulnerabilities in PHP, JS (runtime) and Rust dependencies

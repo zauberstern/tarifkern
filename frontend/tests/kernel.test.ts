@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { goldenCases, runGoldenCase } from "../src/kernel/golden";
+import { goldenCases, goldenYears, runGoldenCase, runGoldenYears } from "../src/kernel/golden";
 import { loadKernelFromBytes, simulateMenu } from "../src/kernel/kernel";
 
 beforeAll(() => {
@@ -16,6 +16,11 @@ describe("simulation kernel (wasm32)", () => {
     const { got, matches } = runGoldenCase(c);
     expect(got.map((loss) => [loss.meanCents, loss.var95Cents, loss.cvar95Cents])).toEqual(c.expected);
     expect(matches).toBe(true);
+  });
+
+  it.each(goldenYears)("plays the same claim events as the native build for seed $seed", (c) => {
+    expect(c.expected.length).toBeGreaterThan(0);
+    expect(runGoldenYears(c)).toEqual(c.expected);
   });
 
   it("is repeatable for the same seed and differs for another", () => {

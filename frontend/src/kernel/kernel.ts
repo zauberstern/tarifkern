@@ -1,4 +1,8 @@
-import init, { initSync, simulateMenu as wasmSimulateMenu } from "../../../rust-kernel/pkg/tarifkern_core.js";
+import init, {
+  initSync,
+  simulateMenu as wasmSimulateMenu,
+  simulateYears as wasmSimulateYears,
+} from "../../../rust-kernel/pkg/tarifkern_core.js";
 
 /** One cause of loss; claim sizes are Gamma with this mean and shape. */
 export type Peril = { claimsPerYear: number; meanClaimCents: number; shape: number };
@@ -44,4 +48,29 @@ export function simulateMenu(
     var95Cents: Number(flat[3 * i + 1]),
     cvar95Cents: Number(flat[3 * i + 2]),
   }));
+}
+
+/** One simulated claim: 0-based year and day, the index of its peril in the input, its size. */
+export type ClaimEvent = { year: number; day: number; peril: number; claimCents: number };
+
+/** Every claim of `years` simulated years, ordered by year and day. Call after the kernel has loaded. */
+export function simulateYears(seed: bigint, perils: readonly Peril[], years: number): ClaimEvent[] {
+  const flat = wasmSimulateYears(
+    seed,
+    Float64Array.from(perils.flatMap((p) => [p.claimsPerYear, p.meanClaimCents, p.shape])),
+    years,
+  );
+  if (flat.length % 4 !== 0) {
+    throw new Error("Kernel returned an incomplete result.");
+  }
+  const events: ClaimEvent[] = [];
+  for (let i = 0; i < flat.length; i += 4) {
+    events.push({
+      year: Number(flat[i]),
+      day: Number(flat[i + 1]),
+      peril: Number(flat[i + 2]),
+      claimCents: Number(flat[i + 3]),
+    });
+  }
+  return events;
 }

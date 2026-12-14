@@ -1,8 +1,10 @@
 //! Regenerates `golden.json` from the native build: `cargo run --release --example golden > golden.json`.
 //! Only run this when the simulation is changed on purpose.
-use tarifkern_core::{Peril, simulate_menu};
+use tarifkern_core::{Peril, simulate_menu, simulate_years};
 
-type Case = (u64, &'static [(f64, f64, f64)], &'static [f64], u32);
+type Perils = &'static [(f64, f64, f64)];
+type Case = (u64, Perils, &'static [f64], u32);
+type YearCase = (u64, Perils, u32);
 
 fn main() {
     let cases: [Case; 3] = [
@@ -49,5 +51,51 @@ fn main() {
             )
         })
         .collect();
-    println!("{{\n  \"cases\": [\n{}\n  ]\n}}", rendered.join(",\n"));
+    // Claim events, as played back on the house: a Hausrat household over ten and over 200 years.
+    let year_cases: [YearCase; 2] = [
+        (
+            20_261_214,
+            &[
+                (0.02, 450_000.0, 0.7),
+                (0.05, 220_000.0, 1.2),
+                (0.004, 2_500_000.0, 0.5),
+            ],
+            10,
+        ),
+        (7, &[(0.3, 180_000.0, 0.25), (0.6, 30_000.0, 25.0)], 200),
+    ];
+    let years: Vec<String> = year_cases
+        .iter()
+        .map(|&(seed, perils, years)| {
+            let typed: Vec<Peril> = perils
+                .iter()
+                .map(|&(claims_per_year, mean_claim_cents, shape)| Peril {
+                    claims_per_year,
+                    mean_claim_cents,
+                    shape,
+                })
+                .collect();
+            let events = simulate_years(seed, &typed, years);
+            format!(
+                "    {{\"seed\": {seed}, \"perils\": {}, \"years\": {years}, \"expected\": {}}}",
+                list(
+                    perils
+                        .iter()
+                        .map(|(r, m, s)| format!("[{r}, {m}, {s}]"))
+                        .collect()
+                ),
+                list(
+                    events
+                        .iter()
+                        .map(|e| format!("[{}, {}, {}, {}]", e.year, e.day, e.peril, e.claim_cents))
+                        .collect()
+                ),
+            )
+        })
+        .collect();
+    println!(
+        "{{\n  \"cases\": [\n{}\n  ],\n  \"years\": [\n{}\n  ]\n}}",
+        rendered.join(",\n"),
+        years.join(",\n")
+    );
 }

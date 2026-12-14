@@ -86,6 +86,59 @@ pub fn simulate_menu(
     years.into_iter().map(summarise).collect()
 }
 
+/// One simulated claim, for playing years back event by event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClaimEvent {
+    /// 0-based year of the run.
+    pub year: u32,
+    /// 0-based day of that year, 0 to 364.
+    pub day: u32,
+    /// Index of the peril in the input list.
+    pub peril: u32,
+    /// Claim size in whole cents, at least 1.
+    pub claim_cents: u64,
+}
+
+/// Every claim of `years` simulated years, ordered by year, day and peril.
+/// Same arrival process and claim sizes as [`simulate_menu`]; an unusable
+/// peril produces nothing but keeps its index.
+#[must_use]
+pub fn simulate_years(seed: u64, perils: &[Peril], years: u32) -> Vec<ClaimEvent> {
+    let mut rng = SplitMix64::new(seed);
+    let mut events = Vec::new();
+    for year in 0..years {
+        let first = events.len();
+        for (index, peril) in perils.iter().enumerate() {
+            if !peril.is_usable() {
+                continue;
+            }
+            let rate = peril.claims_per_year.min(MAX_CLAIMS_PER_YEAR);
+            let scale = peril.mean_claim_cents / peril.shape;
+            let mut elapsed = 0.0;
+            loop {
+                elapsed += sample::exponential(&mut rng) / rate;
+                if elapsed > 1.0 {
+                    break;
+                }
+                let claim = gamma_variate(&mut rng, peril.shape) * scale;
+                events.push(ClaimEvent {
+                    year,
+                    day: day_of(elapsed),
+                    peril: u32::try_from(index).unwrap_or(u32::MAX),
+                    claim_cents: to_cents(claim).max(1),
+                });
+            }
+        }
+        events[first..].sort_unstable_by_key(|e| (e.day, e.peril, e.claim_cents));
+    }
+    events
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // 0 < elapsed <= 1
+fn day_of(elapsed: f64) -> u32 {
+    (libm::floor(elapsed * 365.0) as u32).min(364)
+}
+
 /// Adds one year of a peril's claims to what is retained under each cap.
 fn one_year_of(rng: &mut SplitMix64, peril: Peril, caps: &[f64], retained: &mut [f64]) {
     let rate = peril.claims_per_year.min(MAX_CLAIMS_PER_YEAR);
@@ -137,6 +190,33 @@ fn to_cents(value: f64) -> u64 {
 mod wasm {
     use wasm_bindgen::prelude::wasm_bindgen;
 
+    fn perils_of(flat: &[f64]) -> Vec<super::Peril> {
+        flat.chunks_exact(3)
+            .map(|p| super::Peril {
+                claims_per_year: p[0],
+                mean_claim_cents: p[1],
+                shape: p[2],
+            })
+            .collect()
+    }
+
+    /// Browser entry point. Returns a flat list of `[year, day, peril, claim_cents]`.
+    #[wasm_bindgen(js_name = simulateYears)]
+    #[must_use]
+    pub fn simulate_years_js(seed: u64, perils: &[f64], years: u32) -> Vec<u64> {
+        super::simulate_years(seed, &perils_of(perils), years)
+            .iter()
+            .flat_map(|e| {
+                [
+                    u64::from(e.year),
+                    u64::from(e.day),
+                    u64::from(e.peril),
+                    e.claim_cents,
+                ]
+            })
+            .collect()
+    }
+
     /// Browser entry point. `perils` is a flat list of
     /// `[claims_per_year, mean_claim_cents, shape]` triples. Returns a flat
     /// list of `[mean, var95, cvar95]` in cents, one triple per deductible.
@@ -148,15 +228,7 @@ mod wasm {
         deductibles_cents: &[f64],
         paths: u32,
     ) -> Vec<u64> {
-        let perils: Vec<super::Peril> = perils
-            .chunks_exact(3)
-            .map(|p| super::Peril {
-                claims_per_year: p[0],
-                mean_claim_cents: p[1],
-                shape: p[2],
-            })
-            .collect();
-        super::simulate_menu(seed, &perils, deductibles_cents, paths)
+        super::simulate_menu(seed, &perils_of(perils), deductibles_cents, paths)
             .iter()
             .flat_map(|loss| [loss.mean_cents, loss.var95_cents, loss.cvar95_cents])
             .collect()

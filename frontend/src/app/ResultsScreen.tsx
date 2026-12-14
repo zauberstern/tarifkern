@@ -1,16 +1,28 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
+import { floorPlan, PLACES } from "../kernel/house";
 import { reportAdvisory } from "../transport/advisory";
 import { type ChaosState, fetchChaos, setChaos } from "../transport/chaos";
 import type { Quote, RiskPayload } from "../transport/quoteSearch";
 import { ChaosDrawer } from "../ui/ChaosDrawer";
+import { formatCents } from "../ui/format";
+import { FloorPlanDrawing, type HousePlace, HouseView } from "../ui/HouseView";
+import { HouseYears } from "../ui/HouseYears";
 import { QuoteList, type SortKey } from "../ui/QuoteList";
+import { SceneBoundary } from "../ui/SceneBoundary";
 import { buttonQuiet, PageTitle } from "../ui/Shell";
-import { CARRIER } from "../ui/text";
+import { CARRIER, TIER } from "../ui/text";
+import { OUTCOME } from "../ui/VerdictCard";
 import { toQuoteViews } from "./quoteViews";
 import { describeRisk } from "./riskText";
+import { canShowScene, prefersCalm } from "./sceneSupport";
 import { useQuoteSearch } from "./searchStore";
 import { advisorySession, recallRisk, rememberSelection } from "./session";
+import { useHouse } from "./useHouse";
+import { useHouseYears } from "./useHouseYears";
+
+/** Its own chunk: three.js is fetched only when the house is shown in 3D. */
+const HouseScene = lazy(() => import("../ui/HouseScene"));
 
 /** Eight carriers, three tiers each. */
 const EXPECTED_QUOTES = 24;
@@ -48,6 +60,27 @@ function Results({ risk }: { risk: RiskPayload }) {
   const [onlyBest, setOnlyBest] = useState(false);
   const [chaos, setChaosState] = useState<ChaosState | null>(null);
   const search = useQuoteSearch(risk, attempt);
+  const house = useHouse(risk, search.quotes, search.phase === "complete");
+  const [scene] = useState(canShowScene);
+  const [calm] = useState(prefersCalm);
+  const shownQuote = search.quotes.find((q) => q.tariffId === house.tariffId);
+  const years = useHouseYears(risk, shownQuote, house.enabled, calm);
+  const plan = useMemo(() => floorPlan(risk.area), [risk.area]);
+  const places: HousePlace[] = PLACES.map((place) => {
+    const painted = house.painted[place.id];
+    const title = painted.outcome === null ? null : (OUTCOME[painted.outcome]?.title ?? painted.outcome);
+    const paid =
+      painted.payoutCents !== null && (painted.tone === "good" || painted.tone === "wait")
+        ? `, ${painted.outcome === "REDUCTION_POSSIBLE" ? "höchstens " : ""}${formatCents(painted.payoutCents)}`
+        : "";
+    return { ...place, tone: painted.tone, verdictText: title === null ? null : `${title}${paid}` };
+  });
+  const openPlace = (id: string) => {
+    const place = PLACES.find((p) => p.id === id);
+    if (place !== undefined) {
+      house.open(place.id);
+    }
+  };
 
   useEffect(() => {
     fetchChaos().then(setChaosState, () => undefined);
@@ -97,6 +130,66 @@ function Results({ risk }: { risk: RiskPayload }) {
           onSort={setSort}
           onOnlyBest={setOnlyBest}
           onSelect={select}
+        />
+      )}
+
+      {risk.line !== "hausrat" || search.phase === "failed" ? null : (
+        <HouseView
+          status={!house.enabled ? "waiting" : house.failed ? "failed" : house.ready ? "ready" : "loading"}
+          plan={plan}
+          places={places}
+          tariffs={house.tariffIds.map((id) => {
+            const quote = search.quotes.find((q) => q.tariffId === id);
+            return {
+              id,
+              label:
+                quote === undefined
+                  ? id
+                  : `${quote.carrierName} ${TIER[quote.tier] ?? quote.tier} · ${formatCents(quote.grossCents)} im Jahr`,
+            };
+          })}
+          tariffId={house.tariffId}
+          onTariff={house.chooseTariff}
+          selected={house.place}
+          onSelect={openPlace}
+          verdict={house.verdict}
+          asking={house.asking}
+          problem={house.problem}
+          after={
+            <HouseYears
+              status={years.failed ? "failed" : years.ready ? "ready" : "loading"}
+              seed={years.seed.toString()}
+              years={years.years}
+              shownYears={years.shownYears}
+              playing={years.playing}
+              allShown={years.allShown}
+              events={years.events.map((e) => ({
+                ...e,
+                place: PLACES.find((p) => p.id === e.place)?.label ?? "Zuhause",
+              }))}
+              unpricedEvents={years.unpriced}
+              premiumCents={shownQuote?.grossCents ?? 0}
+              landscape={years.landscape}
+              onPlay={years.play}
+              onShowAll={years.showAll}
+              onReroll={years.reroll}
+            />
+          }
+          scene={
+            scene && house.ready ? (
+              <SceneBoundary fallback={<FloorPlanDrawing plan={plan} places={places} selected={house.place} />}>
+                <Suspense fallback={<FloorPlanDrawing plan={plan} places={places} selected={house.place} />}>
+                  <HouseScene
+                    plan={plan}
+                    places={places}
+                    selected={house.place}
+                    pulse={years.pulse}
+                    onSelect={openPlace}
+                  />
+                </Suspense>
+              </SceneBoundary>
+            ) : undefined
+          }
         />
       )}
 
