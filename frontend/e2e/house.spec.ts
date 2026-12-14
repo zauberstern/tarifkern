@@ -112,6 +112,39 @@ test("the house shows what a better tariff buys, room by room, and each room pro
   expect(errors).toEqual([]);
 });
 
+test("the house keeps its state across a round trip to the list, without loading the scene again", async ({ page }) => {
+  const furniture: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("furniture.glb")) {
+      furniture.push(request.url());
+    }
+  });
+  await compare(page);
+  await expect(page.getByTestId("house-scene")).toHaveAttribute("data-ready", "true");
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  await page.locator("#house-rival").selectOption("nordlicht-hausrat-komfort");
+  const toggle = page.getByTestId("compare-toggle");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await place(page, "keller").click();
+  await expect(place(page, "keller")).toHaveAttribute("aria-pressed", "true");
+  const requestsBefore = furniture.length;
+  expect(requestsBefore).toBeGreaterThan(0);
+
+  const views = page.getByTestId("view-switch");
+  await views.getByRole("button", { name: "Liste" }).click();
+  await expect(page.getByTestId("quote-row").first()).toBeVisible();
+  await expect(page.getByTestId("house")).toBeHidden();
+  await views.getByRole("button", { name: "Ihr Zuhause" }).click();
+  await expect(page.getByTestId("house")).toBeVisible();
+
+  await expect(place(page, "keller")).toHaveAttribute("aria-pressed", "true");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("house-scene")).toHaveAttribute("data-ready", "true");
+  await expect(page.getByTestId("house-scene")).toHaveAttribute("data-tones", /keller:good/);
+  expect(furniture.length, "furniture.glb fetched again").toBe(requestsBefore);
+});
+
 test("opening a room plays its scene once, and a late answer never lands under the wrong tariff", async ({ page }) => {
   const { errors } = await watch(page);
   await compare(page);

@@ -58,6 +58,11 @@ function Results({ risk }: { risk: RiskPayload }) {
   const [params, setParams] = useSearchParams();
   const hasHouse = risk.line === "hausrat" && search.phase !== "failed";
   const view: View = hasHouse && params.get("ansicht") === "haus" ? "haus" : "liste";
+  const [seenHouse, setSeenHouse] = useState(false);
+  if (view === "haus" && !seenHouse) {
+    setSeenHouse(true);
+  }
+  const houseOpened = hasHouse && seenHouse;
   const setView = (next: View) =>
     setParams((current) => {
       const updated = new URLSearchParams(current);
@@ -121,16 +126,20 @@ function Results({ risk }: { risk: RiskPayload }) {
         />
       )}
 
-      {view !== "haus" ? null : (
-        <Suspense fallback={<div className="mt-12 min-h-[34rem]" data-testid="house-loading" aria-hidden="true" />}>
-          <HousePage
-            risk={risk}
-            quotes={search.quotes}
-            complete={search.phase === "complete"}
-            calm={calm}
-            sceneOk={sceneOk}
-          />
-        </Suspense>
+      {!houseOpened ? null : (
+        // Kept mounted once opened, so the room, the compare choice, the ten years and the
+        // 3D-or-stills decision survive a trip to the list; the idle scene draws nothing.
+        <div hidden={view !== "haus"}>
+          <Suspense fallback={<div className="mt-12 min-h-[34rem]" data-testid="house-loading" aria-hidden="true" />}>
+            <HousePage
+              risk={risk}
+              quotes={search.quotes}
+              complete={search.phase === "complete"}
+              calm={calm}
+              sceneOk={sceneOk}
+            />
+          </Suspense>
+        </div>
       )}
 
       {chaos === null ? null : (

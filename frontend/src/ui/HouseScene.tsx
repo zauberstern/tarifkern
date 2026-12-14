@@ -302,6 +302,9 @@ export default function HouseScene(props: HouseSceneProps) {
     });
 
     const resize = new ResizeObserver(() => {
+      if (box.clientWidth === 0 || box.clientHeight === 0) {
+        return; // hidden (display: none): keep the last size; it is measured again when shown
+      }
       stage.resize(box.clientWidth, box.clientHeight);
       const pose = roomPose(layout, state.rooms, latest.current.focus, aspect());
       state.pose = { from: pose, to: pose, start: 0, duration: 0 };
