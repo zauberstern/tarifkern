@@ -7,14 +7,27 @@ import { OUTCOME } from "../ui/ClauseProver";
 import { formatCents } from "../ui/format";
 import { type ChainCheck, ReceiptView } from "../ui/ReceiptView";
 import { PageTitle } from "../ui/Shell";
-import { LINE, TRAP_TITLE } from "../ui/text";
+import { BUILD_YEAR, HOUSEHOLD, LINE, TRAP_TITLE } from "../ui/text";
+
+function intake(d: ReceiptEvent["data"]): string {
+  const line = LINE[String(d.line)] ?? String(d.line);
+  const hazard = d.elementar === true ? ", mit Elementarschutz" : "";
+  switch (d.line) {
+    case "privathaftpflicht":
+      return `${line}, ${HOUSEHOLD[String(d.variant)] ?? d.variant}, Deckung ${formatCents(Number(d.sum))}`;
+    case "wohngebaeude":
+      return `${line}, PLZ ${d.plz}, ${d.area} m², Baujahr ${BUILD_YEAR[String(d.variant)] ?? d.variant}${hazard}`;
+    default:
+      return `${line}, PLZ ${d.plz}, ${d.area} m², Summe ${formatCents(Number(d.sum))}${hazard}`;
+  }
+}
 
 /** One line per entry, from its own fields only. */
 function summary(event: ReceiptEvent): string {
   const d = event.data;
   switch (event.type) {
     case "RISK_INTAKE":
-      return `${LINE[String(d.line)] ?? d.line}, PLZ ${d.plz}, ${d.area} m², Summe ${formatCents(Number(d.sum))}${d.elementar === true ? ", mit Elementarschutz" : ""}`;
+      return intake(d);
     case "QUOTES_PRESENTED":
       return `${d.quoted} Angebote${Number(d.degraded) > 0 ? `, ${d.degraded} Versicherer ohne Antwort` : ""}`;
     case "TRAP_WARNING_SHOWN":

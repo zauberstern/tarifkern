@@ -1,27 +1,57 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import type { RiskPayload } from "../transport/quoteSearch";
-import { type IntakeErrors, IntakeForm, type IntakeValues } from "../ui/IntakeForm";
+import { type IntakeErrors, IntakeForm, type IntakeLine, type IntakeValues } from "../ui/IntakeForm";
 import { PageTitle } from "../ui/Shell";
+import { LINE } from "../ui/text";
 import { recallRisk, rememberRisk } from "./session";
 import { usePlzTable } from "./usePlzTable";
 
 /** Most tariffs waive the underinsurance deduction from 650 EUR per m² (ticket 0002). */
 const WAIVER_CENTS_PER_SQM = 65_000;
-const DEDUCTIBLES = [0, 15_000, 30_000, 50_000] as const;
+
+/** The deductible menus of the catalogue, per line (seed/static/01_carrier_tariffs.sql). */
+const DEDUCTIBLES: Record<IntakeLine, readonly number[]> = {
+  hausrat: [0, 15_000, 30_000, 50_000],
+  wohngebaeude: [0, 25_000, 50_000, 100_000, 250_000],
+  privathaftpflicht: [0, 15_000, 25_000],
+};
+const MIN_AREA: Record<IntakeLine, number> = { hausrat: 10, wohngebaeude: 30, privathaftpflicht: 0 };
+const COVERS = [500_000_000, 1_000_000_000, 2_000_000_000, 5_000_000_000] as const;
+
+const EMPTY: IntakeValues = {
+  line: "hausrat",
+  plz: "",
+  area: "",
+  sumEuro: "",
+  deductibleCents: 0,
+  claims: 0,
+  elementar: true,
+  buildYear: "1979bis2000",
+  household: "paar",
+  coverCents: 1_000_000_000,
+};
 
 const initial = (): IntakeValues => {
   const risk = recallRisk();
-  return risk === null
-    ? { plz: "", area: "", sumEuro: "", deductibleCents: 0, claims: 0, elementar: true }
-    : {
+  if (risk === null) {
+    return EMPTY;
+  }
+  const base = { ...EMPTY, line: risk.line, deductibleCents: risk.deductible, claims: risk.claims };
+  switch (risk.line) {
+    case "hausrat":
+      return {
+        ...base,
         plz: risk.plz,
         area: String(risk.area),
         sumEuro: String(risk.sum / 100),
-        deductibleCents: risk.deductible,
-        claims: risk.claims,
         elementar: risk.elementar,
       };
+    case "wohngebaeude":
+      return { ...base, plz: risk.plz, area: String(risk.area), buildYear: risk.variant, elementar: risk.elementar };
+    case "privathaftpflicht":
+      return { ...base, household: risk.variant, coverCents: risk.sum };
+  }
 };
 
 export function IntakeScreen() {
@@ -30,39 +60,48 @@ export function IntakeScreen() {
   const [values, setValues] = useState(initial);
   const [errors, setErrors] = useState<IntakeErrors>({});
 
+  const line = values.line;
   const area = Number(values.area);
   const sumCents = Number(values.sumEuro) * 100;
   const rain = values.plz.length < 5 || plzTable === null ? null : (plzTable.get(values.plz) ?? "unknown");
-  const requiredCents = area >= 10 ? area * WAIVER_CENTS_PER_SQM : 0;
+  const requiredCents = line === "hausrat" && area >= 10 ? area * WAIVER_CENTS_PER_SQM : 0;
   const recommended = values.sumEuro !== "" && requiredCents > 0 && sumCents < requiredCents ? requiredCents : null;
+
+  const change = (next: IntakeValues) => {
+    // A deductible from another line's menu is not on offer here.
+    const menu = DEDUCTIBLES[next.line];
+    setValues(menu.includes(next.deductibleCents) ? next : { ...next, deductibleCents: 0 });
+    if (next.line !== values.line) {
+      setErrors({});
+    }
+  };
 
   const submit = () => {
     const found: IntakeErrors = {};
-    if (!/^\d{5}$/.test(values.plz)) {
-      found.plz = "Bitte fünf Ziffern eingeben.";
-    } else if (rain === "unknown") {
-      found.plz = "Diese Postleitzahl ist nicht vergeben.";
+    if (line !== "privathaftpflicht") {
+      if (!/^\d{5}$/.test(values.plz)) {
+        found.plz = "Bitte fünf Ziffern eingeben.";
+      } else if (rain === "unknown") {
+        found.plz = "Diese Postleitzahl ist nicht vergeben.";
+      }
+      if (!(area >= MIN_AREA[line] && area <= 1000)) {
+        found.area = `Bitte ${MIN_AREA[line]} bis 1.000 m² angeben.`;
+      }
     }
-    if (!(area >= 10 && area <= 1000)) {
-      found.area = "Bitte 10 bis 1.000 m² angeben.";
-    }
-    if (!(sumCents >= 500_000 && sumCents <= 100_000_000)) {
+    if (line === "hausrat" && !(sumCents >= 500_000 && sumCents <= 100_000_000)) {
       found.sumEuro = "Bitte 5.000 bis 1.000.000 Euro angeben.";
     }
     setErrors(found);
     if (Object.keys(found).length > 0) {
       return;
     }
-    const risk: RiskPayload = {
-      line: "hausrat",
-      plz: values.plz,
-      area,
-      sum: sumCents,
-      deductible: values.deductibleCents,
-      claims: values.claims,
-      elementar: values.elementar,
-      variant: "",
-    };
+    const common = { deductible: values.deductibleCents, claims: values.claims };
+    const risk: RiskPayload =
+      line === "hausrat"
+        ? { line, ...common, plz: values.plz, area, sum: sumCents, elementar: values.elementar, variant: "" }
+        : line === "wohngebaeude"
+          ? { line, ...common, plz: values.plz, area, sum: 0, elementar: values.elementar, variant: values.buildYear }
+          : { line, ...common, plz: "", area: 0, sum: values.coverCents, elementar: false, variant: values.household };
     rememberRisk(risk);
     navigate("/vergleich");
   };
@@ -70,17 +109,19 @@ export function IntakeScreen() {
   return (
     <>
       <PageTitle
-        eyebrow="Hausratversicherung"
+        eyebrow={line === "privathaftpflicht" ? "Privathaftpflichtversicherung" : `${LINE[line]}versicherung`}
         title="Acht Versicherer, ein Vergleich, jede Zahl nachgerechnet."
-        lead="Vier Angaben genügen. Die Angebote erscheinen, sobald die Versicherer antworten."
+        lead="Wenige Angaben genügen. Die Angebote erscheinen, sobald die Versicherer antworten."
       />
       <IntakeForm
         values={values}
         errors={errors}
         rain={rain}
         recommendedSumCents={recommended}
-        deductibles={DEDUCTIBLES}
-        onChange={setValues}
+        deductibles={DEDUCTIBLES[line]}
+        covers={COVERS}
+        minArea={MIN_AREA[line]}
+        onChange={change}
         onUseRecommendedSum={() => setValues({ ...values, sumEuro: String(requiredCents / 100) })}
         onSubmit={submit}
       />

@@ -4,11 +4,11 @@ import { reportAdvisory } from "../transport/advisory";
 import { type ChaosState, fetchChaos, setChaos } from "../transport/chaos";
 import type { Quote, RiskPayload } from "../transport/quoteSearch";
 import { ChaosDrawer } from "../ui/ChaosDrawer";
-import { formatCents } from "../ui/format";
 import { QuoteList, type SortKey } from "../ui/QuoteList";
 import { buttonQuiet, PageTitle } from "../ui/Shell";
 import { CARRIER } from "../ui/text";
 import { toQuoteViews } from "./quoteViews";
+import { describeRisk } from "./riskText";
 import { useQuoteSearch } from "./searchStore";
 import { advisorySession, recallRisk, rememberSelection } from "./session";
 
@@ -64,9 +64,9 @@ function Results({ risk }: { risk: RiskPayload }) {
   return (
     <>
       <PageTitle
-        eyebrow={`Hausrat · ${risk.plz} · ${risk.area} m²`}
+        eyebrow={describeRisk(risk).eyebrow}
         title={search.phase === "failed" ? "Der Vergleich ist gescheitert." : "Ihr Vergleich"}
-        lead={`Versicherungssumme ${formatCents(risk.sum)}${risk.deductible > 0 ? `, Selbstbeteiligung ${formatCents(risk.deductible)}` : ""}${risk.elementar ? ", mit Elementarschutz" : ", ohne Elementarschutz"}.`}
+        lead={describeRisk(risk).lead}
       />
       <p className="mt-3 flex flex-wrap gap-3 text-sm">
         <Link to="/" className="underline underline-offset-4">

@@ -8,6 +8,7 @@ export type CheckoutValues = {
   email: string;
   street: string;
   houseNumber: string;
+  plz: string;
   city: string;
   startDate: string;
 };
@@ -16,8 +17,8 @@ export type CheckoutErrors = Partial<Record<keyof CheckoutValues, string>>;
 type Props = {
   values: CheckoutValues;
   errors: CheckoutErrors;
-  /** Fixed: the quote was calculated for this postal code. */
-  plz: string;
+  /** The quote was calculated for the postal code in the values; liability quotes have none. */
+  plzFixed: boolean;
   earliestStart: string;
   latestStart: string;
   submitting: boolean;
@@ -38,7 +39,7 @@ const fields: { name: keyof CheckoutValues; label: string; type: string; autoCom
 export function CheckoutForm({
   values,
   errors,
-  plz,
+  plzFixed,
   earliestStart,
   latestStart,
   submitting,
@@ -83,21 +84,25 @@ export function CheckoutForm({
     <form onSubmit={submit} noValidate className="space-y-2">
       <div className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
         {fields.map((f) => input(f.name, f.label, f.type, f.autoComplete))}
-        <div>
-          <label htmlFor="plz-fixed" className="text-sm font-medium">
-            Postleitzahl
-          </label>
-          <input
-            id="plz-fixed"
-            value={plz}
-            readOnly
-            aria-describedby="plz-fixed-note"
-            className={`${fieldInput} text-muted`}
-          />
-          <p id="plz-fixed-note" className="mt-1 min-h-5 text-sm text-muted">
-            Für diesen Ort wurde das Angebot berechnet.
-          </p>
-        </div>
+        {plzFixed ? (
+          <div>
+            <label htmlFor="plz-fixed" className="text-sm font-medium">
+              Postleitzahl
+            </label>
+            <input
+              id="plz-fixed"
+              value={values.plz}
+              readOnly
+              aria-describedby="plz-fixed-note"
+              className={`${fieldInput} text-muted`}
+            />
+            <p id="plz-fixed-note" className="mt-1 min-h-5 text-sm text-muted">
+              Für diesen Ort wurde das Angebot berechnet.
+            </p>
+          </div>
+        ) : (
+          input("plz", "Postleitzahl", "text", "postal-code", { inputMode: "numeric", maxLength: "5" })
+        )}
         {input("city", "Ort", "text", "address-level2")}
         {input("startDate", "Versicherungsbeginn", "date", "off", { min: earliestStart, max: latestStart })}
       </div>

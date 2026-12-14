@@ -1,16 +1,21 @@
 import type { FormEvent } from "react";
 import { formatCents } from "./format";
 import { buttonPrimary, fieldInput } from "./Shell";
-import { RAIN } from "./text";
+import { BUILD_YEAR, HOUSEHOLD, LINE, RAIN } from "./text";
 import type { RainClass } from "./types";
 
+export type IntakeLine = "hausrat" | "wohngebaeude" | "privathaftpflicht";
 export type IntakeValues = {
+  line: IntakeLine;
   plz: string;
   area: string;
   sumEuro: string;
   deductibleCents: number;
   claims: number;
   elementar: boolean;
+  buildYear: string;
+  household: string;
+  coverCents: number;
 };
 export type IntakeErrors = Partial<Record<"plz" | "area" | "sumEuro" | "form", string>>;
 
@@ -22,9 +27,18 @@ type Props = {
   /** The sum below which most tariffs count underinsurance, or null if the sum is high enough. */
   recommendedSumCents: number | null;
   deductibles: readonly number[];
+  covers: readonly number[];
+  minArea: number;
   onChange: (values: IntakeValues) => void;
   onUseRecommendedSum: () => void;
   onSubmit: () => void;
+};
+
+/** Tab labels; a soft hyphen lets the longest one break on a phone. */
+const TAB: Record<IntakeLine, string> = {
+  hausrat: LINE.hausrat ?? "",
+  wohngebaeude: LINE.wohngebaeude ?? "",
+  privathaftpflicht: "Privat\u00ADhaftpflicht",
 };
 
 const toneClass = { good: "text-good", wait: "text-wait", bad: "text-bad" } as const;
@@ -35,6 +49,8 @@ export function IntakeForm({
   rain,
   recommendedSumCents,
   deductibles,
+  covers,
+  minArea,
   onChange,
   onUseRecommendedSum,
   onSubmit,
@@ -50,111 +66,180 @@ export function IntakeForm({
       <fieldset>
         <legend className="text-sm font-medium">Was möchten Sie versichern?</legend>
         <div className="mt-2 grid grid-cols-3 gap-2 text-sm">
-          <span
-            aria-current="true"
-            className="rounded-md border border-ink bg-card px-3 py-2.5 text-center font-medium"
-          >
-            Hausrat
-          </span>
-          <span className="rounded-md border border-line px-3 py-2.5 text-center text-muted">
-            Wohngebäude <span className="block text-xs">folgt</span>
-          </span>
-          <span className="rounded-md border border-line px-3 py-2.5 text-center text-muted">
-            Haftpflicht <span className="block text-xs">folgt</span>
-          </span>
+          {(Object.keys(LINE) as IntakeLine[]).map((line) => (
+            <label
+              key={line}
+              className="flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-line px-2 py-2.5 text-center has-[:checked]:border-ink has-[:checked]:bg-card has-[:checked]:font-medium has-[:focus-visible]:outline-2"
+            >
+              <input
+                type="radio"
+                name="line"
+                value={line}
+                checked={values.line === line}
+                onChange={() => onChange({ ...values, line })}
+                className="sr-only"
+              />
+              {TAB[line]}
+            </label>
+          ))}
         </div>
       </fieldset>
 
-      <div className="grid gap-5 sm:grid-cols-2">
+      {values.line === "privathaftpflicht" ? null : (
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div>
+            <label htmlFor="plz" className="text-sm font-medium">
+              Postleitzahl
+            </label>
+            <input
+              id="plz"
+              name="plz"
+              inputMode="numeric"
+              autoComplete="postal-code"
+              maxLength={5}
+              value={values.plz}
+              onChange={(e) => onChange({ ...values, plz: e.target.value.replace(/\D/g, "").slice(0, 5) })}
+              aria-invalid={errors.plz !== undefined}
+              aria-describedby="plz-note"
+              className={fieldInput}
+            />
+            {/* One line is always reserved, so the badge appearing does not move the form. */}
+            <p
+              id="plz-note"
+              data-testid="rain-badge"
+              data-rain={rain ?? ""}
+              className="mt-1.5 min-h-5 text-sm"
+              aria-live="polite"
+            >
+              {errors.plz !== undefined ? (
+                <span className="text-bad">{errors.plz}</span>
+              ) : rainInfo !== undefined ? (
+                <span className={toneClass[rainInfo.tone]}>{rainInfo.label}</span>
+              ) : rain === "unknown" ? (
+                <span className="text-bad">Diese Postleitzahl ist nicht vergeben.</span>
+              ) : (
+                <span className="text-muted">Fünf Ziffern</span>
+              )}
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="area" className="text-sm font-medium">
+              {values.line === "wohngebaeude" ? "Wohnfläche des Gebäudes in m²" : "Wohnfläche in m²"}
+            </label>
+            <input
+              id="area"
+              name="area"
+              inputMode="numeric"
+              value={values.area}
+              onChange={(e) => onChange({ ...values, area: e.target.value.replace(/\D/g, "").slice(0, 4) })}
+              aria-invalid={errors.area !== undefined}
+              aria-describedby="area-note"
+              className={fieldInput}
+            />
+            <p id="area-note" className="mt-1.5 min-h-5 text-sm">
+              {errors.area !== undefined ? (
+                <span className="text-bad">{errors.area}</span>
+              ) : (
+                <span className="text-muted">{minArea.toLocaleString("de-DE")} bis 1.000 m²</span>
+              )}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {values.line === "hausrat" ? (
         <div>
-          <label htmlFor="plz" className="text-sm font-medium">
-            Postleitzahl
+          <label htmlFor="sum" className="text-sm font-medium">
+            Versicherungssumme in Euro
           </label>
           <input
-            id="plz"
-            name="plz"
+            id="sum"
+            name="sum"
             inputMode="numeric"
-            autoComplete="postal-code"
-            maxLength={5}
-            value={values.plz}
-            onChange={(e) => onChange({ ...values, plz: e.target.value.replace(/\D/g, "").slice(0, 5) })}
-            aria-invalid={errors.plz !== undefined}
-            aria-describedby="plz-note"
+            value={values.sumEuro}
+            onChange={(e) => onChange({ ...values, sumEuro: e.target.value.replace(/\D/g, "").slice(0, 7) })}
+            aria-invalid={errors.sumEuro !== undefined}
+            aria-describedby="sum-note"
             className={fieldInput}
           />
-          {/* One line is always reserved, so the badge appearing does not move the form. */}
-          <p
-            id="plz-note"
-            data-testid="rain-badge"
-            data-rain={rain ?? ""}
-            className="mt-1.5 min-h-5 text-sm"
-            aria-live="polite"
-          >
-            {errors.plz !== undefined ? (
-              <span className="text-bad">{errors.plz}</span>
-            ) : rainInfo !== undefined ? (
-              <span className={toneClass[rainInfo.tone]}>{rainInfo.label}</span>
-            ) : rain === "unknown" ? (
-              <span className="text-bad">Diese Postleitzahl ist nicht vergeben.</span>
+          <p id="sum-note" data-testid="sum-note" className="mt-1.5 min-h-10 text-sm sm:min-h-5">
+            {errors.sumEuro !== undefined ? (
+              <span className="text-bad">{errors.sumEuro}</span>
+            ) : recommendedSumCents !== null ? (
+              <span className="text-wait">
+                Unter {formatCents(recommendedSumCents)} rechnen die meisten Tarife eine Unterversicherung an.{" "}
+                <button type="button" onClick={onUseRecommendedSum} className="underline underline-offset-4">
+                  Übernehmen
+                </button>
+              </span>
             ) : (
-              <span className="text-muted">Fünf Ziffern</span>
+              <span className="text-muted">Neuwert Ihres gesamten Hausrats</span>
             )}
           </p>
         </div>
-
-        <div>
-          <label htmlFor="area" className="text-sm font-medium">
-            Wohnfläche in m²
-          </label>
-          <input
-            id="area"
-            name="area"
-            inputMode="numeric"
-            value={values.area}
-            onChange={(e) => onChange({ ...values, area: e.target.value.replace(/\D/g, "").slice(0, 4) })}
-            aria-invalid={errors.area !== undefined}
-            aria-describedby="area-note"
-            className={fieldInput}
-          />
-          <p id="area-note" className="mt-1.5 min-h-5 text-sm">
-            {errors.area !== undefined ? (
-              <span className="text-bad">{errors.area}</span>
-            ) : (
-              <span className="text-muted">10 bis 1.000 m²</span>
-            )}
-          </p>
+      ) : values.line === "wohngebaeude" ? (
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div>
+            <label htmlFor="buildYear" className="text-sm font-medium">
+              Baujahr
+            </label>
+            <select
+              id="buildYear"
+              name="buildYear"
+              value={values.buildYear}
+              onChange={(e) => onChange({ ...values, buildYear: e.target.value })}
+              className={fieldInput}
+            >
+              {Object.entries(BUILD_YEAR).map(([code, label]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p className="self-end pb-3 text-sm text-muted">Versichert ist der gleitende Neuwert, ohne feste Summe.</p>
         </div>
-      </div>
-
-      <div>
-        <label htmlFor="sum" className="text-sm font-medium">
-          Versicherungssumme in Euro
-        </label>
-        <input
-          id="sum"
-          name="sum"
-          inputMode="numeric"
-          value={values.sumEuro}
-          onChange={(e) => onChange({ ...values, sumEuro: e.target.value.replace(/\D/g, "").slice(0, 7) })}
-          aria-invalid={errors.sumEuro !== undefined}
-          aria-describedby="sum-note"
-          className={fieldInput}
-        />
-        <p id="sum-note" data-testid="sum-note" className="mt-1.5 min-h-10 text-sm sm:min-h-5">
-          {errors.sumEuro !== undefined ? (
-            <span className="text-bad">{errors.sumEuro}</span>
-          ) : recommendedSumCents !== null ? (
-            <span className="text-wait">
-              Unter {formatCents(recommendedSumCents)} rechnen die meisten Tarife eine Unterversicherung an.{" "}
-              <button type="button" onClick={onUseRecommendedSum} className="underline underline-offset-4">
-                Übernehmen
-              </button>
-            </span>
-          ) : (
-            <span className="text-muted">Neuwert Ihres gesamten Hausrats</span>
-          )}
-        </p>
-      </div>
+      ) : (
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div>
+            <label htmlFor="household" className="text-sm font-medium">
+              Wer lebt im Haushalt?
+            </label>
+            <select
+              id="household"
+              name="household"
+              value={values.household}
+              onChange={(e) => onChange({ ...values, household: e.target.value })}
+              className={fieldInput}
+            >
+              {Object.entries(HOUSEHOLD).map(([code, label]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="cover" className="text-sm font-medium">
+              Deckungssumme
+            </label>
+            <select
+              id="cover"
+              name="cover"
+              value={values.coverCents}
+              onChange={(e) => onChange({ ...values, coverCents: Number(e.target.value) })}
+              className={fieldInput}
+            >
+              {covers.map((cents) => (
+                <option key={cents} value={cents}>
+                  {(cents / 100_000_000).toLocaleString("de-DE")} Mio. Euro
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
@@ -195,19 +280,21 @@ export function IntakeForm({
         </div>
       </div>
 
-      <label className="flex min-h-11 items-start gap-3 text-sm">
-        <input
-          type="checkbox"
-          name="elementar"
-          checked={values.elementar}
-          onChange={(e) => onChange({ ...values, elementar: e.target.checked })}
-          className="mt-0.5 size-5 shrink-0 accent-ink"
-        />
-        <span>
-          <span className="font-medium">Elementarschäden mitversichern</span>
-          <span className="block text-muted">Starkregen, Überschwemmung, Rückstau, Erdrutsch</span>
-        </span>
-      </label>
+      {values.line === "privathaftpflicht" ? null : (
+        <label className="flex min-h-11 items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            name="elementar"
+            checked={values.elementar}
+            onChange={(e) => onChange({ ...values, elementar: e.target.checked })}
+            className="mt-0.5 size-5 shrink-0 accent-ink"
+          />
+          <span>
+            <span className="font-medium">Elementarschäden mitversichern</span>
+            <span className="block text-muted">Starkregen, Überschwemmung, Rückstau, Erdrutsch</span>
+          </span>
+        </label>
+      )}
 
       <div>
         <button type="submit" className={`${buttonPrimary} w-full sm:w-auto`}>

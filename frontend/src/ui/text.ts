@@ -9,6 +9,19 @@ export const LINE: Record<string, string> = {
   privathaftpflicht: "Privathaftpflicht",
 };
 
+export const BUILD_YEAR: Record<string, string> = {
+  vor1949: "vor 1949",
+  "1949bis1978": "1949 bis 1978",
+  "1979bis2000": "1979 bis 2000",
+  ab2001: "ab 2001",
+};
+
+export const HOUSEHOLD: Record<string, string> = {
+  single: "Single",
+  paar: "Paar ohne Kinder",
+  familie: "Familie mit Kindern",
+};
+
 export const FEATURE: Record<string, string> = {
   glasbruch: "Glasbruch",
   fahrraddiebstahl: "Fahrraddiebstahl",

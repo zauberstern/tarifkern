@@ -6,7 +6,7 @@ import { ClauseProver } from "../ui/ClauseProver";
 import { type AdvisorRow, type BreakEven, DeductibleAdvisor } from "../ui/DeductibleAdvisor";
 import { PageTitle } from "../ui/Shell";
 import { TariffDetail } from "../ui/TariffDetail";
-import { TIER } from "../ui/text";
+import { LINE, TIER } from "../ui/text";
 import { toQuoteViews } from "./quoteViews";
 import { choose } from "./ResultsScreen";
 import { useQuoteSearch } from "./searchStore";
@@ -25,7 +25,8 @@ function Tariff({ risk }: { risk: RiskPayload }) {
   const search = useQuoteSearch(risk);
   const view = toQuoteViews(search.quotes, "price", false).find((q) => q.tariffId === tariffId);
   const quote = search.quotes.find((q) => q.tariffId === tariffId);
-  const advice = useDeductibleAdvice(quote, risk);
+  // The loss model behind the advice is the Hausrat one (docs/assumptions.md).
+  const advice = useDeductibleAdvice(risk.line === "hausrat" ? quote : undefined, risk);
   const [caution, setCaution] = useState(50);
   const prover = useClauseProver(tariffId ?? "", risk, quote?.deductibleCents ?? risk.deductible);
 
@@ -71,21 +72,26 @@ function Tariff({ risk }: { risk: RiskPayload }) {
           Zurück zum Vergleich
         </Link>
       </p>
-      <PageTitle eyebrow={`Hausrat · ${TIER[view.tier] ?? view.tier}`} title={view.carrierName} />
+      <PageTitle
+        eyebrow={`${LINE[risk.line] ?? risk.line} · ${TIER[view.tier] ?? view.tier}`}
+        title={view.carrierName}
+      />
       <TariffDetail
         quote={view}
         advisor={
-          <DeductibleAdvisor
-            state={advice.kind}
-            rows={rows}
-            breakEvens={breakEvens}
-            caution={caution}
-            onCaution={setCaution}
-            onRequote={(deductibleCents) => {
-              rememberRisk({ ...risk, deductible: deductibleCents });
-              navigate("/vergleich");
-            }}
-          />
+          risk.line !== "hausrat" ? null : (
+            <DeductibleAdvisor
+              state={advice.kind}
+              rows={rows}
+              breakEvens={breakEvens}
+              caution={caution}
+              onCaution={setCaution}
+              onRequote={(deductibleCents) => {
+                rememberRisk({ ...risk, deductible: deductibleCents });
+                navigate("/vergleich");
+              }}
+            />
+          )
         }
         prover={
           risk.line === "hausrat" ? (

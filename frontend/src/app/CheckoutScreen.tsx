@@ -18,6 +18,7 @@ const required: [keyof CheckoutValues, string][] = [
   ["email", "Bitte E-Mail-Adresse angeben."],
   ["street", "Bitte Straße angeben."],
   ["houseNumber", "Bitte Hausnummer angeben."],
+  ["plz", "Bitte Postleitzahl angeben."],
   ["city", "Bitte Ort angeben."],
   ["startDate", "Bitte Beginn wählen."],
 ];
@@ -34,6 +35,9 @@ function validate(values: CheckoutValues): CheckoutErrors {
   }
   if (errors.houseNumber === undefined && !/^[1-9][0-9]{0,3} ?[a-zA-Z]?$/.test(values.houseNumber.trim())) {
     errors.houseNumber = "Zahl, optional mit einem Buchstaben.";
+  }
+  if (errors.plz === undefined && !/^\d{5}$/.test(values.plz)) {
+    errors.plz = "Bitte fünf Ziffern eingeben.";
   }
   if (errors.birthDate === undefined && values.birthDate > isoDay(-18 * 365.25)) {
     errors.birthDate = "Sie müssen volljährig sein.";
@@ -55,6 +59,7 @@ function Checkout({ selection: { quote, risk } }: { selection: Selection }) {
     email: "",
     street: "",
     houseNumber: "",
+    plz: risk.plz,
     city: "",
     startDate: isoDay(1),
   });
@@ -83,7 +88,7 @@ function Checkout({ selection: { quote, risk } }: { selection: Selection }) {
         birthDate: values.birthDate,
         email: values.email,
       },
-      address: { street: values.street, houseNumber: values.houseNumber, plz: risk.plz, city: values.city },
+      address: { street: values.street, houseNumber: values.houseNumber, plz: values.plz, city: values.city },
     }).then(
       () => navigate("/vertraege"),
       (error: unknown) => {
@@ -118,7 +123,7 @@ function Checkout({ selection: { quote, risk } }: { selection: Selection }) {
         <CheckoutForm
           values={values}
           errors={errors}
-          plz={risk.plz}
+          plzFixed={risk.line !== "privathaftpflicht"}
           earliestStart={isoDay(0)}
           latestStart={isoDay(365)}
           submitting={submitting}
