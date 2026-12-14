@@ -7,6 +7,18 @@ async function compare(page: Page): Promise<void> {
   await fillIntake(page, 60, randomSumEuro());
   await page.getByRole("button", { name: "Tarife vergleichen" }).click();
   await expect(page.getByTestId("quote-progress")).toContainText(COMPLETE);
+  // Layout shift from the switch click on, summed in the page until the scene is ready.
+  await page.evaluate(() => {
+    const state = window as unknown as { __switchShift: number };
+    state.__switchShift = 0;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) {
+        if (!entry.hadRecentInput) {
+          state.__switchShift += entry.value;
+        }
+      }
+    }).observe({ type: "layout-shift" });
+  });
   await page.getByTestId("view-switch").getByRole("button", { name: "Ihr Zuhause" }).click();
   await expect(page).toHaveURL(/ansicht=haus/);
   await expect(page.getByTestId("house-tally")).toContainText("von 7 Schäden bezahlt");
@@ -89,6 +101,8 @@ test("the house shows what a better tariff buys, room by room, and each room pro
   // Drawn on demand: nothing is drawn while nothing moves.
   const scene = page.getByTestId("house-scene");
   await expect(scene).toHaveAttribute("data-ready", "true");
+  const switchShift = await page.evaluate(() => (window as unknown as { __switchShift: number }).__switchShift);
+  expect(switchShift, "layout shift from the switch click until the scene is ready").toBeLessThanOrEqual(0.01);
   const before = await framesAtRest(page);
   await page.waitForTimeout(1_500);
   expect(Number(await scene.getAttribute("data-frames"))).toBe(before);
