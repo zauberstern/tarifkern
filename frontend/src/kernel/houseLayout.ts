@@ -1,0 +1,206 @@
+/**
+ * The Altbau of "Das Haus", as data. Metres; y up, x to the right, z toward the viewer.
+ * The cut face is z = 0 (the front wall is removed), the back wall stands at z = -depth.
+ * Furniture positions are the bottom centre of a model; a model faces +z at rotY 0.
+ * The renderer builds walls, slabs and roof from these boxes; nothing here is drawn.
+ */
+import type { PlaceId } from "./house";
+
+export type Vec3 = readonly [number, number, number];
+export type Hazard = "roof" | "door" | "fire" | "bike" | "pipe" | "flood" | "snatch";
+export type Furniture = { model: string; at: Vec3; rotY: number };
+export type Room = {
+  place: PlaceId;
+  min: Vec3;
+  max: Vec3;
+  /** Where the room's lamp hangs. */
+  light: Vec3;
+  window: "back" | null;
+  hazard: Hazard;
+  /** Where the hazard shows and its vignette plays. */
+  anchor: Vec3;
+  furniture: readonly Furniture[];
+};
+export type HouseLayout = {
+  width: number;
+  depth: number;
+  storey: number;
+  slab: number;
+  roofPitchDeg: number;
+  rooms: readonly Room[];
+  bounds: { min: Vec3; max: Vec3 };
+};
+
+const QUARTER = Math.PI / 2;
+const f = (model: string, x: number, y: number, z: number, rotY = 0): Furniture => ({ model, at: [x, y, z], rotY });
+
+// Heights: cellar -2.3..-0.2, ground 0..2.7, upper 2.9..5.6, attic 5.8 up to the ridge.
+const CELLAR = -2.3;
+const GROUND = 0;
+const UPPER = 2.9;
+const ATTIC = 5.8;
+
+export const ALTBAU: HouseLayout = {
+  width: 8,
+  depth: 4.5,
+  storey: 2.9,
+  slab: 0.2,
+  roofPitchDeg: 40,
+  rooms: [
+    {
+      place: "dach",
+      min: [0.25, ATTIC, -4.25],
+      max: [7.75, 8.6, -0.2],
+      light: [4, 7.6, -2.4],
+      window: null,
+      hazard: "roof",
+      anchor: [5.4, 8.4, -2.2],
+      furniture: [
+        f("bedDouble", 4, ATTIC, -3.2),
+        f("sideTable", 2.6, ATTIC, -3.9),
+        f("lampRoundTable", 2.6, ATTIC + 0.62, -3.9),
+        f("rugRound", 4, ATTIC, -1.7),
+        f("cardboardBoxClosed", 1.0, ATTIC, -2.0),
+      ],
+    },
+    {
+      place: "kueche",
+      min: [0.25, UPPER, -4.25],
+      max: [4.34, 5.6, -0.2],
+      light: [2.2, 5.15, -2.2],
+      window: "back",
+      hazard: "fire",
+      anchor: [2.6, 3.85, -3.85],
+      furniture: [
+        f("kitchenFridgeLarge", 0.75, UPPER, -3.85),
+        f("kitchenCabinet", 1.7, UPPER, -3.85),
+        f("kitchenStove", 2.6, UPPER, -3.85),
+        f("kitchenSink", 3.5, UPPER, -3.85),
+        f("kitchenCabinetUpper", 1.7, UPPER + 1.55, -4.05),
+        f("hoodModern", 2.6, UPPER + 1.45, -4.0),
+        f("tableRound", 2.4, UPPER, -1.5),
+        f("chair", 1.55, UPPER, -1.5, QUARTER),
+        f("chair", 3.25, UPPER, -1.5, -QUARTER),
+        f("lampSquareCeiling", 2.2, 5.3, -2.2),
+      ],
+    },
+    {
+      place: "bad",
+      min: [4.46, UPPER, -4.25],
+      max: [7.75, 5.6, -0.2],
+      light: [6.1, 5.15, -2.2],
+      window: "back",
+      hazard: "pipe",
+      anchor: [5.85, 3.3, -4.15],
+      furniture: [
+        f("bathtub", 7.15, UPPER, -2.6, QUARTER),
+        f("toilet", 4.95, UPPER, -3.85),
+        f("bathroomSink", 5.85, UPPER, -3.95),
+        f("bathroomMirror", 5.85, UPPER + 1.3, -4.2),
+        f("pottedPlant", 4.85, UPPER, -0.8),
+      ],
+    },
+    {
+      place: "terrasse",
+      min: [0.25, GROUND, -4.25],
+      max: [4.94, 2.7, -0.2],
+      light: [2.1, 2.25, -2.3],
+      window: "back",
+      hazard: "door",
+      anchor: [3.9, 1.1, -4.2],
+      furniture: [
+        f("loungeSofa", 1.7, GROUND, -3.8),
+        f("rugRectangle", 1.9, GROUND, -2.5),
+        f("tableCoffee", 1.9, GROUND, -2.5),
+        f("lampRoundFloor", 0.6, GROUND, -3.9),
+        f("loungeChair", 3.3, GROUND, -1.9, -QUARTER),
+        f("bookcaseOpen", 0.5, GROUND, -1.6, QUARTER),
+        f("pottedPlant", 4.6, GROUND, -3.95),
+        f("lampSquareCeiling", 2.1, 2.4, -2.3),
+      ],
+    },
+    {
+      place: "flur",
+      min: [5.06, GROUND, -4.25],
+      max: [7.75, 2.7, -0.2],
+      light: [6.4, 2.25, -2.3],
+      window: null,
+      hazard: "bike",
+      anchor: [5.7, GROUND, -2.8],
+      furniture: [
+        f("coatRackStanding", 7.35, GROUND, -3.85),
+        f("rugDoormat", 6.4, GROUND, -3.85),
+        f("lampSquareCeiling", 6.4, 2.4, -2.3),
+      ],
+    },
+    {
+      place: "keller",
+      min: [0.25, CELLAR, -4.25],
+      max: [7.75, -0.2, -0.2],
+      light: [4, -0.6, -2.3],
+      window: null,
+      hazard: "flood",
+      anchor: [4, CELLAR, -2.2],
+      furniture: [
+        f("washerDryerStacked", 0.9, CELLAR, -3.85),
+        f("washer", 1.85, CELLAR, -3.85),
+        f("cardboardBoxClosed", 4.2, CELLAR, -3.8),
+        f("cardboardBoxOpen", 5.0, CELLAR, -3.55),
+        f("bookcaseOpenLow", 6.6, CELLAR, -3.9),
+        f("lampSquareCeiling", 4, -0.45, -2.3),
+      ],
+    },
+    {
+      place: "cafe",
+      min: [9.6, GROUND, -2.6],
+      max: [11.6, 2.6, -0.2],
+      light: [10.5, 2.3, -1.4],
+      window: null,
+      hazard: "snatch",
+      anchor: [10.5, 0.75, -1.4],
+      furniture: [
+        f("tableRound", 10.5, GROUND, -1.4),
+        f("chairRounded", 9.95, GROUND, -1.4, QUARTER),
+        f("laptop", 10.5, 0.75, -1.4),
+        f("pottedPlant", 11.3, GROUND, -2.3),
+      ],
+    },
+  ],
+  bounds: { min: [-0.3, -2.5, -4.75], max: [11.8, 9.3, 0.2] },
+};
+
+export const FURNITURE_MODELS: readonly string[] = [
+  "bathroomMirror",
+  "bathroomSink",
+  "bathtub",
+  "bedDouble",
+  "bookcaseOpen",
+  "bookcaseOpenLow",
+  "cardboardBoxClosed",
+  "cardboardBoxOpen",
+  "chair",
+  "chairRounded",
+  "coatRackStanding",
+  "hoodModern",
+  "kitchenCabinet",
+  "kitchenCabinetUpper",
+  "kitchenFridgeLarge",
+  "kitchenSink",
+  "kitchenStove",
+  "lampRoundFloor",
+  "lampRoundTable",
+  "lampSquareCeiling",
+  "laptop",
+  "loungeChair",
+  "loungeSofa",
+  "pottedPlant",
+  "rugDoormat",
+  "rugRectangle",
+  "rugRound",
+  "sideTable",
+  "tableCoffee",
+  "tableRound",
+  "toilet",
+  "washer",
+  "washerDryerStacked",
+];

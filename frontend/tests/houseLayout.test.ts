@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { PLACES } from "../src/kernel/house";
+import { ALTBAU, FURNITURE_MODELS, type Room, type Vec3 } from "../src/kernel/houseLayout";
+
+const inside = (p: Vec3, min: Vec3, max: Vec3) => p.every((v, i) => v >= (min[i] as number) && v <= (max[i] as number));
+const overlaps = (a: Room, b: Room) =>
+  [0, 1, 2].every((i) => (a.min[i] as number) < (b.max[i] as number) && (b.min[i] as number) < (a.max[i] as number));
+
+describe("The Altbau", () => {
+  it("has every place exactly once", () => {
+    expect(ALTBAU.rooms.map((r) => r.place).sort()).toEqual(PLACES.map((p) => p.id).sort());
+  });
+
+  it("has rooms that do not overlap", () => {
+    for (const a of ALTBAU.rooms) {
+      for (const b of ALTBAU.rooms) {
+        if (a !== b) {
+          expect(overlaps(a, b), `${a.place} / ${b.place}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("keeps furniture, light and hazard inside their room", () => {
+    for (const room of ALTBAU.rooms) {
+      expect(inside(room.light, room.min, room.max), `${room.place} light`).toBe(true);
+      expect(inside(room.anchor, room.min, room.max), `${room.place} anchor`).toBe(true);
+      for (const f of room.furniture) {
+        expect(inside(f.at, room.min, room.max), `${room.place} ${f.model}`).toBe(true);
+      }
+    }
+  });
+
+  it("fits inside its bounds", () => {
+    for (const room of ALTBAU.rooms) {
+      expect(inside(room.min, ALTBAU.bounds.min, ALTBAU.bounds.max)).toBe(true);
+      expect(inside(room.max, ALTBAU.bounds.min, ALTBAU.bounds.max)).toBe(true);
+    }
+  });
+
+  it("only uses packed models, and uses each of them", () => {
+    const used = new Set(ALTBAU.rooms.flatMap((r) => r.furniture.map((f) => f.model)));
+    expect([...used].sort()).toEqual([...FURNITURE_MODELS].sort());
+  });
+
+  it("has one hazard per place", () => {
+    expect(new Set(ALTBAU.rooms.map((r) => r.hazard)).size).toBe(7);
+  });
+});
