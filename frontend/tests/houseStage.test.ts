@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitCamera, type Vec3 } from "../src/ui/house3d/fit";
+import { fitCamera, placeLabels, type Vec3 } from "../src/ui/house3d/fit";
 import { nextQuality, QUALITY } from "../src/ui/house3d/quality";
 
 const MIN: Vec3 = [-0.3, -2.5, -4.75];
@@ -65,5 +65,41 @@ describe("QUALITY tiers", () => {
       medium: { pixelRatioCap: 1.5, shadows: true, ao: false, bloom: true, samples: 4 },
       low: { pixelRatioCap: 1, shadows: false, ao: false, bloom: false, samples: 0 },
     });
+  });
+});
+
+describe("placeLabels", () => {
+  const overlap = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  it("centres a label above its anchor", () => {
+    expect(placeLabels([{ id: "a", x: 100, y: 80, w: 40, h: 20 }], 400)).toEqual({ a: { x: 80, y: 60 } });
+  });
+
+  it("moves later labels up until nothing overlaps", () => {
+    const boxes = [
+      { id: "a", x: 100, y: 80, w: 60, h: 20 },
+      { id: "b", x: 110, y: 82, w: 60, h: 20 },
+      { id: "c", x: 105, y: 84, w: 60, h: 20 },
+    ];
+    const placed = placeLabels(boxes, 400);
+    const rects = boxes.map((b) => ({ ...(placed[b.id] as { x: number; y: number }), w: b.w, h: b.h }));
+    for (let i = 0; i < rects.length; i++) {
+      for (let j = i + 1; j < rects.length; j++) {
+        expect(overlap(rects[i] as (typeof rects)[0], rects[j] as (typeof rects)[0])).toBe(false);
+      }
+    }
+  });
+
+  it("keeps labels inside the width", () => {
+    const placed = placeLabels(
+      [
+        { id: "l", x: 2, y: 50, w: 40, h: 20 },
+        { id: "r", x: 398, y: 50, w: 40, h: 20 },
+      ],
+      400,
+    );
+    expect(placed.l?.x).toBe(4);
+    expect(placed.r?.x).toBe(356);
   });
 });

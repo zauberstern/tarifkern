@@ -85,7 +85,7 @@ export class Stage {
     this.ao = new GTAOPass(this.scene, this.camera, 1, 1);
     this.ao.blendIntensity = 0.8;
     this.composer.addPass(this.ao);
-    this.bloom = new UnrealBloomPass(new Vector2(1, 1), 0.35, 0.4, 0.85);
+    this.bloom = new UnrealBloomPass(new Vector2(1, 1), 0.28, 0.5, 0.92);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.apply();

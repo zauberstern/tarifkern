@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { Shell } from "../ui/Shell";
 import { AssumptionsScreen } from "./AssumptionsScreen";
@@ -9,12 +10,25 @@ import { StatusScreen } from "./StatusScreen";
 import { TariffScreen } from "./TariffScreen";
 import { WalletScreen } from "./WalletScreen";
 
+/** Development only: the house alone, to look at and to render stills from. Not in production builds. */
+const HouseAtelier = import.meta.env.DEV ? lazy(() => import("./HouseAtelier")) : null;
+
 export function App() {
   return (
     <BrowserRouter>
       <Routes>
         {/* The scaffold's self-check keeps its own full-width layout. */}
         <Route path="/status" element={<StatusScreen />} />
+        {HouseAtelier === null ? null : (
+          <Route
+            path="/haus-atelier"
+            element={
+              <Suspense fallback={null}>
+                <HouseAtelier />
+              </Suspense>
+            }
+          />
+        )}
         <Route
           path="*"
           element={

@@ -1,0 +1,407 @@
+/**
+ * The architecture of the cut-away Altbau, drawn in code to fit the layout exactly:
+ * structure in sandstone and plaster with an ink-dark section cut, each room's inner
+ * surfaces in its own material (lit only by its own lamp), windows whose panes glow when
+ * the room is insured, a tiled gable roof, the street with a café, and the earth around the cellar.
+ */
+import {
+  BoxGeometry,
+  Color,
+  ConeGeometry,
+  CylinderGeometry,
+  DoubleSide,
+  ExtrudeGeometry,
+  Group,
+  IcosahedronGeometry,
+  InstancedMesh,
+  type Material,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  Quaternion,
+  Shape,
+  SphereGeometry,
+  Vector3,
+} from "three";
+import { litByRoom, type RoomUniforms, roomUniforms } from "./roomLight";
+import type { SceneLayout, SceneRoom } from "./types";
+
+export type RoomRig = {
+  room: SceneRoom;
+  uniforms: RoomUniforms;
+  /** Everything that belongs to the room; furniture and hazards are added here. */
+  group: Group;
+  /** Window glass and lamp shades: their glow follows the verdict. */
+  glows: MeshStandardMaterial[];
+  /** Invisible box for picking the room with a pointer. */
+  hit: Mesh;
+  /** The room's own clone of a shared material, lit by its lamp. */
+  own: (material: Material) => Material;
+};
+
+export type Building = { root: Group; rigs: Map<string, RoomRig>; ridge: number };
+
+const INK = "#2a2421";
+const SANDSTONE = "#b47a62";
+const PLASTER = "#d8cfc0";
+const TILE = "#a4553d";
+const EARTH = "#4b3a30";
+const GRASS = "#5f7a4e";
+const PAVEMENT = "#9d978c";
+const FRAME = "#f2eee6";
+
+type Surface = { floor: string; wall: string; ceiling: string };
+const SURFACES: Readonly<Record<string, Surface>> = {
+  dach: { floor: "#cfa778", wall: "#eee2cc", ceiling: "#e6d6bc" },
+  kueche: { floor: "#d8ccb6", wall: "#ede2cc", ceiling: "#f1e8d8" },
+  bad: { floor: "#dfe5e2", wall: "#d3e2dc", ceiling: "#f1e8d8" },
+  terrasse: { floor: "#c08f5f", wall: "#eadbc2", ceiling: "#f1e8d8" },
+  flur: { floor: "#a97b52", wall: "#e9dfcf", ceiling: "#f6f1e7" },
+  keller: { floor: "#a39c90", wall: "#c6beb1", ceiling: "#b9b1a4" },
+  cafe: { floor: "#b9b2a6", wall: "#efe2cf", ceiling: "#f6f1e7" },
+};
+
+/** Openings in the back wall: centre x, width, sill and head heights above the room floor. */
+type Opening = { x: number; w: number; from: number; to: number; door: boolean };
+const OPENINGS: Readonly<Record<string, Opening>> = {
+  terrasse: { x: 3.9, w: 1.1, from: 0, to: 2.2, door: true },
+  flur: { x: 7.25, w: 0.85, from: 0, to: 2.15, door: true },
+  kueche: { x: 3.6, w: 1.0, from: 1.0, to: 2.3, door: false },
+  bad: { x: 6.9, w: 0.7, from: 1.5, to: 2.3, door: false },
+};
+
+const standard = (color: string, roughness = 0.85, metalness = 0) =>
+  new MeshStandardMaterial({ color: new Color(color), roughness, metalness });
+
+/** A box from min to max corner; faces in BoxGeometry order px, nx, py, ny, pz, nz. */
+function box(min: readonly number[], max: readonly number[], material: Material | Material[], shadows = true): Mesh {
+  const size = [0, 1, 2].map((i) => (max[i] as number) - (min[i] as number));
+  const mesh = new Mesh(new BoxGeometry(size[0], size[1], size[2]), material);
+  mesh.position.set(
+    ((min[0] as number) + (max[0] as number)) / 2,
+    ((min[1] as number) + (max[1] as number)) / 2,
+    ((min[2] as number) + (max[2] as number)) / 2,
+  );
+  mesh.castShadow = shadows;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** The section look: every face plain except the cut face toward the viewer, which is ink. */
+const cut = (face: Material, ink: Material): Material[] => [face, face, face, face, ink, face];
+
+/** A wall slab from x0 to x1 with rectangular holes, as boxes around them. */
+function wallWithHoles(
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  z0: number,
+  z1: number,
+  holes: readonly { x0: number; x1: number; y0: number; y1: number }[],
+  material: Material | Material[],
+): Mesh[] {
+  const parts: Mesh[] = [];
+  let x = x0;
+  for (const h of [...holes].sort((a, b) => a.x0 - b.x0)) {
+    if (h.x0 > x) {
+      parts.push(box([x, y0, z0], [h.x0, y1, z1], material));
+    }
+    if (h.y0 > y0) {
+      parts.push(box([h.x0, y0, z0], [h.x1, h.y0, z1], material));
+    }
+    if (h.y1 < y1) {
+      parts.push(box([h.x0, h.y1, z0], [h.x1, y1, z1], material));
+    }
+    x = h.x1;
+  }
+  if (x < x1) {
+    parts.push(box([x, y0, z0], [x1, y1, z1], material));
+  }
+  return parts;
+}
+
+function holeFor(room: SceneRoom) {
+  const o = OPENINGS[room.place];
+  return o === undefined
+    ? null
+    : { x0: o.x - o.w / 2, x1: o.x + o.w / 2, y0: room.min[1] + o.from, y1: room.min[1] + o.to, door: o.door };
+}
+
+/** Frame, mullions and glowing pane for a window or glazed door. */
+function windowIn(hole: NonNullable<ReturnType<typeof holeFor>>, z: number, pane: Material, frame: Material): Group {
+  const g = new Group();
+  const t = 0.06;
+  const { x0, x1, y0, y1 } = hole;
+  g.add(box([x0, y0, z], [x0 + t, y1, z + 0.1], frame));
+  g.add(box([x1 - t, y0, z], [x1, y1, z + 0.1], frame));
+  g.add(box([x0, y1 - t, z], [x1, y1, z + 0.1], frame));
+  g.add(box([x0, y0, z], [x1, y0 + t, z + 0.12], frame));
+  if (!hole.door) {
+    g.add(box([(x0 + x1) / 2 - t / 2, y0, z], [(x0 + x1) / 2 + t / 2, y1, z + 0.08], frame));
+    g.add(box([x0, (y0 + y1) / 2 + 0.15, z], [x1, (y0 + y1) / 2 + 0.15 + t, z + 0.08], frame));
+    g.add(box([x0, y0, z], [x1, y1, z + 0.02], pane, false));
+  }
+  return g;
+}
+
+/** The room's own surfaces, just inside its box: floor, ceiling, back and side walls. */
+function lining(room: SceneRoom, surface: Surface, own: RoomRig["own"], ink: Material): Mesh[] {
+  const [x0, y0, z0] = room.min;
+  const [x1, y1] = [room.max[0], room.max[1]];
+  const t = 0.02;
+  const floor = own(standard(surface.floor, 0.75));
+  const wall = own(standard(surface.wall, 0.92));
+  const ceiling = own(standard(surface.ceiling, 0.95));
+  const parts = [box([x0, y0, z0], [x1, y0 + t, 0], cut(floor, ink), false)];
+  if (room.place === "cafe") {
+    return parts;
+  }
+  if (room.place === "dach") {
+    // Under the roof the slopes and the gable are the walls; they are built with the roof.
+    return parts;
+  }
+  const hole = holeFor(room);
+  // The back wall faces the viewer: its whole face is the room's wall, no section cut.
+  parts.push(...wallWithHoles(x0, x1, y0, y1, z0, z0 + t, hole === null ? [] : [hole], wall));
+  parts.push(box([x0, y0, z0], [x0 + t, y1, 0], cut(wall, ink), false));
+  parts.push(box([x1 - t, y0, z0], [x1, y1, 0], cut(wall, ink), false));
+  parts.push(box([x0, y1 - t, z0], [x1, y1, 0], cut(ceiling, ink), false));
+  return parts;
+}
+
+function rigFor(room: SceneRoom): RoomRig {
+  const uniforms = roomUniforms(room.light);
+  const cache = new Map<Material, Material>();
+  const own = (material: Material) => {
+    const known = cache.get(material);
+    if (known !== undefined) {
+      return known;
+    }
+    const mine = litByRoom(material.clone(), uniforms);
+    cache.set(material, mine);
+    return mine;
+  };
+  const hit = box(room.min, [room.max[0], room.max[1], 0], new MeshStandardMaterial({ visible: false }), false);
+  hit.receiveShadow = false;
+  hit.userData.place = room.place;
+  const group = new Group();
+  group.name = room.place;
+  return { room, uniforms, group, glows: [], hit, own };
+}
+
+function gableShape(left: number, right: number, base: number, ridge: number): Shape {
+  const s = new Shape();
+  s.moveTo(left, base);
+  s.lineTo(right, base);
+  s.lineTo((left + right) / 2, ridge);
+  s.closePath();
+  return s;
+}
+
+/** One roof side as a tilted slab, with tile courses as instanced battens on top. */
+function roofSide(from: Vector3, to: Vector3, depth: number, top: Material, under: Material, ink: Material): Group {
+  const g = new Group();
+  const length = from.distanceTo(to);
+  const angle = Math.atan2(to.y - from.y, to.x - from.x);
+  const thick = 0.24;
+  const slab = new Mesh(new BoxGeometry(length, thick, depth), [top, top, top, under, ink, top]);
+  slab.castShadow = true;
+  slab.receiveShadow = true;
+  const normal = new Vector3(-Math.sin(angle), Math.cos(angle), 0);
+  slab.position
+    .copy(from)
+    .add(to)
+    .multiplyScalar(0.5)
+    .addScaledVector(normal, thick / 2);
+  slab.rotation.z = angle;
+  g.add(slab);
+  const courses = Math.floor(length / 0.32);
+  const batten = new InstancedMesh(new BoxGeometry(0.05, 0.06, depth), top, courses);
+  const m = new Matrix4();
+  const q = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), angle);
+  for (let i = 0; i < courses; i++) {
+    const p = from
+      .clone()
+      .lerp(to, (i + 0.5) / courses)
+      .addScaledVector(normal, thick + 0.02);
+    batten.setMatrixAt(i, m.compose(p, q, new Vector3(1, 1, 1)));
+  }
+  batten.castShadow = true;
+  batten.receiveShadow = true;
+  g.add(batten);
+  return g;
+}
+
+function tree(x: number, z: number, height: number): Group {
+  const g = new Group();
+  const trunk = new Mesh(new CylinderGeometry(0.08, 0.12, height * 0.45, 8), standard("#5a4334"));
+  trunk.position.set(x, height * 0.22, z);
+  const crown = new Mesh(new IcosahedronGeometry(height * 0.32, 1), standard("#4f6e47", 0.9));
+  crown.position.set(x, height * 0.68, z);
+  crown.scale.set(1, 1.25, 1);
+  for (const part of [trunk, crown]) {
+    part.castShadow = true;
+    part.receiveShadow = true;
+    g.add(part);
+  }
+  return g;
+}
+
+/** Parasol with a ring of warm bulbs; the bulbs glow with the café's verdict. */
+function parasol(room: SceneRoom, rig: RoomRig): Group {
+  const g = new Group();
+  const [x, , z] = room.light;
+  const pole = new Mesh(new CylinderGeometry(0.03, 0.03, 2.3, 8), standard("#3b4644", 0.5, 0.6));
+  pole.position.set(x, 1.15, z);
+  const canopy = new Mesh(new ConeGeometry(1.15, 0.45, 12, 1, true), standard("#c8543f", 0.85));
+  (canopy.material as MeshStandardMaterial).side = DoubleSide;
+  canopy.position.set(x, 2.42, z);
+  const bulb = new MeshStandardMaterial({ color: "#ffe6b0", emissive: new Color("#ffc98a"), emissiveIntensity: 0 });
+  rig.glows.push(bulb);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const b = new Mesh(new SphereGeometry(0.035, 8, 6), bulb);
+    b.position.set(x + Math.cos(a) * 1.0, 2.22, z + Math.sin(a) * 1.0);
+    g.add(b);
+  }
+  for (const part of [pole, canopy]) {
+    part.castShadow = true;
+    g.add(part);
+  }
+  return g;
+}
+
+export function buildHouse(layout: SceneLayout): Building {
+  const root = new Group();
+  const rigs = new Map<string, RoomRig>();
+  const ink = standard(INK, 0.9);
+  const plaster = standard(PLASTER, 0.9);
+  const stone = standard(SANDSTONE, 0.85);
+  const tile = standard(TILE, 0.8);
+  const frame = standard(FRAME, 0.6);
+  const { width: w, depth: d, slab } = layout;
+  const back = -d;
+  const wallT = 0.3;
+
+  for (const room of layout.rooms) {
+    const rig = rigFor(room);
+    rigs.set(room.place, rig);
+    const surface = SURFACES[room.place] ?? (SURFACES.terrasse as Surface);
+    rig.group.add(...lining(room, surface, rig.own, ink));
+    const hole = holeFor(room);
+    if (hole !== null) {
+      const pane = new MeshStandardMaterial({
+        color: new Color("#22314a"),
+        roughness: 0.15,
+        emissive: new Color("#ffc98a"),
+        emissiveIntensity: 0,
+      });
+      rig.glows.push(pane);
+      rig.group.add(windowIn(hole, back + 0.02, pane, frame));
+    }
+    if (room.place === "cafe") {
+      rig.group.add(parasol(room, rig));
+    }
+    rig.group.add(rig.hit);
+    root.add(rig.group);
+  }
+
+  // Structure: storey slabs, outer walls, partitions and the back wall with its openings.
+  const levels = [...new Set(layout.rooms.filter((r) => r.place !== "cafe").map((r) => r.min[1]))].sort(
+    (a, b) => a - b,
+  );
+  const bottom = (levels[0] ?? 0) - slab;
+  const attic = levels[levels.length - 1] ?? 0;
+  for (const y of levels) {
+    root.add(box([-wallT, y - slab, back], [w + wallT, y, 0], cut(plaster, ink)));
+  }
+  root.add(box([-wallT, bottom, back], [0, attic, 0], cut(stone, ink)));
+  root.add(box([w, bottom, back], [w + wallT, attic, 0], cut(stone, ink)));
+  for (const y of levels) {
+    const storeyRooms = layout.rooms.filter((r) => r.min[1] === y && r.place !== "cafe");
+    const top = Math.max(...storeyRooms.map((r) => r.max[1]));
+    const holes = storeyRooms.flatMap((r) => {
+      const h = holeFor(r);
+      return h === null ? [] : [h];
+    });
+    if (y !== attic) {
+      // Under the roof the gable is the back wall.
+      root.add(...wallWithHoles(-wallT, w + wallT, y, top + slab, back - 0.02, back + 0.25, holes, cut(stone, ink)));
+    }
+    const sorted = [...storeyRooms].sort((a, b) => a.min[0] - b.min[0]);
+    for (let i = 1; i < sorted.length; i++) {
+      const left = sorted[i - 1] as SceneRoom;
+      const right = sorted[i] as SceneRoom;
+      root.add(box([left.max[0], y, back], [right.min[0], top, 0], cut(plaster, ink)));
+    }
+    for (const r of storeyRooms) {
+      const hole = holeFor(r);
+      if (hole?.door === true && r.place === "flur") {
+        const leaf = box(
+          [hole.x0 + 0.04, hole.y0, back + 0.02],
+          [hole.x1 - 0.04, hole.y1 - 0.04, back + 0.08],
+          standard("#6b4a33", 0.7),
+        );
+        root.add(leaf);
+      }
+    }
+  }
+
+  // Gable roof: back gable wall, two tiled slopes; the attic's lining is the underside.
+  const pitch = (layout.roofPitchDeg * Math.PI) / 180;
+  const ridge = attic + (w / 2 + wallT) * Math.tan(pitch);
+  const gable = new Mesh(
+    new ExtrudeGeometry(gableShape(-wallT, w + wallT, attic, ridge), { depth: 0.25, bevelEnabled: false }),
+    stone,
+  );
+  gable.position.z = back - 0.02;
+  gable.castShadow = true;
+  gable.receiveShadow = true;
+  root.add(gable);
+  const dach = rigs.get("dach");
+  const under = dach === undefined ? plaster : dach.own(standard(SURFACES.dach?.ceiling ?? PLASTER, 0.95));
+  const inner = dach === undefined ? plaster : dach.own(standard(SURFACES.dach?.wall ?? PLASTER, 0.92));
+  const innerGable = new Mesh(
+    new ExtrudeGeometry(gableShape(0.25, w - 0.25, attic, ridge - 0.3), { depth: 0.02, bevelEnabled: false }),
+    inner,
+  );
+  innerGable.position.z = back + 0.25;
+  innerGable.receiveShadow = true;
+  (dach?.group ?? root).add(innerGable);
+  const overhang = 0.55;
+  const eaveY = attic - overhang * Math.tan(pitch);
+  const top = new Vector3(w / 2, ridge, 0);
+  const sideDepth = d + 0.6;
+  const leftSide = roofSide(new Vector3(-wallT - overhang, eaveY, 0), top, sideDepth, tile, under, ink);
+  const rightSide = roofSide(top, new Vector3(w + wallT + overhang, eaveY, 0), sideDepth, tile, under, ink);
+  for (const side of [leftSide, rightSide]) {
+    side.position.z = -d / 2;
+    root.add(side);
+  }
+  root.add(box([w / 2 - 0.12, ridge + 0.1, back - 0.3], [w / 2 + 0.12, ridge + 0.32, 0.3], cut(tile, ink)));
+  // A chimney, because an Altbau has one.
+  root.add(box([1.6, ridge - 1.6, -3.2], [2.2, ridge + 0.6, -2.6], cut(stone, ink)));
+
+  // Ground: earth around the cellar, grass on the left, pavement and café on the right.
+  const earth = standard(EARTH, 0.95);
+  const grass = standard(GRASS, 0.95);
+  const pavement = standard(PAVEMENT, 0.9);
+  const deep = bottom - 3.5;
+  root.add(box([-4.5, deep, back - 1.5], [14.5, bottom, 0], cut(earth, ink)));
+  root.add(box([-4.5, bottom, back - 1.5], [-wallT, -0.08, 0], [earth, earth, grass, earth, ink, earth]));
+  root.add(box([w + wallT, bottom, back - 1.5], [14.5, -0.08, 0], [earth, earth, pavement, earth, ink, earth]));
+  root.add(box([w + wallT + 0.1, -0.08, back - 1.5], [w + wallT + 0.3, 0.04, 0], cut(standard("#8a847a"), ink)));
+  root.add(tree(-2.4, -3.6, 4.2), tree(-1.2, -1.6, 2.6));
+
+  return { root, rigs, ridge };
+}
+
+/** Where the sloping roof surface is at x (right side), for hazards placed on it. */
+export function roofPoint(layout: SceneLayout, ridge: number, x: number): { y: number; angle: number } {
+  const pitch = (layout.roofPitchDeg * Math.PI) / 180;
+  return { y: ridge - Math.abs(x - layout.width / 2) * Math.tan(pitch) + 0.26, angle: -pitch };
+}
+
+export const roomCentre = (room: SceneRoom): Vector3 =>
+  new Vector3((room.min[0] + room.max[0]) / 2, (room.min[1] + room.max[1]) / 2, room.min[2] / 2);

@@ -1,247 +1,438 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  AmbientLight,
-  BackSide,
-  BoxGeometry,
-  type BufferGeometry,
   Color,
   DirectionalLight,
-  EdgesGeometry,
-  ExtrudeGeometry,
-  Group,
-  LineBasicMaterial,
-  LineSegments,
-  Mesh,
-  MeshStandardMaterial,
-  PerspectiveCamera,
+  HemisphereLight,
+  type MeshStandardMaterial,
   Raycaster,
-  Scene,
-  Shape,
   Vector2,
-  WebGLRenderer,
+  Vector3,
 } from "three";
-import type { HousePlace, HousePlan, HouseTone } from "./HouseView";
+import { buildHouse, type RoomRig } from "./house3d/building";
+import { fitCamera, placeLabels } from "./house3d/fit";
+import { furnish, loadFurniture } from "./house3d/furnish";
+import { look, type RoomTone } from "./house3d/looks";
+import type { Quality } from "./house3d/quality";
+import { Stage } from "./house3d/stage";
+import { tweenValue } from "./house3d/tween";
+import type { SceneLayout, Vec3 } from "./house3d/types";
+import { type Actor, actorFor, VIGNETTE_MS } from "./house3d/vignettes";
 
 /**
- * The house as a cut-open model: every room is a box seen from inside (its front face is
- * not drawn), tinted by the verdict. Loaded only after the comparison is complete, never
- * with reduced motion or without WebGL. Decoration: the buttons beside it are the interface,
- * so a pointer on a room only does what its button does.
+ * The cut-away Altbau at dusk. Light is cover: insured rooms glow warm, gaps stay dark
+ * with the danger in sight. Decoration only (aria-hidden): the buttons beside it carry
+ * every fact and action, so a tap on a room does what its button does.
+ * Draws only while something moves; pauses off screen; falls back when WebGL fails.
  */
-type Props = {
-  plan: HousePlan;
-  places: readonly HousePlace[];
-  selected: string | null;
-  /** A room where something is happening right now (the simulated year). */
-  pulse: string | null;
-  onSelect: (id: string) => void;
+export type HouseSceneProps = {
+  layout: SceneLayout;
+  /** Places in reading order; also the order the lights change in. */
+  order: readonly string[];
+  tones: Readonly<Record<string, RoomTone>>;
+  labels: Readonly<Record<string, string>>;
+  focus: string | null;
+  /** A scene to play in a room, started at `at` (any increasing number). */
+  play: { place: string; at: number } | null;
+  calm: boolean;
+  assetBase?: string;
+  onSelect: (place: string) => void;
+  onFallback: () => void;
+  onReady?: () => void;
 };
 
-const DEPTH = 5;
-const CAFE_DEPTH = 3.5;
+const DOT: Readonly<Record<RoomTone, string>> = { good: "bg-good", wait: "bg-wait", bad: "bg-bad", none: "bg-muted" };
+const FOV = 30;
+const YAW = -0.17;
+const PITCH = 0.15;
+const LIGHT_MS = 600;
+const STAGGER_MS = 180;
+const CAMERA_MS = 900;
+const SPRING_MS = 1200;
+/** Scales the looks to this scene: a lamp lights its room warm without blowing out the walls. */
+const LAMP = 0.36;
 
-type Room = {
-  mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
-  edges: LineSegments<BufferGeometry, LineBasicMaterial>;
+type Pose = { target: Vector3; distance: number };
+type Lit = { power: number; fill: number; glow: number; shade: number; color: Color };
+type RoomState = { rig: RoomRig; actor: Actor; from: Lit; to: Lit; start: number; duration: number };
+type World = {
+  stage: Stage;
+  rooms: Map<string, RoomState>;
+  pose: { from: Pose; to: Pose; start: number; duration: number };
+  tilt: { yaw: number; pitch: number; fromYaw: number; fromPitch: number; release: number };
+  vignette: { place: string; start: number } | null;
 };
 
-function token(name: string, fallback: string): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value === "" ? fallback : value;
+function lit(tone: RoomTone): Lit {
+  const l = look(tone);
+  const fill = l.light > 0 ? l.light * 0.04 : l.hazardVisible ? 0.035 : 0.02;
+  // How much of the dusk outside reaches in: a dark room stays dark, a lit one shows it all.
+  const shade = l.light > 0 ? (l.light > 3 ? 1 : 0.6) : l.hazardVisible ? 0.16 : 0.3;
+  return { power: l.light * LAMP, fill, glow: l.window, shade, color: new Color(l.color) };
 }
 
-/** Verdict colours mixed into the page colour, so the rooms read as tinted walls, not blocks. */
-function palette(): Record<HouseTone | "ink", Color> {
-  const paper = new Color(token("--color-paper", "#f6f5f1"));
-  const tint = (name: string, fallback: string) => new Color(token(name, fallback)).lerp(paper, 0.22);
+function poseFor(min: Vec3, max: Vec3, aspect: number, margin: number): Pose {
+  const { target, distance } = fitCamera(min, max, aspect, FOV, margin);
+  return { target: new Vector3(...target), distance };
+}
+
+function roomPose(layout: SceneLayout, rooms: Map<string, RoomState>, focus: string | null, aspect: number): Pose {
+  const room = focus === null ? undefined : rooms.get(focus)?.rig.room;
+  return room === undefined
+    ? poseFor(layout.bounds.min, layout.bounds.max, aspect, 0.06)
+    : poseFor(
+        [room.min[0] - 0.4, room.min[1] - 0.3, room.min[2]],
+        [room.max[0] + 0.4, room.max[1] + 0.3, 0],
+        aspect,
+        0.12,
+      );
+}
+
+function blend(a: Lit, b: Lit, k: number): Lit {
   return {
-    good: tint("--color-good", "#17694a"),
-    wait: tint("--color-wait", "#8a6a12"),
-    bad: tint("--color-bad", "#a5321f"),
-    none: tint("--color-line", "#d9d6cc"),
-    ink: new Color(token("--color-ink", "#17201c")),
+    power: a.power + (b.power - a.power) * k,
+    fill: a.fill + (b.fill - a.fill) * k,
+    glow: a.glow + (b.glow - a.glow) * k,
+    shade: a.shade + (b.shade - a.shade) * k,
+    color: a.color.clone().lerp(b.color, k),
   };
 }
 
-function geometryFor(
-  id: string,
-  plan: HousePlan,
-): { geometry: BufferGeometry; x: number; y: number; z: number } | null {
-  const box = plan.rooms[id];
-  if (box === undefined) {
-    return null;
-  }
-  const cx = plan.width / 2;
-  const cy = plan.height / 2;
-  if (id === "dach") {
-    const roof = new Shape();
-    roof.moveTo(0, 0);
-    roof.lineTo(box.w / 2, box.h);
-    roof.lineTo(box.w, 0);
-    roof.closePath();
-    return {
-      geometry: new ExtrudeGeometry(roof, { depth: DEPTH, bevelEnabled: false }),
-      x: box.x - cx,
-      y: cy - box.y - box.h,
-      z: -DEPTH / 2,
-    };
-  }
-  const depth = id === "cafe" ? CAFE_DEPTH : DEPTH;
-  return {
-    geometry: new BoxGeometry(box.w, box.h, depth),
-    x: box.x + box.w / 2 - cx,
-    y: cy - box.y - box.h / 2,
-    z: id === "cafe" ? -DEPTH / 2 + depth / 2 : 0,
-  };
-}
-
-export default function HouseScene({ plan, places, selected, pulse, onSelect }: Props) {
+export default function HouseScene(props: HouseSceneProps) {
+  const { layout, order, tones, labels, focus, play, calm, assetBase = "/house/" } = props;
   const host = useRef<HTMLDivElement>(null);
-  const rooms = useRef(new Map<string, Room>());
-  const state = useRef({ selected, pulse, onSelect, tones: new Map<string, HouseTone>() });
-  state.current.selected = selected;
-  state.current.pulse = pulse;
-  state.current.onSelect = onSelect;
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const labelRefs = useRef(new Map<string, HTMLDivElement>());
+  const world = useRef<World | null>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  const [ready, setReady] = useState(false);
+  const [quality, setQuality] = useState<Quality>("high");
 
-  // Build the scene once per floor plan; colours and highlights are updated in place.
+  // Build once per layout: stage, house, lights, furniture, hazards.
   useEffect(() => {
-    const element = host.current;
-    if (element === null) {
+    const element = canvas.current;
+    const box = host.current;
+    if (element === null || box === null) {
       return;
     }
-    const colors = palette();
-    const renderer = new WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
-    element.appendChild(renderer.domElement);
-    renderer.domElement.setAttribute("aria-hidden", "true");
-    renderer.domElement.style.display = "block";
-
-    const scene = new Scene();
-    scene.add(new AmbientLight(0xffffff, 1.6));
-    const sun = new DirectionalLight(0xffffff, 0.9);
-    sun.position.set(6, 10, 8);
-    scene.add(sun);
-    const house = new Group();
-    scene.add(house);
-
-    const reach = Math.max(plan.width, plan.height * 1.6);
-    const camera = new PerspectiveCamera(40, 1.6, 0.1, reach * 10);
-    camera.position.set(reach * 0.12, reach * 0.22, reach * 1.0);
-    camera.lookAt(0, 0, 0);
-
-    for (const id of Object.keys(plan.rooms)) {
-      const made = geometryFor(id, plan);
-      if (made === null) {
-        continue;
-      }
-      const mesh = new Mesh(
-        made.geometry,
-        new MeshStandardMaterial({
-          color: colors.none,
-          emissive: colors.none,
-          emissiveIntensity: 0,
-          side: BackSide,
-          roughness: 0.9,
-        }),
-      );
-      const edges = new LineSegments(
-        new EdgesGeometry(made.geometry),
-        new LineBasicMaterial({ color: colors.ink, transparent: true, opacity: 0.35 }),
-      );
-      mesh.position.set(made.x, made.y, made.z);
-      edges.position.copy(mesh.position);
-      mesh.userData.id = id;
-      house.add(mesh, edges);
-      rooms.current.set(id, { mesh, edges });
+    let stage: Stage;
+    try {
+      const coarse = globalThis.matchMedia?.("(pointer: coarse)").matches === true;
+      stage = new Stage(element, coarse ? "medium" : "high");
+    } catch {
+      latest.current.onFallback();
+      return;
     }
+    setQuality(stage.quality);
+    stage.onQuality(setQuality);
+    stage.onContextLost(() => latest.current.onFallback());
+    let alive = true;
 
-    const resize = () => {
-      const { clientWidth, clientHeight } = element;
-      renderer.setSize(clientWidth, clientHeight, false);
-      renderer.domElement.style.width = "100%";
-      renderer.domElement.style.height = "100%";
-      camera.aspect = clientWidth / Math.max(1, clientHeight);
-      camera.updateProjectionMatrix();
+    const building = buildHouse(layout);
+    stage.scene.add(building.root);
+    const centre = new Vector3(
+      (layout.bounds.min[0] + layout.bounds.max[0]) / 2,
+      (layout.bounds.min[1] + layout.bounds.max[1]) / 2,
+      0,
+    );
+    const key = new DirectionalLight(new Color("#b9c8e6"), 3.2);
+    // Behind and above: a rim of dusk light on roof and ground that cannot reach into the rooms.
+    key.position.copy(centre).add(new Vector3(-7, 14, -9));
+    key.target.position.copy(centre);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.03;
+    key.shadow.radius = 4;
+    Object.assign(key.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 50 });
+    stage.scene.add(key, key.target, new HemisphereLight(new Color("#6f86b3"), new Color("#3a3029"), 1.1));
+
+    const aspect = () => Math.max(0.3, box.clientWidth / Math.max(1, box.clientHeight));
+    const first = roomPose(layout, new Map(), null, aspect());
+    const state: World = {
+      stage,
+      rooms: new Map(),
+      pose: { from: first, to: first, start: 0, duration: 0 },
+      tilt: { yaw: 0, pitch: 0, fromYaw: 0, fromPitch: 0, release: 0 },
+      vignette: null,
     };
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(element);
 
-    const ray = new Raycaster();
-    const pointer = new Vector2();
-    const hit = (event: PointerEvent): string | null => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointer.set(
-        ((event.clientX - rect.left) / rect.width) * 2 - 1,
-        -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    const placeCamera = (now: number) => {
+      const { from, to, start, duration } = state.pose;
+      const k = tweenValue(0, 1, start, duration, now);
+      const target = from.target.clone().lerp(to.target, k);
+      const distance = from.distance + (to.distance - from.distance) * k;
+      if (state.tilt.release > 0) {
+        state.tilt.yaw = tweenValue(state.tilt.fromYaw, 0, state.tilt.release, SPRING_MS, now);
+        state.tilt.pitch = tweenValue(state.tilt.fromPitch, 0, state.tilt.release, SPRING_MS, now);
+      }
+      const y = YAW + state.tilt.yaw;
+      const p = PITCH + state.tilt.pitch;
+      stage.camera.position.set(
+        target.x + Math.sin(y) * Math.cos(p) * distance,
+        target.y + Math.sin(p) * distance,
+        target.z + Math.cos(y) * Math.cos(p) * distance,
       );
-      ray.setFromCamera(pointer, camera);
-      const found = ray.intersectObjects(
-        [...rooms.current.values()].map((r) => r.mesh),
-        false,
-      )[0];
-      return typeof found?.object.userData.id === "string" ? found.object.userData.id : null;
+      stage.camera.lookAt(target);
+      stage.camera.updateMatrixWorld();
     };
-    const click = (event: PointerEvent) => {
-      const id = hit(event);
-      if (id !== null) {
-        state.current.onSelect(id);
-      }
-    };
-    const hover = (event: PointerEvent) => {
-      renderer.domElement.style.cursor = hit(event) === null ? "" : "pointer";
-    };
-    renderer.domElement.addEventListener("pointerup", click);
-    renderer.domElement.addEventListener("pointermove", hover);
 
-    const glow = new Map<string, number>();
-    let frame = 0;
-    let last = performance.now();
-    const draw = (now: number) => {
-      const delta = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      house.rotation.y = -0.35 + Math.sin(now / 4000) * 0.12;
-      for (const [id, room] of rooms.current) {
-        const tone = state.current.tones.get(id) ?? "none";
-        room.mesh.material.color.copy(colors[tone]);
-        room.mesh.material.emissive.copy(colors[tone]);
-        const target = state.current.pulse === id ? 0.9 : state.current.selected === id ? 0.35 : 0;
-        const current = glow.get(id) ?? 0;
-        const next = current + (target - current) * Math.min(1, delta * 6);
-        glow.set(id, next);
-        room.mesh.material.emissiveIntensity = next;
-        room.edges.material.opacity = state.current.selected === id ? 0.9 : 0.35;
+    const projected = new Vector3();
+    const placeLabelsNow = () => {
+      const width = box.clientWidth;
+      const height = box.clientHeight;
+      const boxes = [];
+      for (const [place, room] of state.rooms) {
+        const el = labelRefs.current.get(place);
+        if (el === undefined) {
+          continue;
+        }
+        const r = room.rig.room;
+        projected.set((r.min[0] + r.max[0]) / 2, r.min[1] + (r.max[1] - r.min[1]) * 0.92, -0.1).project(stage.camera);
+        const visible = projected.z < 1 && Math.abs(projected.x) < 1.05 && Math.abs(projected.y) < 1.05;
+        el.style.visibility = visible ? "visible" : "hidden";
+        boxes.push({
+          id: place,
+          x: ((projected.x + 1) / 2) * width,
+          y: ((1 - projected.y) / 2) * height,
+          w: el.offsetWidth,
+          h: el.offsetHeight,
+        });
       }
-      renderer.render(scene, camera);
-      frame = requestAnimationFrame(draw);
+      boxes.sort((a, b) => a.y - b.y);
+      for (const [id, at] of Object.entries(placeLabels(boxes, width))) {
+        const el = labelRefs.current.get(id);
+        if (el !== undefined) {
+          el.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px)`;
+        }
+      }
     };
-    frame = requestAnimationFrame(draw);
+
+    stage.onFrame((now) => {
+      placeCamera(now);
+      for (const room of state.rooms.values()) {
+        const now_ = blend(room.from, room.to, tweenValue(0, 1, room.start, room.duration, now));
+        const u = room.rig.uniforms;
+        u.uRoomPower.value = now_.power;
+        u.uRoomFill.value = now_.fill;
+        u.uRoomShade.value = now_.shade;
+        u.uRoomColor.value.copy(now_.color);
+        for (const m of room.rig.glows as MeshStandardMaterial[]) {
+          m.emissiveIntensity = now_.glow * (m.name === "lamp" ? 2.4 : 1);
+        }
+      }
+      const v = state.vignette;
+      const room = v === null ? undefined : state.rooms.get(v.place);
+      if (v !== null && room !== undefined) {
+        const p = (now - v.start) / VIGNETTE_MS;
+        if (p >= 1) {
+          room.actor.end();
+          state.vignette = null;
+        } else if (p >= 0) {
+          room.actor.play(p);
+        }
+      }
+      placeLabelsNow();
+      box.dataset.frames = String(stage.frames + 1);
+    });
+
+    const resize = new ResizeObserver(() => {
+      stage.resize(box.clientWidth, box.clientHeight);
+      const pose = roomPose(layout, state.rooms, latest.current.focus, aspect());
+      state.pose = { from: pose, to: pose, start: 0, duration: 0 };
+      stage.requestFrame();
+    });
+    resize.observe(box);
+    const seen = new IntersectionObserver(([entry]) =>
+      stage.setVisible(entry?.isIntersecting === true && !document.hidden),
+    );
+    seen.observe(box);
+    const onVisibility = () => stage.setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    // Pointer: a tap picks a room; a mouse drag tilts the model a little and springs back.
+    const raycaster = new Raycaster();
+    const hits = [...building.rigs.values()].map((r) => r.hit);
+    let down: { x: number; y: number; type: string; yaw: number; pitch: number } | null = null;
+    const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+    const onDown = (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY, type: e.pointerType, yaw: state.tilt.yaw, pitch: state.tilt.pitch };
+      state.tilt.release = 0;
+    };
+    const onMove = (e: PointerEvent) => {
+      if (down === null || down.type !== "mouse" || e.buttons === 0 || latest.current.calm) {
+        return;
+      }
+      state.tilt.yaw = clamp(down.yaw - (e.clientX - down.x) * 0.004, 0.35);
+      state.tilt.pitch = clamp(down.pitch + (e.clientY - down.y) * 0.003, 0.14);
+      stage.requestFrame();
+    };
+    const onUp = (e: PointerEvent) => {
+      if (down === null) {
+        return;
+      }
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      down = null;
+      if (state.tilt.yaw !== 0 || state.tilt.pitch !== 0) {
+        state.tilt.fromYaw = state.tilt.yaw;
+        state.tilt.fromPitch = state.tilt.pitch;
+        state.tilt.release = performance.now();
+        stage.animate(performance.now() + SPRING_MS);
+      }
+      if (moved > 6) {
+        return;
+      }
+      const rect = element.getBoundingClientRect();
+      raycaster.setFromCamera(
+        new Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1),
+        stage.camera,
+      );
+      const place = raycaster.intersectObjects(hits, false)[0]?.object.userData.place;
+      if (typeof place === "string") {
+        latest.current.onSelect(place);
+      }
+    };
+    element.addEventListener("pointerdown", onDown);
+    element.addEventListener("pointermove", onMove);
+    element.addEventListener("pointerup", onUp);
+
+    Promise.all([loadFurniture(`${assetBase}furniture.glb`), stage.light(`${assetBase}sky.hdr`, 0.35)])
+      .then(([models]) => {
+        if (!alive) {
+          return;
+        }
+        for (const [place, rig] of building.rigs) {
+          const placed = furnish(rig, models);
+          const actor = actorFor(rig, { layout, ridge: building.ridge, placed });
+          const tone = latest.current.tones[place] ?? "none";
+          actor.show(tone === "bad");
+          const now = lit(tone);
+          state.rooms.set(place, { rig, actor, from: now, to: now, start: 0, duration: 0 });
+        }
+        world.current = state;
+        setReady(true);
+        stage.requestFrame();
+        latest.current.onReady?.();
+      })
+      .catch((error: unknown) => {
+        if (import.meta.env.DEV) {
+          console.error("house scene setup failed", error);
+        }
+        if (alive) {
+          latest.current.onFallback();
+        }
+      });
 
     return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      renderer.domElement.removeEventListener("pointerup", click);
-      renderer.domElement.removeEventListener("pointermove", hover);
-      for (const room of rooms.current.values()) {
-        room.mesh.geometry.dispose();
-        room.mesh.material.dispose();
-        room.edges.geometry.dispose();
-        room.edges.material.dispose();
-      }
-      rooms.current.clear();
-      renderer.dispose();
-      renderer.domElement.remove();
+      alive = false;
+      world.current = null;
+      resize.disconnect();
+      seen.disconnect();
+      document.removeEventListener("visibilitychange", onVisibility);
+      element.removeEventListener("pointerdown", onDown);
+      element.removeEventListener("pointermove", onMove);
+      element.removeEventListener("pointerup", onUp);
+      stage.dispose();
     };
-  }, [plan]);
+  }, [layout, assetBase]);
 
-  state.current.tones = new Map(places.map((p) => [p.id, p.tone]));
+  // Light is cover: rooms change one after another, in reading order.
+  useEffect(() => {
+    const state = world.current;
+    if (state === null || !ready) {
+      return;
+    }
+    const now = performance.now();
+    let i = 0;
+    let last = now;
+    for (const place of order) {
+      const room = state.rooms.get(place);
+      if (room === undefined) {
+        continue;
+      }
+      const tone = tones[place] ?? "none";
+      const target = lit(tone);
+      if (target.power === room.to.power && target.shade === room.to.shade && target.glow === room.to.glow) {
+        continue;
+      }
+      const start = calm ? now : now + i * STAGGER_MS;
+      const current = blend(room.from, room.to, tweenValue(0, 1, room.start, room.duration, now));
+      Object.assign(room, { from: current, to: target, start, duration: calm ? 0 : LIGHT_MS });
+      room.actor.show(tone === "bad");
+      last = Math.max(last, start + (calm ? 0 : LIGHT_MS));
+      i += 1;
+    }
+    state.stage.animate(last + 16);
+  }, [tones, order, ready, calm]);
+
+  // The camera: whole house, or into one room.
+  useEffect(() => {
+    const state = world.current;
+    const box = host.current;
+    if (state === null || box === null || !ready) {
+      return;
+    }
+    const aspect = Math.max(0.3, box.clientWidth / Math.max(1, box.clientHeight));
+    const to = roomPose(layout, state.rooms, focus, aspect);
+    const now = performance.now();
+    const p = state.pose;
+    const k = tweenValue(0, 1, p.start, p.duration, now);
+    const from = {
+      target: p.from.target.clone().lerp(p.to.target, k),
+      distance: p.from.distance + (p.to.distance - p.from.distance) * k,
+    };
+    state.pose = { from, to, start: now, duration: calm ? 0 : CAMERA_MS };
+    state.stage.animate(now + (calm ? 0 : CAMERA_MS) + 16);
+  }, [focus, ready, calm, layout]);
+
+  // A scene in a room (opened, or a simulated claim).
+  useEffect(() => {
+    const state = world.current;
+    if (state === null || !ready || play === null || calm) {
+      return;
+    }
+    const previous = state.vignette;
+    if (previous !== null) {
+      state.rooms.get(previous.place)?.actor.end();
+    }
+    const delay = latest.current.focus === play.place ? CAMERA_MS * 0.6 : 0;
+    state.vignette = { place: play.place, start: performance.now() + delay };
+    state.stage.animate(state.vignette.start + VIGNETTE_MS + 32);
+  }, [play, ready, calm]);
 
   return (
     <div
       ref={host}
-      className="size-full"
+      aria-hidden="true"
+      className="relative h-full w-full touch-pan-y select-none overflow-hidden"
       data-testid="house-scene"
-      data-tones={places.map((p) => `${p.id}:${p.tone}`).join(" ")}
-    />
+      data-tones={order.map((p) => `${p}:${tones[p] ?? "none"}`).join(" ")}
+      data-quality={quality}
+      data-ready={ready ? "true" : "false"}
+      data-frames="0"
+    >
+      <canvas ref={canvas} className="block h-full w-full" />
+      <div className="pointer-events-none absolute inset-0">
+        {order.map((place) => (
+          <div
+            key={place}
+            ref={(el) => {
+              if (el === null) {
+                labelRefs.current.delete(place);
+              } else {
+                labelRefs.current.set(place, el);
+              }
+            }}
+            data-label={place}
+            data-tone={tones[place] ?? "none"}
+            className="absolute top-0 left-0 flex items-center gap-1.5 whitespace-nowrap rounded-full bg-card/90 px-2 py-0.5 font-medium text-[11px] text-ink leading-tight shadow-sm ring-1 ring-line"
+            style={{ visibility: ready ? "visible" : "hidden" }}
+          >
+            <span className={`size-1.5 rounded-full ${DOT[tones[place] ?? "none"]}`} />
+            {labels[place] ?? place}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

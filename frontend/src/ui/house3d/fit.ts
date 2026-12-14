@@ -26,3 +26,31 @@ export function fitCamera(
   }
   return { target, distance };
 }
+
+/** A label to place: anchored at (x, y), the point its bottom centre should touch, in pixels. */
+export type LabelBox = { id: string; x: number; y: number; w: number; h: number };
+
+const EDGE = 4;
+const STEP = 4;
+const MAX_STEPS = 60;
+
+/**
+ * Top-left positions for labels: centred above their anchors, kept inside the width, and
+ * moved up in small steps, in order, until a label no longer overlaps one already placed.
+ */
+export function placeLabels(boxes: readonly LabelBox[], width: number): Record<string, { x: number; y: number }> {
+  const placed: { x: number; y: number; w: number; h: number }[] = [];
+  const result: Record<string, { x: number; y: number }> = {};
+  for (const box of boxes) {
+    const x = Math.min(Math.max(EDGE, box.x - box.w / 2), Math.max(EDGE, width - box.w - EDGE));
+    let y = box.y - box.h;
+    const hits = (top: number) =>
+      placed.some((p) => x < p.x + p.w && p.x < x + box.w && top < p.y + p.h && p.y < top + box.h);
+    for (let i = 0; i < MAX_STEPS && hits(y); i++) {
+      y -= STEP;
+    }
+    placed.push({ x, y, w: box.w, h: box.h });
+    result[box.id] = { x, y };
+  }
+  return result;
+}

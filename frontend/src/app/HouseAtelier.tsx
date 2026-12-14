@@ -1,0 +1,43 @@
+import { useSearchParams } from "react-router";
+import { PLACES } from "../kernel/house";
+import { ALTBAU } from "../kernel/houseLayout";
+import HouseScene from "../ui/HouseScene";
+import type { RoomTone } from "../ui/house3d/looks";
+
+/**
+ * Development only: the house alone, full screen, for looking at it and for rendering the
+ * stills. `?tones=dach:good,keller:bad` (or `all-good`), `&focus=kueche`, `&calm=1`.
+ */
+const TONES: readonly RoomTone[] = ["good", "wait", "bad", "none"];
+
+function tonesFrom(text: string | null): Record<string, RoomTone> {
+  const all = text?.startsWith("all-") === true ? text.slice(4) : null;
+  const pairs = (text ?? "").split(",").map((pair) => pair.split(":"));
+  return Object.fromEntries(
+    PLACES.map(({ id }) => {
+      const wanted = all ?? pairs.find(([place]) => place === id)?.[1] ?? "good";
+      return [id, TONES.includes(wanted as RoomTone) ? (wanted as RoomTone) : "none"];
+    }),
+  );
+}
+
+export default function HouseAtelier() {
+  const [params] = useSearchParams();
+  const focus = params.get("focus");
+  const play = params.get("play");
+  return (
+    <div className="fixed inset-0">
+      <HouseScene
+        layout={ALTBAU}
+        order={PLACES.map((p) => p.id)}
+        tones={tonesFrom(params.get("tones"))}
+        labels={Object.fromEntries(PLACES.map((p) => [p.id, p.label]))}
+        focus={focus}
+        play={play === null ? null : { place: play, at: 1 }}
+        calm={params.get("calm") === "1"}
+        onSelect={() => undefined}
+        onFallback={() => document.body.setAttribute("data-fallback", "true")}
+      />
+    </div>
+  );
+}

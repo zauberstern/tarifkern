@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
-import { floorPlan, PLACES } from "../kernel/house";
+import { floorPlan, PLACES, type PlaceId } from "../kernel/house";
+import { ALTBAU } from "../kernel/houseLayout";
 import { reportAdvisory } from "../transport/advisory";
 import { type ChaosState, fetchChaos, setChaos } from "../transport/chaos";
 import type { Quote, RiskPayload } from "../transport/quoteSearch";
@@ -61,7 +62,7 @@ function Results({ risk }: { risk: RiskPayload }) {
   const [chaos, setChaosState] = useState<ChaosState | null>(null);
   const search = useQuoteSearch(risk, attempt);
   const house = useHouse(risk, search.quotes, search.phase === "complete");
-  const [scene] = useState(canShowScene);
+  const [scene, setScene] = useState(canShowScene);
   const [calm] = useState(prefersCalm);
   const shownQuote = search.quotes.find((q) => q.tariffId === house.tariffId);
   const years = useHouseYears(risk, shownQuote, house.enabled, calm);
@@ -180,11 +181,15 @@ function Results({ risk }: { risk: RiskPayload }) {
               <SceneBoundary fallback={<FloorPlanDrawing plan={plan} places={places} selected={house.place} />}>
                 <Suspense fallback={<FloorPlanDrawing plan={plan} places={places} selected={house.place} />}>
                   <HouseScene
-                    plan={plan}
-                    places={places}
-                    selected={house.place}
-                    pulse={years.pulse}
-                    onSelect={openPlace}
+                    layout={ALTBAU}
+                    order={PLACES.map((p) => p.id)}
+                    tones={Object.fromEntries(places.map((p) => [p.id, p.tone]))}
+                    labels={Object.fromEntries(places.map((p) => [p.id, p.label]))}
+                    focus={house.place}
+                    play={years.pulse === null ? null : { place: years.pulse, at: years.shownYears }}
+                    calm={calm}
+                    onSelect={(id) => openPlace(id as PlaceId)}
+                    onFallback={() => setScene(false)}
                   />
                 </Suspense>
               </SceneBoundary>

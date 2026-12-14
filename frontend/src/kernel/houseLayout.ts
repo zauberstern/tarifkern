@@ -126,10 +126,10 @@ export const ALTBAU: HouseLayout = {
       light: [6.4, 2.25, -2.3],
       window: null,
       hazard: "bike",
-      anchor: [5.7, GROUND, -2.8],
+      anchor: [6.05, GROUND, -3.95],
       furniture: [
-        f("coatRackStanding", 7.35, GROUND, -3.85),
-        f("rugDoormat", 6.4, GROUND, -3.85),
+        f("coatRackStanding", 7.4, GROUND, -1.2),
+        f("rugDoormat", 7.25, GROUND, -3.75),
         f("lampSquareCeiling", 6.4, 2.4, -2.3),
       ],
     },
