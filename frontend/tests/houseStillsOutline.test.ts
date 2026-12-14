@@ -3,18 +3,30 @@ import outline from "../src/app/houseStills.json";
 
 type P = [number, number];
 const parse = (poly: string): P[] =>
-  poly.split(",").map((pair) => pair.trim().split(" ").map((v) => Number.parseFloat(v)) as P);
+  poly.split(",").map(
+    (pair) =>
+      pair
+        .trim()
+        .split(" ")
+        .map((v) => Number.parseFloat(v)) as P,
+  );
 const area = (pts: P[]) =>
-  Math.abs(pts.reduce((sum, [x, y], i) => {
-    const [nx, ny] = pts[(i + 1) % pts.length] as P;
-    return sum + x * ny - nx * y;
-  }, 0)) / 2;
+  Math.abs(
+    pts.reduce((sum, [x, y], i) => {
+      const [nx, ny] = pts[(i + 1) % pts.length] as P;
+      return sum + x * ny - nx * y;
+    }, 0),
+  ) / 2;
 /** Sutherland–Hodgman: clip a convex polygon by another convex polygon. */
 function intersect(subject: P[], clip: P[]): P[] {
-  const sign = Math.sign(area(clip) === 0 ? 1 : clip.reduce((s, [x, y], i) => {
-    const [nx, ny] = clip[(i + 1) % clip.length] as P;
-    return s + x * ny - nx * y;
-  }, 0));
+  const sign = Math.sign(
+    area(clip) === 0
+      ? 1
+      : clip.reduce((s, [x, y], i) => {
+          const [nx, ny] = clip[(i + 1) % clip.length] as P;
+          return s + x * ny - nx * y;
+        }, 0),
+  );
   let out = subject;
   for (let i = 0; i < clip.length && out.length > 0; i += 1) {
     const a = clip[i] as P;
