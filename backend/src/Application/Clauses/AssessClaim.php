@@ -104,6 +104,23 @@ final readonly class AssessClaim
     }
 
     /**
+     * What the advisory record keeps of a verdict: the decision, and a digest of the
+     * whole answer as it was shown (the browser holds the JSON and can recompute it).
+     *
+     * @param array<string, mixed> $verdict as returned by __invoke
+     *
+     * @return array{tariffId: string, outcome: string, verdictDigest: string}
+     */
+    public static function summary(array $verdict): array
+    {
+        return [
+            'tariffId' => \is_string($verdict['tariffId'] ?? null) ? $verdict['tariffId'] : '',
+            'outcome' => \is_string($verdict['outcome'] ?? null) ? $verdict['outcome'] : '',
+            'verdictDigest' => hash('sha256', json_encode($verdict, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES)),
+        ];
+    }
+
+    /**
      * @param array<array-key, mixed> $input
      */
     private static function int(array $input, string $field, int $min, int $max): int

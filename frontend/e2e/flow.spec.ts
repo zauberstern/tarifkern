@@ -169,3 +169,42 @@ test("the model's assumptions are one tap away and say what is assumed", async (
   await expectSound(page, "assumptions");
   expect(errors).toEqual([]);
 });
+
+test("the clause prover answers with verbatim citations and the search only finds text", async ({ page }) => {
+  const { errors } = await watch(page);
+  await page.goto("/");
+  await fillIntake(page, 60, randomSumEuro());
+  await page.getByRole("button", { name: "Tarife vergleichen" }).click();
+  await expect(page.getByTestId("quote-progress")).toContainText("24 Angebote");
+  // Rows outside the viewport are not rendered, so navigate in the app, the way a click does:
+  // a reload would start a second search, which under load may miss a slow carrier.
+  await page.evaluate(() => {
+    history.pushState(null, "", "/tarif/nordlicht-hausrat-komfort");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+
+  const prover = page.getByTestId("prover");
+  await prover.getByLabel("Was ist passiert?").selectOption("einbruchdiebstahl");
+  await prover.getByLabel("Schadenhöhe in Euro").fill("300000");
+  await prover.getByLabel("Was ist betroffen?").selectOption("wertsachen");
+  await prover.getByRole("button", { name: "Prüfen" }).click();
+  await expect(prover.getByTestId("verdict")).toHaveAttribute("data-outcome", "LIMITED");
+  await expect(prover.getByTestId("citation").filter({ hasText: "bis 20 Prozent der Versicherungssumme" })).toHaveCount(
+    1,
+  );
+  await expect(prover.getByTestId("citation").filter({ hasText: "VHB 2022 · A 4.1.1" })).toHaveCount(1);
+
+  await prover.getByLabel("Was ist passiert?").selectOption("leitungswasser");
+  await prover.getByLabel("Was ist betroffen?").selectOption("hausrat");
+  await prover.getByLabel("Trifft etwas davon zu?").selectOption("reinigungswasser");
+  await prover.getByRole("button", { name: "Prüfen" }).click();
+  await expect(prover.getByTestId("verdict")).toHaveAttribute("data-outcome", "NOT_COVERED");
+  await expect(prover.getByTestId("citation")).toContainText("Plansch- oder Reinigungswasser");
+  await expect(prover.getByTestId("payout")).toHaveCount(0);
+
+  await prover.getByLabel("In den Bedingungen suchen").fill("Rohrbruch im Winter");
+  await prover.getByRole("button", { name: "Suchen" }).click();
+  await expect(prover.getByTestId("clause-hits")).toContainText("A 5.3");
+  await expectSound(page, "prover");
+  expect(errors).toEqual([]);
+});

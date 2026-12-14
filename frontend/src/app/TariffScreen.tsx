@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { breakEvenYears, recommend, totalCostCents } from "../kernel/deductibleAdvice";
 import type { RiskPayload } from "../transport/quoteSearch";
+import { ClauseProver } from "../ui/ClauseProver";
 import { type AdvisorRow, type BreakEven, DeductibleAdvisor } from "../ui/DeductibleAdvisor";
 import { PageTitle } from "../ui/Shell";
 import { TariffDetail } from "../ui/TariffDetail";
@@ -10,6 +11,7 @@ import { toQuoteViews } from "./quoteViews";
 import { choose } from "./ResultsScreen";
 import { useQuoteSearch } from "./searchStore";
 import { recallRisk, rememberRisk } from "./session";
+import { useClauseProver } from "./useClauseProver";
 import { useDeductibleAdvice } from "./useDeductibleAdvice";
 
 export function TariffScreen() {
@@ -25,6 +27,7 @@ function Tariff({ risk }: { risk: RiskPayload }) {
   const quote = search.quotes.find((q) => q.tariffId === tariffId);
   const advice = useDeductibleAdvice(quote, risk);
   const [caution, setCaution] = useState(50);
+  const prover = useClauseProver(tariffId ?? "", risk, quote?.deductibleCents ?? risk.deductible);
 
   const options = advice.kind === "ready" ? advice.options : [];
   const recommended = recommend(options, caution);
@@ -83,6 +86,18 @@ function Tariff({ risk }: { risk: RiskPayload }) {
               navigate("/vergleich");
             }}
           />
+        }
+        prover={
+          risk.line === "hausrat" ? (
+            <ClauseProver
+              verdict={prover.verdict}
+              asking={prover.asking}
+              problem={prover.problem}
+              onAsk={prover.ask}
+              hits={prover.hits}
+              onSearch={prover.search}
+            />
+          ) : null
         }
         onSelect={() => {
           choose(quote, risk, recommended?.deductibleCents);

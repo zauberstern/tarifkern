@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Http;
 
+use App\Application\Advisory\AdvisoryRecord;
 use App\Application\Clauses\AssessClaim;
 use App\Application\Clauses\SearchClauses;
 use App\Application\Shared\Failure;
@@ -15,19 +16,21 @@ use Symfony\Component\Routing\Attribute\Route;
 final readonly class ClauseController
 {
     /**
-     * Decides a described claim under one tariff. POST because the facts are
-     * a body, not because anything is stored: the call changes nothing.
+     * Decides a described claim under one tariff. POST because the facts are a
+     * body. With an Advisory-Session header the verdict goes on that record.
      */
     #[Route('/api/v1/tariffs/{tariffId}/verdicts', methods: ['POST'], requirements: ['tariffId' => '[a-z0-9-]{1,80}'])]
-    public function verdict(string $tariffId, Request $request, AssessClaim $assess): JsonResponse
+    public function verdict(string $tariffId, Request $request, AssessClaim $assess, AdvisoryRecord $record): JsonResponse
     {
         try {
             $body = $request->toArray();
         } catch (JsonException) {
             throw Failure::invalid('INVALID_CLAIM_FACTS', 'The request body must be a JSON object.');
         }
+        $verdict = $assess($tariffId, $body);
+        $record->noteVerdict($request->headers->get(AdvisoryController::SESSION_HEADER), AssessClaim::summary($verdict));
 
-        return new JsonResponse($assess($tariffId, $body), headers: ['Cache-Control' => 'no-store']);
+        return new JsonResponse($verdict, headers: ['Cache-Control' => 'no-store']);
     }
 
     #[Route('/api/v1/clauses', methods: ['GET'])]

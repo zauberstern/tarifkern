@@ -3,6 +3,7 @@ import { useParams } from "react-router";
 import { firstBreak } from "../kernel/chainVerify";
 import { fetchReceipt, type Receipt, type ReceiptEvent } from "../transport/advisory";
 import { ApiProblem } from "../transport/api";
+import { OUTCOME } from "../ui/ClauseProver";
 import { formatCents } from "../ui/format";
 import { type ChainCheck, ReceiptView } from "../ui/ReceiptView";
 import { PageTitle } from "../ui/Shell";
@@ -23,6 +24,8 @@ function summary(event: ReceiptEvent): string {
         cents === 0 ? "keine Selbstbeteiligung" : `${formatCents(cents)} Selbstbeteiligung`;
       return `Empfohlen: ${plain(Number(d.recommendedCents))}; gewählt: ${plain(Number(d.chosenCents))} · ${d.tariffId}`;
     }
+    case "CLAUSE_VERDICT":
+      return `${OUTCOME[String(d.outcome)]?.title ?? d.outcome} · ${d.tariffId}`;
     case "BIND_DECISION":
       return `${d.tariffId} für ${formatCents(Number(d.grossCents))} im Jahr`;
     default:

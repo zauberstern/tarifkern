@@ -3,7 +3,7 @@
 	frankenphp {
 		worker {
 			file /app/public/index.php
-			num 4
+			num 8
 			watch /app/src
 			watch /app/config
 		}

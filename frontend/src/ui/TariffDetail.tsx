@@ -5,14 +5,16 @@ import { buttonPrimary } from "./Shell";
 import { FEATURE, OBJECTIVE, TIER, TRAP_TITLE, trapBody } from "./text";
 import type { QuoteView } from "./types";
 
-/** `advisor` is the deductible section, placed between the warnings and the cover list. */
+/** `advisor` is the deductible section, placed between the warnings and the cover list; `prover` follows the cover list. */
 export function TariffDetail({
   quote,
   advisor,
+  prover,
   onSelect,
 }: {
   quote: QuoteView;
   advisor: ReactNode;
+  prover: ReactNode;
   onSelect: () => void;
 }) {
   return (
@@ -103,6 +105,8 @@ export function TariffDetail({
           <ExplainTree node={quote.explain} />
         </div>
       </section>
+
+      {prover}
 
       <button type="button" onClick={onSelect} className={`${buttonPrimary} w-full sm:w-auto`}>
         Diesen Tarif abschließen

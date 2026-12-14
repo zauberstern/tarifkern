@@ -107,6 +107,8 @@ export const PROBLEM: Record<string, string> = {
   UNKNOWN_PLZ: "Diese Postleitzahl ist nicht vergeben.",
   INVALID_RISK_PROFILE: "Bitte prüfen Sie Ihre Angaben.",
   NETWORK: "Keine Verbindung zum Server. Bitte versuchen Sie es erneut.",
+  INVALID_CLAIM_FACTS: "Bitte prüfen Sie die Angaben zum Schaden.",
+  NO_RULES_FOR_TARIFF: "Für diesen Tarif sind noch keine Regeln hinterlegt.",
 };
 
 export const problemText = (errorCode: string): string =>

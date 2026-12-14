@@ -27,7 +27,6 @@ final readonly class AdvisoryRecord
         AdvisoryEventType::QuotesPresented,
         AdvisoryEventType::TrapWarningShown,
         AdvisoryEventType::DeductibleAdvice,
-        AdvisoryEventType::ClauseVerdict,
     ];
 
     public function __construct(private AdvisoryLog $log, private QuoteEventLog $searches, private ClockPort $clock)
@@ -65,6 +64,26 @@ final readonly class AdvisoryRecord
         } catch (Failure $failure) {
             // Every search request adds one, so they count towards the cap; a full session
             // records no further searches and the search itself goes ahead.
+            if ('ADVISORY_SESSION_FULL' !== $failure->errorCode) {
+                throw $failure;
+            }
+        }
+    }
+
+    /**
+     * Records a verdict the server gave. Counted towards the cap like a search: anyone can
+     * ask for verdicts, and a full session simply records no more of them.
+     *
+     * @param array<string, int|string> $summary
+     */
+    public function noteVerdict(?string $sessionId, array $summary): void
+    {
+        if (!self::isSessionId($sessionId)) {
+            return;
+        }
+        try {
+            $this->append((string) $sessionId, AdvisoryEventType::ClauseVerdict, $summary, capped: true);
+        } catch (Failure $failure) {
             if ('ADVISORY_SESSION_FULL' !== $failure->errorCode) {
                 throw $failure;
             }

@@ -9,6 +9,8 @@ export default defineConfig({
   globalSetup: "./e2e/warmup.ts",
   fullyParallel: true,
   forbidOnly: true,
+  // The whole Compose stack shares one laptop with four browsers; 5 s is too tight under that load.
+  expect: { timeout: 10_000 },
   reporter: [["list"]],
   use: { baseURL: process.env.E2E_BASE_URL ?? "http://localhost:8080" },
   projects: [

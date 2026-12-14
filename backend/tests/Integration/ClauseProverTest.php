@@ -142,6 +142,17 @@ final class ClauseProverTest extends DatabaseTestCase
         $this->assess()('nordlicht-hausrat-komfort', ['peril' => 'einbruchdiebstahl', 'amountCents' => 1_400_000, 'itemClass' => 'wertsachen'] + self::CONTRACT);
     }
 
+    public function testTheRecordKeepsTheDecisionAndADigestOfTheAnswer(): void
+    {
+        $verdict = $this->assess()('nordlicht-hausrat-basis', ['peril' => 'brand', 'amountCents' => 300_000] + self::CONTRACT);
+        $summary = AssessClaim::summary($verdict);
+
+        self::assertSame(['nordlicht-hausrat-basis', 'COVERED'], [$summary['tariffId'], $summary['outcome']]);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $summary['verdictDigest']);
+        self::assertSame($summary, AssessClaim::summary($verdict));
+        self::assertNotSame($summary['verdictDigest'], AssessClaim::summary(['payoutCents' => 1] + $verdict)['verdictDigest']);
+    }
+
     public function testATariffWithoutRulesGetsNoVerdict(): void
     {
         try {
