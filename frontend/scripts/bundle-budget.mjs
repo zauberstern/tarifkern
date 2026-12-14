@@ -29,4 +29,29 @@ for (const budget of BUDGETS) {
     failed = true;
   }
 }
+// Files the house fetches after the page is usable: models and sky light, and the stills.
+const ASSET_BUDGETS = [
+  { name: "house model + sky", files: ["house/furniture.glb", "house/sky.hdr"], maxGzip: 600_000 },
+  { name: "house stills", dir: "house/stills/", pattern: /\.webp$/, maxGzip: 400_000 },
+];
+const dist = new URL("../dist/", import.meta.url);
+for (const budget of ASSET_BUDGETS) {
+  let names = budget.files ?? [];
+  if (budget.dir !== undefined) {
+    let listed = [];
+    try {
+      listed = readdirSync(new URL(budget.dir, dist));
+    } catch {
+      console.log(`budget: ${budget.name} not built yet, skipped`);
+      continue;
+    }
+    names = listed.filter((f) => budget.pattern.test(f)).map((f) => budget.dir + f);
+  }
+  const size = names.reduce((sum, name) => sum + gzipSync(readFileSync(new URL(name, dist)), { level: 9 }).length, 0);
+  const ok = size <= budget.maxGzip;
+  console.log(
+    `budget: ${budget.name} ${(size / 1000).toFixed(1)} kB gzip (max ${budget.maxGzip / 1000} kB) ${ok ? "ok" : "OVER"}`,
+  );
+  failed ||= !ok;
+}
 process.exit(failed ? 1 : 0);

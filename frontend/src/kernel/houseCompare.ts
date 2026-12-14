@@ -3,7 +3,7 @@
  * least as well in every place and better in one; the default comparison is the cheapest
  * such tariff. The verdicts themselves come from the server; this only compares them.
  */
-import { PLACES, type Painted, type PlaceId } from "./house";
+import { type Painted, PLACES, type PlaceId } from "./house";
 
 export type TariffCover = { id: string; grossCents: number; places: Record<PlaceId, Painted> };
 export type CoverDiff = { improved: PlaceId[]; worsened: PlaceId[]; deltaCents: number };
