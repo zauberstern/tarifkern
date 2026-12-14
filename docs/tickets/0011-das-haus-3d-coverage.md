@@ -1,6 +1,6 @@
 # 0011 "Das Haus": coverage as a place you can walk around
 
-Status: done (first slice, Hausrat). See "As built" at the end.
+Status: done (Hausrat; redesigned 2026-12-14). See "As built" at the end.
 
 ## Why
 
@@ -48,10 +48,18 @@ Wohngebäude and Haftpflicht scenes (a street scene for liability), the price to
 
 ## As built
 
+The first slice shipped on main as a tinted box beside a 2D plan. The redesign (`docs/superpowers/specs/2026-12-14-das-haus-redesign-design.md`) replaced the view; this is what exists now.
+
 - **Batch endpoint:** `POST /api/v1/tariffs/verdicts:batch` (`AssessScenarios`) asks `AssessClaim` for every cell, so the rules engine and the citation check are the only deciders. Cells omit the full clause texts (quotes stay). Up to 24 tariffs × 7 claims; one bad cell fails the batch. A seeded property test checks that every cell equals the single verdict. About 150 ms for the full 24 × 7 on the laptop.
-- **Places:** seven, as planned. The terrace became "Einbruch, Schmuck gestohlen" (valuables), because a plain burglary is covered by every tariff and would always be green. Places that differ across the 24 tariffs: Wohnzimmer, Küche, Keller, Flur.
-- **3D:** plain three.js (named imports), not react-three-fiber with drei. With r3f the lazy chunk measured 243 KB gzip; with three.js alone it is 140 KB. `frontend/scripts/bundle-budget.mjs` runs after every build in `make e2e`: entry ≤ 125 KB, 3D chunk ≤ 180 KB, and three.js must not be in the entry chunk.
-- **Fallback:** with reduced motion, without WebGL2, or if the scene throws, the 2D SVG plan stands in. The seven buttons are the interface in every case; the drawings are `aria-hidden`. A pointer on a room in 3D does what the room's button does.
-- **Played years:** ten years instead of one. At the model's rates a household has about one claim every nine years, so a single year is almost always empty. Events come from the new `simulate_years` in the Rust kernel, which has golden values that native and WASM must match. Each event's payout comes from the batch endpoint for the tariff shown; at most seven events per run are priced, and any others are counted as the household's and said so. The seed is in the address (`?jahre=`).
+- **Places:** seven. The terrace is "Einbruch, Schmuck gestohlen" (valuables), because a plain burglary is covered by every tariff and would always be green. Places that differ across the 24 tariffs: Wohnzimmer, Küche, Keller, Flur.
+- **Where it lives:** a switch at the top of the results, "Liste" or "Ihr Zuhause" (`?ansicht=haus`). One or the other, never both; choosing a tariff still happens in the list (§ 61 VVG).
+- **The picture:** a cut-away Frankfurt Altbau at dusk, plain three.js. Light is cover: a room the tariff pays for is lit warm, a limited one dimly amber, an uninsured one stays dark with its damage showing (water in the cellar, a puddle in the bath, loose tiles, no bicycle, no laptop). Each room's lamp is a shader term on that room's own materials, so light never leaks through a slab into an uninsured room. Furniture is the Kenney Furniture Kit (CC0), recoloured and packed into one GLB by `scripts/house-assets.mjs`; the sky light is Poly Haven's kloppenheim_06 (CC0). Ambient occlusion, bloom, AgX tone mapping, soft shadows.
+- **What a better tariff buys:** your tariff sits beside the cheapest one that pays at least as much in every room (`kernel/houseCompare.ts`). One sentence says what the difference costs and which rooms it lights ("+31,20 € im Jahr: Küche, Flur und Keller werden hell."); a toggle shows the house under it. When nothing better exists, it says so and the toggle is off.
+- **A room:** tap it in the picture or its button; the camera moves in and the proof opens with the cited sentence. Each look is a `CLAUSE_VERDICT` on the advisory record. "Ganzes Haus" or Escape returns.
+- **Ten years:** a slider walks the simulated decade (`#years-scrub`); passing a claim plays that room's 2.4 s scene. Events come from `simulate_years` in the Rust kernel (golden values match native and WASM); payouts from the batch endpoint for the tariff shown; the seed is in the address (`?jahre=`). Ten years instead of one because a household has about one claim every nine years.
 - **Long run:** mean and bad year (worst 5 %, stressed parameters) over 20,000 simulated years per tariff. Uncovered losses count in full; sub-limits and cuts are not modelled there, and the text says so.
-- **Not done:** room labels inside the 3D model (the buttons carry them); the street scene, price tower and breakable chain stay follow-ups.
+- **Responsiveness:** frames are drawn only while something moves. The quality tier steps down after eight slow frames, and on a software renderer (SwiftShader, llvmpipe: blocklisted GPUs, VMs, headless browsers) the scene starts on the lowest tier. Touch scrolls the page; only mouse tilts the house. Reduced motion keeps the house but stills every movement.
+- **Without 3D:** no WebGL2, a failed asset load or a lost context show painted stills of the same scene (`scripts/house-stills.mjs`): a dark base with each insured room's lit still clipped to its outline, and the same labels. The seven buttons carry everything in every case; pictures are `aria-hidden`.
+- **Budgets** (checked after every build by `scripts/bundle-budget.mjs`): entry 118.1 KB (≤ 125 KB), 3D chunk 169.4 KB (≤ 180 KB; a 60-line reader for our own GLB replaced GLTFLoader to stay under), model + sky 151.5 KB (≤ 600 KB), stills 195.7 KB (≤ 400 KB).
+- **Measured** on the production build at 390 px (device pixel ratio 3, capped at 2) with the CPU throttled ×4 through the DevTools protocol, Apple M2 over Metal: no frame drawn in 10 s at rest; switching tariffs draws 38 frames at a median and 90th percentile of 16.7 ms, and the tier stays high. Throttling the CPU does not slow the GPU, so this says nothing about a weak phone GPU; the step-down covers that case.
+- **Not done:** Wohngebäude and Haftpflicht scenes, the price tower and the breakable chain stay follow-ups.
