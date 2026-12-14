@@ -8,9 +8,9 @@ import { type Painted, PLACES, type PlaceId } from "./house";
 
 export type TariffCover = { id: string; grossCents: number; places: Record<PlaceId, Painted> };
 /**
- * improved/worsened: the payout rises/falls; full: of the improved places, those where the
+ * improved/worsened: the payout rises/falls, or at equal payout the score does; full: of the improved places, those where the
  * rival's outcome is covered; gapClosed: the improved place with the largest payout gain;
- * sameForLess: equal payout in every owned place and the rival is cheaper.
+ * sameForLess: equal payout and score in every owned place and the rival is cheaper.
  */
 export type CoverDiff = {
   improved: PlaceId[];
@@ -30,19 +30,28 @@ export function score(outcome: string | null): 0 | 1 | 2 {
 }
 
 const paid = (t: TariffCover, place: PlaceId) => t.places[place].payoutCents ?? 0;
+
+/**
+ * How much better `a` is than `b` in one place: by payout cents first; at equal payout by
+ * score, so a possible cut ("Kürzung möglich") is never the same as full payment.
+ */
+const better = (a: TariffCover, b: TariffCover, place: PlaceId): number =>
+  paid(a, place) - paid(b, place) || score(a.places[place].outcome) - score(b.places[place].outcome);
+
 const ownedIds = (owned: ReadonlySet<PlaceId>) => PLACES.map((p) => p.id).filter((id) => owned.has(id));
 const total = (t: TariffCover, owned: ReadonlySet<PlaceId>) =>
   ownedIds(owned).reduce((sum, id) => sum + paid(t, id), 0);
 
 export function dominates(a: TariffCover, b: TariffCover, owned: ReadonlySet<PlaceId>): boolean {
-  let better = false;
+  let gained = false;
   for (const id of ownedIds(owned)) {
-    if (paid(a, id) < paid(b, id)) {
+    const gain = better(a, b, id);
+    if (gain < 0) {
       return false;
     }
-    better ||= paid(a, id) > paid(b, id);
+    gained ||= gain > 0;
   }
-  return better;
+  return gained;
 }
 
 export function defaultRival(
@@ -65,15 +74,13 @@ export function defaultRival(
 
 export function diff(base: TariffCover, rival: TariffCover, owned: ReadonlySet<PlaceId>): CoverDiff {
   const mine = ownedIds(owned);
-  const improved = mine.filter((id) => paid(rival, id) > paid(base, id));
-  const worsened = mine.filter((id) => paid(rival, id) < paid(base, id));
-  let gapClosed: CoverDiff["gapClosed"] = null;
-  for (const place of improved) {
-    const amountCents = paid(rival, place) - paid(base, place);
-    if (gapClosed === null || amountCents > gapClosed.amountCents) {
-      gapClosed = { place, amountCents };
-    }
-  }
+  const improved = mine.filter((id) => better(rival, base, id) > 0);
+  const worsened = mine.filter((id) => better(rival, base, id) < 0);
+  // The largest positive payout gain wins; a place improved only by score (equal cents) is
+  // named, with 0, only when no place has a positive gap.
+  const gaps = improved.map((place) => ({ place, amountCents: paid(rival, place) - paid(base, place) }));
+  const positive = gaps.filter((g) => g.amountCents > 0).sort((x, y) => y.amountCents - x.amountCents);
+  const gapClosed: CoverDiff["gapClosed"] = positive[0] ?? gaps[0] ?? null;
   const deltaCents = rival.grossCents - base.grossCents;
   return {
     improved,

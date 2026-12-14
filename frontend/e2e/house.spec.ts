@@ -174,15 +174,15 @@ test("what you own changes the comparison", async ({ page }) => {
 test("a rival that closes nothing you have is not offered as a gain", async ({ page }) => {
   const { errors } = await watch(page);
   await compare(page);
-  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
-  await page.locator("#house-rival").selectOption("nordlicht-hausrat-komfort");
+  await page.locator("#house-base").selectOption("elbkiesel-hausrat-basis");
+  await page.locator("#house-rival").selectOption("kranichfeld-hausrat-komfort");
   const owned = page.getByTestId("house-owned");
   await owned.getByLabel("Fahrrad").uncheck();
   await owned.getByLabel("Laptop unterwegs").uncheck();
   await owned.getByLabel("Keller genutzt").uncheck();
   await expect(page).toHaveURL(/hat=(&|$)/);
   await expect(page.getByTestId("house-tally")).toContainText("von 4 Schäden bezahlt");
-  // Komfort only pays more for the bicycle and the cellar.
+  // Kranichfeld Komfort pays more than Elbkiesel Basis only in the cellar (5 000 vs 0 €); every other room pays the same, with the same outcome.
   await expect(page.getByTestId("compare-line")).toContainText(
     /^Für das, was Sie haben, zahlt .+ nicht mehr als .+\.$/,
   );

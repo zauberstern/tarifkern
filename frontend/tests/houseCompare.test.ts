@@ -153,6 +153,33 @@ describe("over what you own", () => {
     });
   });
 
+  it("R6: at equal payout, a cut possible is worse than covered", () => {
+    const cut = cover("cut", 5000, { kueche: "REDUCTION_POSSIBLE" }, { kueche: 100_000 });
+    const full = cover("full", 6000, { kueche: "COVERED" }, { kueche: 100_000 });
+    expect(dominates(full, cut, ALL)).toBe(true);
+    expect(dominates(cut, full, ALL)).toBe(false);
+    expect(diff(cut, full, ALL)).toEqual({
+      improved: ["kueche"],
+      full: ["kueche"],
+      worsened: [],
+      deltaCents: 1000,
+      gapClosed: { place: "kueche", amountCents: 0 },
+      sameForLess: false,
+    });
+    expect(diff(full, cut, ALL).worsened).toEqual(["kueche"]);
+    const cheapCut = { ...cut, grossCents: 4000 };
+    expect(diff(full, cheapCut, ALL).sameForLess).toBe(false);
+  });
+
+  it("names the positive payout gap, not an earlier equal-cents room", () => {
+    // dach (first in house order) improves by score only; keller later by 50 000 cents.
+    const base = cover("b", 5000, { dach: "REDUCTION_POSSIBLE", keller: "NOT_COVERED" }, { dach: 100_000 });
+    const rival = cover("r", 6000, { dach: "COVERED" }, { dach: 100_000, keller: 50_000 });
+    const d = diff(base, rival, ALL);
+    expect(d.improved).toEqual(["dach", "keller"]);
+    expect(d.gapClosed).toEqual({ place: "keller", amountCents: 50_000 });
+  });
+
   it("counts a missing payout as zero", () => {
     const open = cover("open", 5000, { dach: "UNDETERMINED" });
     const paid = cover("paid", 5000, {});
