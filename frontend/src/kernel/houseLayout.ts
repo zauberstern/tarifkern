@@ -105,7 +105,8 @@ export const ALTBAU: HouseLayout = {
         f("toilet", 5.4, UPPER, -3.78),
         f("bathroomSink", 6.25, UPPER, -3.95),
         f("bathroomMirror", 6.25, UPPER + 1.3, -4.09),
-        f("pottedPlant", 4.85, UPPER, -0.8),
+        // In the back corner beside the tub, below the window: never in front of the toilet.
+        f("pottedPlant", 7.45, UPPER, -3.98),
       ],
     },
     {

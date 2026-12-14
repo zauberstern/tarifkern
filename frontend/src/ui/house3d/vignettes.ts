@@ -27,7 +27,7 @@ import {
   SphereGeometry,
   Vector3,
 } from "three";
-import { ROOF_THICK, type RoomRig, rightSlope } from "./building";
+import { ROOF_THICK, type RoomRig, rightSlope, roofExtent } from "./building";
 import { bicycle } from "./furnish";
 import { ease } from "./tween";
 import type { SceneLayout } from "./types";
@@ -86,7 +86,7 @@ function roofActor(rig: RoomRig, ctx: Context): Actor {
   const up = new Vector3(0, 1, 0);
   // Resting on the tile battens (gap 0.02, height 0.06): half a tile above their tops.
   const lift = ROOF_THICK + 0.08 + 0.025;
-  const eave = (ctx.layout.width / 2 + 0.3 + 0.55) / slope.down.x;
+  const eave = (roofExtent(ctx.layout).x1 - ctx.layout.width / 2) / slope.down.x;
   const tiles: Mesh[] = [];
   const tileMat = new MeshStandardMaterial({ color: "#a4553d", roughness: 0.8 });
   for (let i = 0; i < 5; i++) {
@@ -94,8 +94,9 @@ function roofActor(rig: RoomRig, ctx: Context): Actor {
     t.castShadow = true;
     t.userData.piece = { place: rig.room.place, name: `tile-${i}` };
     t.userData.along = (ax - 1.0 + i * 0.5 - ctx.layout.width / 2) / slope.down.x;
-    // At the roof's front edge, where the resting camera sees them on the slope.
-    t.userData.z = 0.12 - (i % 2) * 0.22;
+    // Near the roof's front edge, where the resting camera sees them on the slope; turned, a
+    // tile reaches 0.27 m from its centre, so it stays that far inside the front overhang.
+    t.userData.z = roofExtent(ctx.layout).z1 - 0.27 - (i % 2) * 0.24;
     tiles.push(t);
     group.add(t);
   }

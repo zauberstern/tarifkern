@@ -4,10 +4,11 @@
  * Checked at rest (all insured) and with every danger showing (nothing insured).
  */
 import { readFileSync } from "node:fs";
-import { Box3, type Mesh, type Object3D, Vector3 } from "three";
+import { Box3, type Mesh, type Object3D, Raycaster, Vector3 } from "three";
+import { OBB } from "three/addons/math/OBB.js";
 import { describe, expect, it } from "vitest";
 import { ALTBAU, type Room } from "../src/kernel/houseLayout";
-import { buildHouse, roofSurface } from "../src/ui/house3d/building";
+import { buildHouse, RAFTER_DEPTH, roofExtent, roofSurface } from "../src/ui/house3d/building";
 import { fitCamera, orbit, VIEW } from "../src/ui/house3d/fit";
 import { furnish, furnitureFrom } from "../src/ui/house3d/furnish";
 import { actorFor } from "../src/ui/house3d/vignettes";
@@ -64,8 +65,25 @@ function vertices(piece: Piece): Vector3[] {
   return out;
 }
 
-const deepOverlap = (a: Box3, b: Box3) =>
-  (["x", "y", "z"] as const).every((k) => Math.min(a.max[k], b.max[k]) - Math.max(a.min[k], b.min[k]) > TOUCH);
+/**
+ * The visible meshes of a piece as oriented boxes, each shrunk by half the touch tolerance
+ * on every side: two of them meet only if the things overlap by more than TOUCH. Oriented,
+ * so a sloping rafter is judged by its own shape, not by the box around its diagonal.
+ */
+function solids(piece: Piece): OBB[] {
+  const out: OBB[] = [];
+  piece.object.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh || !shown(mesh)) {
+      return;
+    }
+    mesh.geometry.computeBoundingBox();
+    const obb = new OBB().fromBox3(mesh.geometry.boundingBox as Box3).applyMatrix4(mesh.matrixWorld);
+    obb.halfSize.subScalar(TOUCH / 2 + 0.001).max(new Vector3());
+    out.push(obb);
+  });
+  return out;
+}
 
 const roomOf = (place: string) => ALTBAU.rooms.find((r) => r.place === place) as Room;
 const nestedIn = (room: Room, a: string, b: string) =>
@@ -74,8 +92,9 @@ const nestedIn = (room: Room, a: string, b: string) =>
 const FLUID = new Set(["flood"]);
 /** Judged against the roof, not the room box. */
 const ON_ROOF = (name: string) => name === "chimney" || name.startsWith("tile-");
-/** The attic's things stay under the rafters, which hang this far below the roof's underside. */
-const RAFTER_DEPTH = 0.16;
+/** The roof's own timbers: under the roof's underside, everything else under the timbers. */
+const STRUCTURE = new Set(["truss", "kneewall"]);
+const pitch = (ALTBAU.roofPitchDeg * Math.PI) / 180;
 
 function clashes(pieces: Piece[]): string[] {
   const found: string[] = [];
@@ -86,7 +105,7 @@ function clashes(pieces: Piece[]): string[] {
       if (a.place !== b.place || FLUID.has(a.name) || FLUID.has(b.name) || nestedIn(roomOf(a.place), a.name, b.name)) {
         continue;
       }
-      const hit = boxes(a).some((x) => boxes(b).some((y) => deepOverlap(x, y)));
+      const hit = solids(a).some((x) => solids(b).some((y) => x.intersectsOBB(y)));
       if (hit) {
         found.push(`${a.place}: ${a.name} ∩ ${b.name}`);
       }
@@ -103,13 +122,16 @@ function strays(pieces: Piece[], ridge: number): string[] {
     }
     const room = roomOf(piece.place);
     const min = new Vector3(...room.min).subScalar(TOUCH);
-    const max = new Vector3(room.max[0], room.max[1], room.max[2]).addScalar(TOUCH);
+    // The roof's timbers, like the walls, run to the section cut at z = 0.
+    const front = STRUCTURE.has(piece.name) ? 0 : room.max[2];
+    const max = new Vector3(room.max[0], room.max[1], front).addScalar(TOUCH);
     const out = vertices(piece).some((v) => {
       if (v.x < min.x || v.x > max.x || v.z < min.z || v.z > max.z || v.y < min.y) {
         return true;
       }
       if (piece.place === "dach") {
-        return v.y > roofSurface(ALTBAU, ridge, v.x).inner - RAFTER_DEPTH + TOUCH;
+        const below = STRUCTURE.has(piece.name) ? 0 : RAFTER_DEPTH / Math.cos(pitch);
+        return v.y > roofSurface(ALTBAU, ridge, v.x).inner - below + TOUCH;
       }
       return v.y > max.y;
     });
@@ -150,6 +172,53 @@ function hidden(pieces: Piece[]): string[] {
   return [...found.values()];
 }
 
+/** The things at risk, which must show from the resting camera, not stand behind others. */
+const AT_RISK: Readonly<Record<string, readonly string[]>> = {
+  kueche: ["kitchenStove"],
+  bad: ["toilet", "bathtub", "bathroomSink"],
+  flur: ["bike"],
+  cafe: ["laptop"],
+};
+
+/** At most a tenth of the vertices of a thing at risk may be hidden behind other things in its room. */
+function covered(pieces: Piece[]): string[] {
+  const found = new Map<string, string>();
+  const ray = new Raycaster();
+  for (const aspect of [0.8, 1.6]) {
+    const { target, distance } = fitCamera(ALTBAU.bounds.min, ALTBAU.bounds.max, aspect, VIEW.fovDeg, 0.06);
+    const eye = new Vector3(...orbit(target, distance, VIEW.yaw, VIEW.pitch));
+    for (const piece of pieces) {
+      if (!(AT_RISK[piece.place] ?? []).includes(piece.name)) {
+        continue;
+      }
+      const others: Object3D[] = [];
+      for (const other of pieces) {
+        if (other !== piece && other.place === piece.place) {
+          other.object.traverse((o) => {
+            if ((o as Mesh).isMesh && shown(o)) {
+              others.push(o);
+            }
+          });
+        }
+      }
+      const points = vertices(piece);
+      const hidden = points.filter((v) => {
+        const to = v.clone().sub(eye);
+        const length = to.length();
+        ray.set(eye, to.normalize());
+        ray.far = length - 0.01;
+        return ray.intersectObjects(others, false).length > 0;
+      }).length;
+      const share = hidden / points.length;
+      const key = `${piece.place}: ${piece.name}`;
+      if (share > 0.1 && !found.has(key)) {
+        found.set(key, `${key} ${Math.round(share * 100)} % hidden behind other things at aspect ${aspect}`);
+      }
+    }
+  }
+  return [...found.values()];
+}
+
 describe.each([
   ["at rest", false],
   ["with every danger showing", true],
@@ -159,7 +228,18 @@ describe.each([
 
   it("tags every placed thing, the code-built ones included", () => {
     const names = new Set(pieces.map((p) => p.name));
-    for (const name of ["bike", "parasol", "chimney", "flood", "fire", "tile-0", "laptop", "toilet"]) {
+    for (const name of [
+      "bike",
+      "parasol",
+      "chimney",
+      "flood",
+      "fire",
+      "tile-0",
+      "laptop",
+      "toilet",
+      "truss",
+      "kneewall",
+    ]) {
       expect(names.has(name), name).toBe(true);
     }
     for (const room of ALTBAU.rooms) {
@@ -182,6 +262,10 @@ describe.each([
 
   it("hides nothing behind the side walls from the resting camera", () => {
     expect(hidden(visible)).toEqual([]);
+  });
+
+  it("shows the things at risk, not behind other things", () => {
+    expect(covered(visible)).toEqual([]);
   });
 
   it("stands the chimney on the slope and lifts it above the ridge", () => {
@@ -223,12 +307,16 @@ describe.each([
     const tiles = visible.filter((p) => p.name.startsWith("tile-"));
     // Laid (insured) tiles are part of the roof and not drawn; loose ones must show.
     expect(tiles.length).toBe(danger ? 5 : 0);
-    const pitch = (ALTBAU.roofPitchDeg * Math.PI) / 180;
+    const roof = roofExtent(ALTBAU);
     const off = tiles.flatMap((tile) => {
+      const points = vertices(tile);
       const far = Math.max(
-        ...vertices(tile).map((v) => Math.abs(v.y - roofSurface(ALTBAU, building.ridge, v.x).outer) * Math.cos(pitch)),
+        ...points.map((v) => Math.abs(v.y - roofSurface(ALTBAU, building.ridge, v.x).outer) * Math.cos(pitch)),
       );
-      return far > 0.15 ? [`${tile.name} ${far.toFixed(2)} m off the roof`] : [];
+      const problems = far > 0.15 ? [`${tile.name} ${far.toFixed(2)} m off the roof`] : [];
+      // Its whole footprint over the roof: inside the overhangs front and back, not past the eave.
+      const over = points.some((v) => v.z < roof.z0 || v.z > roof.z1 || v.x > roof.x1 || v.x < ALTBAU.width / 2);
+      return over ? [...problems, `${tile.name} hangs off the roof`] : problems;
     });
     expect(off).toEqual([]);
   });

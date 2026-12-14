@@ -370,22 +370,20 @@ export function buildHouse(layout: SceneLayout): Building {
   innerGable.position.z = back + 0.25;
   innerGable.receiveShadow = true;
   (dach?.group ?? root).add(innerGable);
-  const overhang = 0.55;
-  const eaveY = attic - overhang * Math.tan(pitch);
+  const extent = roofExtent(layout);
+  const eaveY = roofSurface(layout, ridge, extent.x0).inner;
   const top = new Vector3(w / 2, ridge, 0);
-  const sideDepth = d + 0.6;
-  const leftSide = roofSide(new Vector3(-wallT - overhang, eaveY, 0), top, sideDepth, tile, under, ink);
-  const rightSide = roofSide(top, new Vector3(w + wallT + overhang, eaveY, 0), sideDepth, tile, under, ink);
+  const leftSide = roofSide(new Vector3(extent.x0, eaveY, 0), top, extent.z1 - extent.z0, tile, under, ink);
+  const rightSide = roofSide(top, new Vector3(extent.x1, eaveY, 0), extent.z1 - extent.z0, tile, under, ink);
   for (const side of [leftSide, rightSide]) {
-    side.position.z = -d / 2;
+    side.position.z = (extent.z0 + extent.z1) / 2;
     root.add(side);
   }
   root.add(box([w / 2 - 0.12, ridge + 0.1, back - 0.3], [w / 2 + 0.12, ridge + 0.32, 0.3], cut(tile, ink)));
   // A chimney, because an Altbau has one.
   root.add(chimney(layout, ridge, stone, ink));
   if (dach !== undefined) {
-    dach.group.add(rafters(layout, ridge, dach));
-    dach.group.add(skylight(layout, ridge, dach, frame));
+    dach.group.add(roofFrame(layout, ridge, dach, ink));
   }
 
   // Ground: earth around the cellar, grass on the left, pavement and café on the right.
@@ -402,8 +400,18 @@ export function buildHouse(layout: SceneLayout): Building {
   return { root, rigs, ridge };
 }
 
+/** How deep the rafters are, measured square to the slope. */
+export const RAFTER_DEPTH = 0.2;
+
 /** Thickness of a roof slope, measured square to it. */
 export const ROOF_THICK = 0.24;
+
+/** The roof's footprint: eave to eave in x, back overhang to front overhang in z. */
+export function roofExtent(layout: SceneLayout): { x0: number; x1: number; z0: number; z1: number } {
+  const wall = 0.3;
+  const overhang = 0.55;
+  return { x0: -wall - overhang, x1: layout.width + wall + overhang, z0: -layout.depth - 0.3, z1: 0.3 };
+}
 
 /** Heights of the roof's underside and its top face at x (either slope). */
 export function roofSurface(layout: SceneLayout, ridge: number, x: number): { inner: number; outer: number } {
@@ -455,70 +463,65 @@ function chimney(layout: SceneLayout, ridge: number, stone: Material, ink: Mater
   return g;
 }
 
-/** Three timber rafter pairs with collar ties, from the cut face back, just under the roof. */
-function rafters(layout: SceneLayout, ridge: number, dach: RoomRig): Group {
+/**
+ * The attic's timber: on each side a low knee wall carrying a wall plate along the eave,
+ * and three trusses (a rafter pair with a collar tie) from the cut face back, each rafter
+ * landing on its plate and meeting its partner at the ridge.
+ */
+function roofFrame(layout: SceneLayout, ridge: number, dach: RoomRig, ink: Material): Group {
   const g = new Group();
   const wood = dach.own(standard("#8a5f40", 0.8));
+  const wall = dach.own(standard(SURFACES.dach?.wall ?? PLASTER, 0.92));
   const pitch = (layout.roofPitchDeg * Math.PI) / 180;
-  const deep = 0.16;
-  const wide = 0.1;
-  const [x0, x1] = [dach.room.min[0], dach.room.max[0]];
-  const mid = layout.width / 2;
+  const deep = RAFTER_DEPTH;
+  const wide = 0.12;
+  const plateWidth = 0.25;
+  const plateHeight = 0.14;
+  const floor = dach.room.min[1];
+  const [back, mid] = [dach.room.min[2], layout.width / 2];
+  for (const [from, sign] of [
+    [dach.room.min[0], 1],
+    [dach.room.max[0], -1],
+  ] as const) {
+    // The height of the rafter's lowest corner, where it sits on the plate.
+    const footY = roofSurface(layout, ridge, from).inner - Math.cos(pitch) * deep;
+    const [px0, px1] = sign > 0 ? [from, from + plateWidth] : [from - plateWidth, from];
+    const kneewall = new Group();
+    // The wall a little thinner than the plate it carries, set back on the room side.
+    const [wx0, wx1] = sign > 0 ? [px0, px1 - 0.05] : [px0 + 0.05, px1];
+    kneewall.add(box([wx0, floor, back], [wx1, footY - plateHeight, 0], cut(wall, ink)));
+    kneewall.add(box([px0, footY - plateHeight, back], [px1, footY, 0], cut(wood, ink)));
+    kneewall.userData.piece = { place: dach.room.place, name: "kneewall" };
+    g.add(kneewall);
+  }
   const collarY = ridge - 1.45;
-  for (const z of [-0.45, -2.0, -3.55]) {
+  for (const z of [-0.1, -2.1, back + 0.2]) {
+    const truss = new Group();
     for (const [from, sign] of [
-      [x0, 1],
-      [x1, -1],
+      [dach.room.min[0], 1],
+      [dach.room.max[0], -1],
     ] as const) {
       const length = Math.abs(mid - from) / Math.cos(pitch);
       const rafter = new Mesh(new BoxGeometry(length, deep, wide), wood);
       const inner = roofSurface(layout, ridge, (from + mid) / 2).inner;
-      // Hung under the underside: its centre a half depth below, square to the slope.
+      // Hung under the underside: its centre half a depth below, square to the slope.
       rafter.position.set(
         (from + mid) / 2 + sign * Math.sin(pitch) * (deep / 2),
         inner - Math.cos(pitch) * (deep / 2),
         z,
       );
       rafter.rotation.z = sign * pitch;
-      g.add(rafter);
+      truss.add(rafter);
     }
-    const half = (ridge - collarY) / Math.tan(pitch) - deep;
-    g.add(box([mid - half, collarY - 0.14, z - wide / 2], [mid + half, collarY, z + wide / 2], wood));
+    const half = (ridge - collarY) / Math.tan(pitch) - deep * 0.6;
+    truss.add(box([mid - half, collarY - 0.16, z - wide / 2], [mid + half, collarY, z + wide / 2], wood));
+    truss.userData.piece = { place: dach.room.place, name: "truss" };
+    g.add(truss);
   }
   g.traverse((o) => {
     o.castShadow = true;
     o.receiveShadow = true;
   });
-  return g;
-}
-
-/** A roof window in the right slope: framed, its pane glowing with the attic. */
-function skylight(layout: SceneLayout, ridge: number, dach: RoomRig, frame: Material): Group {
-  const slope = rightSlope(layout, ridge);
-  const pane = new MeshStandardMaterial({
-    color: new Color("#22314a"),
-    roughness: 0.15,
-    emissive: new Color("#ffc98a"),
-    emissiveIntensity: 0,
-  });
-  dach.glows.push(pane);
-  const g = new Group();
-  // Slope-local: x down the slope from the ridge, y out of the roof, z as the house.
-  g.position.copy(slope.top);
-  g.rotation.z = slope.angle;
-  // Between the first two rafter pairs, where the resting camera sees the slope's underside.
-  const [s0, s1, z0, z1] = [1.7, 3.2, -1.75, -0.7];
-  const t = 0.07;
-  for (const [y0, y1] of [
-    [-0.05, -0.01],
-    [ROOF_THICK + 0.05, ROOF_THICK + 0.12],
-  ] as const) {
-    g.add(box([s0, y0, z0], [s0 + t, y1, z1], frame));
-    g.add(box([s1 - t, y0, z0], [s1, y1, z1], frame));
-    g.add(box([s0, y0, z0], [s1, y1, z0 + t], frame));
-    g.add(box([s0, y0, z1 - t], [s1, y1, z1], frame));
-    g.add(box([s0 + t, y0 + 0.005, z0 + t], [s1 - t, y0 + 0.02, z1 - t], pane, false));
-  }
   return g;
 }
 
