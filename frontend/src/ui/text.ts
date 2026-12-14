@@ -173,3 +173,13 @@ export const formatDate = (iso: string): string => date.format(new Date(`${iso.s
 /** 10800 → "× 1,08" */
 export const formatFactor = (basisPoints: number): string =>
   `× ${(basisPoints / 10_000).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+
+/** One word per peril, for the notes on the house. */
+export const PERIL_SHORT: Record<string, string> = {
+  sturm_hagel: "Sturm",
+  einbruchdiebstahl: "Einbruch",
+  brand: "Brand",
+  fahrraddiebstahl: "Fahrrad",
+  leitungswasser: "Leitungswasser",
+  elementar: "Starkregen",
+};
