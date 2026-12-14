@@ -1,16 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import {
-  floorPlan,
-  HOUSE_CLAIMS,
-  OUTCOMES,
-  PLACES,
-  type PlaceId,
-  paint,
-  type Tone,
-  tally,
-  tone,
-} from "../src/kernel/house";
+import { HOUSE_CLAIMS, OUTCOMES, PLACES, paint, type Tone, tally, tone } from "../src/kernel/house";
 
 const PERILS = [
   "brand",
@@ -88,50 +78,5 @@ describe("Colour for a verdict", () => {
         },
       ),
     );
-  });
-});
-
-describe("Floor plan", () => {
-  const area = fc.integer({ min: 10, max: 1_000 });
-
-  it("gives every place a box of positive size inside the drawing", () => {
-    fc.assert(
-      fc.property(area, (sqm) => {
-        const plan = floorPlan(sqm);
-        return PLACES.every(({ id }) => {
-          const b = plan.rooms[id];
-          return b.w > 0 && b.h > 0 && b.x >= 0 && b.y >= 0 && b.x + b.w <= plan.width && b.y + b.h <= plan.height;
-        });
-      }),
-    );
-  });
-
-  it("never lets two places overlap", () => {
-    fc.assert(
-      fc.property(area, (sqm) => {
-        const rooms = Object.values(floorPlan(sqm).rooms);
-        return rooms.every((a, i) =>
-          rooms
-            .slice(i + 1)
-            .every(
-              (b) =>
-                a.x + a.w <= b.x + 1e-9 ||
-                b.x + b.w <= a.x + 1e-9 ||
-                a.y + a.h <= b.y + 1e-9 ||
-                b.y + b.h <= a.y + 1e-9,
-            ),
-        );
-      }),
-    );
-  });
-
-  it("grows with the living area and stacks roof over rooms over cellar", () => {
-    fc.assert(fc.property(area, area, (a, b) => (a <= b ? floorPlan(a).width <= floorPlan(b).width : true)));
-    const plan = floorPlan(60);
-    const above = (upper: PlaceId, lower: PlaceId) =>
-      plan.rooms[upper].y + plan.rooms[upper].h <= plan.rooms[lower].y + 1e-9;
-    expect(above("dach", "kueche")).toBe(true);
-    expect(above("bad", "keller")).toBe(true);
-    expect(plan.rooms.cafe.x).toBeGreaterThanOrEqual(plan.houseWidth);
   });
 });

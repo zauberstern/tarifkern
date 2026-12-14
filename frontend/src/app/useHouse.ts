@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { HOUSE_CLAIMS, type PlaceId, paint } from "../kernel/house";
+import { type CoverDiff, defaultRival, diff, type TariffCover } from "../kernel/houseCompare";
 import { ApiProblem } from "../transport/api";
 import { assessClaim, assessScenarios, type ScenarioVerdict, type Verdict } from "../transport/clauses";
 import type { Quote, RiskPayload } from "../transport/quoteSearch";
@@ -11,6 +12,8 @@ type Batch = Record<string, Record<string, ScenarioVerdict>>;
 /**
  * The house for a finished Hausrat comparison: one batch colours all places for every
  * tariff; opening a place asks the single verdict, which the server puts on the record.
+ * Two tariffs are in play: yours (base) and the one compared with it (rival, by default
+ * the cheapest that pays at least as much everywhere); the house shows one at a time.
  */
 export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: boolean) {
   const { sum, area, deductible } = risk;
@@ -21,7 +24,10 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
   );
   const [batch, setBatch] = useState<Batch | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tariffId, setTariffId] = useState<string | null>(null);
+  const [baseId, setBaseId] = useState<string | null>(null);
+  /** undefined: follow the default rival; null: compare with nothing. */
+  const [rivalId, setRivalId] = useState<string | null | undefined>(undefined);
+  const [showing, setShowing] = useState<"base" | "rival">("base");
   const [place, setPlace] = useState<PlaceId | null>(null);
   const [verdict, setVerdict] = useState<Verdict | null>(null);
   const [asking, setAsking] = useState(false);
@@ -48,8 +54,29 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
     };
   }, [tariffKey, sum, area, deductible]);
 
-  const shown = tariffId !== null && tariffIds.includes(tariffId) ? tariffId : (tariffIds[0] ?? null);
+  const base = baseId !== null && tariffIds.includes(baseId) ? baseId : (tariffIds[0] ?? null);
+  const covers = useMemo<TariffCover[]>(
+    () =>
+      batch === null
+        ? []
+        : quotes.map((q) => ({ id: q.tariffId, grossCents: q.grossCents, places: paint(batch[q.tariffId]) })),
+    [batch, quotes],
+  );
+  const cover = (id: string | null) => covers.find((c) => c.id === id);
+  const rival =
+    rivalId === undefined
+      ? base === null || covers.length === 0
+        ? null
+        : defaultRival(base, covers)
+      : rivalId !== null && rivalId !== base && tariffIds.includes(rivalId)
+        ? rivalId
+        : null;
+  const shown = showing === "rival" && rival !== null ? rival : base;
   const painted = paint(shown === null ? undefined : batch?.[shown]);
+  const baseCover = cover(base);
+  const rivalCover = cover(rival);
+  const compare: CoverDiff | null =
+    baseCover === undefined || rivalCover === undefined ? null : diff(baseCover, rivalCover);
 
   const open = (next: PlaceId, forTariff: string | null = shown) => {
     // Another tariff for the same room keeps the old answer up until the new one is in,
@@ -82,25 +109,54 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
       )
       .finally(() => setAsking(false));
   };
-  const chooseTariff = (next: string) => {
-    setTariffId(next);
+  const reask = (tariff: string | null) => {
     if (place !== null) {
-      open(place, next);
+      open(place, tariff);
     }
   };
+  const chooseBase = (next: string) => {
+    setBaseId(next);
+    setRivalId(undefined);
+    setShowing("base");
+    reask(next);
+  };
+  const chooseRival = (next: string | null) => {
+    setRivalId(next);
+    if (showing === "rival") {
+      reask(next ?? base);
+    }
+  };
+  const toggle = () => {
+    const next = showing === "base" && rival !== null ? "rival" : "base";
+    setShowing(next);
+    reask(next === "rival" ? rival : base);
+  };
+  const clear = useCallback(() => {
+    setPlace(null);
+    setVerdict(null);
+    setProblem(null);
+  }, []);
 
   return {
     enabled,
     ready: batch !== null,
     failed,
     tariffIds,
+    base,
+    rival,
+    showing: shown === rival && rival !== null && showing === "rival" ? ("rival" as const) : ("base" as const),
+    /** The tariff the house shows now. */
     tariffId: shown,
     painted,
+    compare,
     place,
     verdict,
     asking,
     problem,
     open,
-    chooseTariff,
+    chooseBase,
+    chooseRival,
+    toggle,
+    clear,
   };
 }

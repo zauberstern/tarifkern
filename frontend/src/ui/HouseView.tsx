@@ -1,10 +1,7 @@
-import type { ReactNode } from "react";
-import { fieldInput } from "./Shell";
+import { type ReactNode, useEffect } from "react";
 import { type ProverVerdict, VerdictCard } from "./VerdictCard";
 
 export type HouseTone = "good" | "wait" | "bad" | "none";
-export type HouseBox = { x: number; y: number; w: number; h: number };
-export type HousePlan = { width: number; height: number; houseWidth: number; rooms: Record<string, HouseBox> };
 export type HousePlace = {
   id: string;
   label: string;
@@ -13,32 +10,25 @@ export type HousePlace = {
   /** What the tariff does for this claim, in words; null while unknown. */
   verdictText: string | null;
 };
-export type HouseTariff = { id: string; label: string };
 
 type Props = {
   status: "waiting" | "loading" | "ready" | "failed";
-  plan: HousePlan;
   places: readonly HousePlace[];
-  tariffs: readonly HouseTariff[];
-  tariffId: string | null;
-  onTariff: (id: string) => void;
+  /** The tariff pickers and the compare line. */
+  compare: ReactNode;
   selected: string | null;
   onSelect: (id: string) => void;
+  /** Back to the whole house: the "Ganzes Haus" button and Escape. */
+  onClear: () => void;
   verdict: ProverVerdict | null;
   asking: boolean;
   problem: string | null;
-  /** Drawn instead of the floor plan when given (the 3D scene); the buttons stay either way. */
-  scene?: ReactNode;
+  /** The house itself (the 3D scene, or stills without WebGL); the buttons carry everything either way. */
+  scene: ReactNode;
   /** Below the verdict: the simulated year. */
   after?: ReactNode;
 };
 
-const FILL: Record<HouseTone, string> = {
-  good: "fill-good/25",
-  wait: "fill-wait/30",
-  bad: "fill-bad/25",
-  none: "fill-line/40",
-};
 const DOT: Record<HouseTone, string> = {
   good: "bg-good",
   wait: "bg-wait",
@@ -52,73 +42,13 @@ const LEGEND: [HouseTone, string][] = [
   ["none", "offen"],
 ];
 
-/** The cross-section: roof, rooms, cellar, café. Pure decoration; the buttons below carry everything. */
-export function FloorPlanDrawing({
-  plan,
-  places,
-  selected,
-}: {
-  plan: HousePlan;
-  places: readonly HousePlace[];
-  selected: string | null;
-}) {
-  const pad = 0.4;
-  return (
-    <svg
-      aria-hidden="true"
-      data-testid="house-plan"
-      viewBox={`${-pad} ${-pad} ${plan.width + 2 * pad} ${plan.height + 2 * pad}`}
-      className="h-auto w-full"
-    >
-      {places.map((place) => {
-        const box = plan.rooms[place.id];
-        if (box === undefined) {
-          return null;
-        }
-        const roof = place.id === "dach";
-        const shape = roof
-          ? `${box.x},${box.y + box.h} ${box.x + box.w / 2},${box.y} ${box.x + box.w},${box.y + box.h}`
-          : `${box.x},${box.y} ${box.x + box.w},${box.y} ${box.x + box.w},${box.y + box.h} ${box.x},${box.y + box.h}`;
-        return (
-          <g key={place.id} data-place={place.id} data-tone={place.tone}>
-            <polygon
-              points={shape}
-              className={`${FILL[place.tone]} stroke-ink transition-[fill] duration-300 motion-reduce:transition-none`}
-              strokeWidth={selected === place.id ? 0.12 : 0.04}
-            />
-            <text
-              x={box.x + box.w / 2}
-              y={box.y + box.h * (roof ? 0.72 : 0.55)}
-              textAnchor="middle"
-              className="fill-ink"
-              fontSize={0.42}
-            >
-              {place.label}
-            </text>
-          </g>
-        );
-      })}
-      <line
-        x1={-pad}
-        x2={plan.width + pad}
-        y1={plan.height - 2.4}
-        y2={plan.height - 2.4}
-        className="stroke-muted"
-        strokeWidth={0.05}
-      />
-    </svg>
-  );
-}
-
 export function HouseView({
   status,
-  plan,
   places,
-  tariffs,
-  tariffId,
-  onTariff,
+  compare,
   selected,
   onSelect,
+  onClear,
   verdict,
   asking,
   problem,
@@ -126,6 +56,19 @@ export function HouseView({
   after,
 }: Props) {
   const open = places.find((p) => p.id === selected) ?? null;
+  const focused = open !== null;
+  useEffect(() => {
+    if (!focused) {
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClear();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [focused, onClear]);
   const counts = { good: 0, wait: 0, bad: 0, none: 0 };
   for (const place of places) {
     counts[place.tone] += 1;
@@ -149,30 +92,20 @@ export function HouseView({
         </p>
       ) : (
         <>
-          <div className="mt-5 max-w-md">
-            <label htmlFor="house-tariff" className="text-sm font-medium">
-              Tarif
-            </label>
-            <select
-              id="house-tariff"
-              value={tariffId ?? ""}
-              onChange={(e) => onTariff(e.target.value)}
-              className={`${fieldInput} mt-1`}
-            >
-              {tariffs.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          {compare}
 
-          <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <div>
-              <div className="aspect-[16/10] w-full overflow-hidden rounded-lg border border-line bg-card p-2">
-                {scene ?? <FloorPlanDrawing plan={plan} places={places} selected={selected} />}
-              </div>
-              <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label="Farben">
+          <div className="mt-6">
+            {/* Reserved before the scene arrives, so nothing below moves when it does. */}
+            <div className="relative aspect-[4/5] w-full overflow-hidden rounded-lg border border-line bg-[#1a2438] sm:aspect-[16/10]">
+              {scene}
+            </div>
+            <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+              <p className="text-sm" data-testid="house-tally" aria-live="polite">
+                {status === "loading"
+                  ? "Bedingungen werden geprüft …"
+                  : `${counts.good} von ${places.length} Schäden bezahlt, ${counts.wait} begrenzt oder mit möglicher Kürzung, ${counts.bad} nicht versichert.`}
+              </p>
+              <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label="Farben">
                 {LEGEND.map(([tone, text]) => (
                   <li key={tone} className="flex items-center gap-1.5">
                     <span className={`inline-block size-2.5 rounded-full ${DOT[tone]}`} aria-hidden="true" />
@@ -180,36 +113,28 @@ export function HouseView({
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-sm" data-testid="house-tally" aria-live="polite">
-                {status === "loading"
-                  ? "Bedingungen werden geprüft …"
-                  : `${counts.good} von ${places.length} Schäden bezahlt, ${counts.wait} begrenzt oder mit möglicher Kürzung, ${counts.bad} nicht versichert.`}
-              </p>
             </div>
-
-            <div>
-              <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1" aria-label="Orte im Haus">
-                {places.map((place) => (
-                  <li key={place.id}>
-                    <button
-                      type="button"
-                      data-testid="house-place"
-                      data-place={place.id}
-                      data-tone={place.tone}
-                      aria-pressed={selected === place.id}
-                      onClick={() => onSelect(place.id)}
-                      className="flex min-h-14 w-full items-center gap-3 rounded-md border border-line bg-card px-3 py-2 text-left text-sm hover:border-ink aria-pressed:border-ink aria-pressed:ring-1 aria-pressed:ring-ink"
-                    >
-                      <span className={`size-3 shrink-0 rounded-full ${DOT[place.tone]}`} aria-hidden="true" />
-                      <span>
-                        <span className="font-medium">{place.label}</span>
-                        <span className="text-muted">: {place.verdictText ?? "wird geprüft"}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label="Orte im Haus">
+              {places.map((place) => (
+                <li key={place.id}>
+                  <button
+                    type="button"
+                    data-testid="house-place"
+                    data-place={place.id}
+                    data-tone={place.tone}
+                    aria-pressed={selected === place.id}
+                    onClick={() => onSelect(place.id)}
+                    className="flex min-h-14 w-full items-center gap-3 rounded-md border border-line bg-card px-3 py-2 text-left text-sm hover:border-ink aria-pressed:border-ink aria-pressed:ring-1 aria-pressed:ring-ink"
+                  >
+                    <span className={`size-3 shrink-0 rounded-full ${DOT[place.tone]}`} aria-hidden="true" />
+                    <span>
+                      <span className="font-medium">{place.label}</span>
+                      <span className="text-muted">: {place.verdictText ?? "wird geprüft"}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
 
           {/* A fixed height: answers of different length never move what follows. */}
@@ -223,9 +148,18 @@ export function HouseView({
           >
             {open === null ? null : (
               <>
-                <p className="text-sm">
-                  <span className="font-medium">{open.label}.</span> {open.scenario}
-                </p>
+                <div className="flex items-start justify-between gap-3">
+                  <p className="text-sm">
+                    <span className="font-medium">{open.label}.</span> {open.scenario}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onClear}
+                    className="min-h-9 shrink-0 rounded-md border border-line px-3 text-sm hover:border-ink"
+                  >
+                    Ganzes Haus
+                  </button>
+                </div>
                 {asking ? <p className="mt-2 text-sm text-muted">Bedingungen werden geprüft …</p> : null}
                 {problem === null ? null : <p className="mt-2 text-sm text-bad">{problem}</p>}
                 {verdict === null ? null : (

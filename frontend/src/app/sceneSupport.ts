@@ -1,9 +1,9 @@
 /**
- * Whether the 3D house may load: not when the person asked for less motion, and not
- * without WebGL. Everything it shows is also in the 2D plan and the buttons.
+ * Whether the 3D house can draw: it needs WebGL2. With less motion asked for it still
+ * draws, only without moving (see prefersCalm). Without it the house shows stills.
  */
 export function canShowScene(): boolean {
-  if (typeof window === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  if (typeof window === "undefined") {
     return false;
   }
   try {

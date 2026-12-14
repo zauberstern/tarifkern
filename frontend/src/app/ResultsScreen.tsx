@@ -1,19 +1,21 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router";
-import { floorPlan, PLACES, type PlaceId } from "../kernel/house";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { PLACES, type PlaceId } from "../kernel/house";
 import { ALTBAU } from "../kernel/houseLayout";
 import { reportAdvisory } from "../transport/advisory";
 import { type ChaosState, fetchChaos, setChaos } from "../transport/chaos";
 import type { Quote, RiskPayload } from "../transport/quoteSearch";
 import { ChaosDrawer } from "../ui/ChaosDrawer";
 import { formatCents } from "../ui/format";
-import { FloorPlanDrawing, type HousePlace, HouseView } from "../ui/HouseView";
+import { compareLine, HouseCompare } from "../ui/HouseCompare";
+import { type HousePlace, HouseView } from "../ui/HouseView";
 import { HouseYears } from "../ui/HouseYears";
 import { QuoteList, type SortKey } from "../ui/QuoteList";
 import { SceneBoundary } from "../ui/SceneBoundary";
 import { buttonQuiet, PageTitle } from "../ui/Shell";
 import { CARRIER, TIER } from "../ui/text";
 import { OUTCOME } from "../ui/VerdictCard";
+import { type View, ViewSwitch } from "../ui/ViewSwitch";
 import { toQuoteViews } from "./quoteViews";
 import { describeRisk } from "./riskText";
 import { canShowScene, prefersCalm } from "./sceneSupport";
@@ -66,7 +68,26 @@ function Results({ risk }: { risk: RiskPayload }) {
   const [calm] = useState(prefersCalm);
   const shownQuote = search.quotes.find((q) => q.tariffId === house.tariffId);
   const years = useHouseYears(risk, shownQuote, house.enabled, calm);
-  const plan = useMemo(() => floorPlan(risk.area), [risk.area]);
+  const [params, setParams] = useSearchParams();
+  const hasHouse = risk.line === "hausrat" && search.phase !== "failed";
+  const view: View = hasHouse && params.get("ansicht") === "haus" ? "haus" : "liste";
+  const setView = (next: View) =>
+    setParams((current) => {
+      const updated = new URLSearchParams(current);
+      if (next === "haus") {
+        updated.set("ansicht", "haus");
+      } else {
+        updated.delete("ansicht");
+      }
+      return updated;
+    });
+  const labels = Object.fromEntries(PLACES.map((p) => [p.id, p.label]));
+  const tariffLabel = (id: string) => {
+    const quote = search.quotes.find((q) => q.tariffId === id);
+    return quote === undefined
+      ? id
+      : `${quote.carrierName} ${TIER[quote.tier] ?? quote.tier} · ${formatCents(quote.grossCents)}`;
+  };
   const places: HousePlace[] = PLACES.map((place) => {
     const painted = house.painted[place.id];
     const title = painted.outcome === null ? null : (OUTCOME[painted.outcome]?.title ?? painted.outcome);
@@ -113,6 +134,8 @@ function Results({ risk }: { risk: RiskPayload }) {
         )}
       </p>
 
+      {hasHouse ? <ViewSwitch value={view} onChange={setView} /> : null}
+
       {search.phase === "failed" ? (
         <div role="alert" className="mt-8 rounded-lg border border-bad/40 bg-bad/8 px-4 py-3 text-sm">
           <p className="text-bad">{search.error ?? "Unbekannter Fehler"}</p>
@@ -120,7 +143,7 @@ function Results({ risk }: { risk: RiskPayload }) {
             Erneut versuchen
           </button>
         </div>
-      ) : (
+      ) : view === "haus" ? null : (
         <QuoteList
           quotes={toQuoteViews(search.quotes, sort, onlyBest)}
           expected={EXPECTED_QUOTES}
@@ -134,25 +157,25 @@ function Results({ risk }: { risk: RiskPayload }) {
         />
       )}
 
-      {risk.line !== "hausrat" || search.phase === "failed" ? null : (
+      {view !== "haus" ? null : (
         <HouseView
           status={!house.enabled ? "waiting" : house.failed ? "failed" : house.ready ? "ready" : "loading"}
-          plan={plan}
           places={places}
-          tariffs={house.tariffIds.map((id) => {
-            const quote = search.quotes.find((q) => q.tariffId === id);
-            return {
-              id,
-              label:
-                quote === undefined
-                  ? id
-                  : `${quote.carrierName} ${TIER[quote.tier] ?? quote.tier} · ${formatCents(quote.grossCents)} im Jahr`,
-            };
-          })}
-          tariffId={house.tariffId}
-          onTariff={house.chooseTariff}
+          compare={
+            <HouseCompare
+              tariffs={house.tariffIds.map((id) => ({ id, label: tariffLabel(id) }))}
+              base={house.base}
+              rival={house.rival}
+              showing={house.showing}
+              line={house.ready ? compareLine(house.compare, labels, formatCents) : ""}
+              onBase={house.chooseBase}
+              onRival={house.chooseRival}
+              onToggle={house.toggle}
+            />
+          }
           selected={house.place}
           onSelect={openPlace}
+          onClear={house.clear}
           verdict={house.verdict}
           asking={house.asking}
           problem={house.problem}
@@ -177,14 +200,14 @@ function Results({ risk }: { risk: RiskPayload }) {
             />
           }
           scene={
-            scene && house.ready ? (
-              <SceneBoundary fallback={<FloorPlanDrawing plan={plan} places={places} selected={house.place} />}>
-                <Suspense fallback={<FloorPlanDrawing plan={plan} places={places} selected={house.place} />}>
+            !house.ready ? null : scene ? (
+              <SceneBoundary fallback={<NoScene />}>
+                <Suspense fallback={null}>
                   <HouseScene
                     layout={ALTBAU}
                     order={PLACES.map((p) => p.id)}
                     tones={Object.fromEntries(places.map((p) => [p.id, p.tone]))}
-                    labels={Object.fromEntries(places.map((p) => [p.id, p.label]))}
+                    labels={labels}
                     focus={house.place}
                     play={years.pulse === null ? null : { place: years.pulse, at: years.shownYears }}
                     calm={calm}
@@ -193,7 +216,9 @@ function Results({ risk }: { risk: RiskPayload }) {
                   />
                 </Suspense>
               </SceneBoundary>
-            ) : undefined
+            ) : (
+              <NoScene />
+            )
           }
         />
       )}
@@ -209,5 +234,14 @@ function Results({ risk }: { risk: RiskPayload }) {
         />
       )}
     </>
+  );
+}
+
+/** Until the stills exist: the room buttons say everything the picture would. */
+function NoScene() {
+  return (
+    <p className="flex h-full items-center justify-center p-6 text-center text-sm text-[#e8e2d6]">
+      Das Bild des Hauses lässt sich hier nicht zeigen. Die Räume daneben sagen dasselbe.
+    </p>
   );
 }

@@ -1,8 +1,8 @@
 /**
  * "Das Haus": seven places in and around a home, each with one described claim.
  * The server decides every verdict (rules and verified citations); this module only
- * says which claim belongs to which place, which colour a verdict gets, and where
- * each place sits in the drawing. No coverage logic lives here.
+ * says which claim belongs to which place, and which colour a verdict gets.
+ * No coverage logic lives here.
  */
 
 export type PlaceId = "dach" | "terrasse" | "kueche" | "flur" | "bad" | "keller" | "cafe";
@@ -86,44 +86,4 @@ export function tally(painted: Readonly<Record<PlaceId, Painted>>): Record<Tone,
     counts[painted[id].tone] += 1;
   }
   return counts;
-}
-
-export type Box = { x: number; y: number; w: number; h: number };
-export type FloorPlan = {
-  /** Metres; y grows downwards. */
-  width: number;
-  height: number;
-  houseWidth: number;
-  rooms: Record<PlaceId, Box>;
-};
-
-const ROOF = 2.4;
-const STOREY = 2.8;
-const CELLAR = 2.4;
-const GAP = 1.5;
-const CAFE = 4;
-/** Share of the storey's width, left to right. */
-const ROW: readonly [PlaceId, number][] = [
-  ["terrasse", 0.34],
-  ["kueche", 0.24],
-  ["flur", 0.16],
-  ["bad", 0.26],
-];
-
-/**
- * A cross-section of the home: roof, one storey, cellar, and a café beside it. The
- * width follows the living area (the style is fixed), so a bigger flat looks bigger.
- */
-export function floorPlan(livingAreaSqm: number): FloorPlan {
-  const houseWidth = Math.max(6, 1.3 * Math.sqrt(Math.max(1, livingAreaSqm)));
-  const rooms = {} as Record<PlaceId, Box>;
-  rooms.dach = { x: 0, y: 0, w: houseWidth, h: ROOF };
-  let x = 0;
-  for (const [id, share] of ROW) {
-    rooms[id] = { x, y: ROOF, w: houseWidth * share, h: STOREY };
-    x += houseWidth * share;
-  }
-  rooms.keller = { x: 0, y: ROOF + STOREY, w: houseWidth, h: CELLAR };
-  rooms.cafe = { x: houseWidth + GAP, y: ROOF, w: CAFE, h: STOREY };
-  return { width: houseWidth + GAP + CAFE, height: ROOF + STOREY + CELLAR, houseWidth, rooms };
 }

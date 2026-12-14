@@ -86,11 +86,21 @@ describe("defaultRival", () => {
 
 describe("diff", () => {
   it("names the rooms that improve, in house order, and the price difference", () => {
-    expect(diff(basis, komfort)).toEqual({ improved: ["kueche", "flur", "keller"], worsened: [], deltaCents: 3120 });
+    expect(diff(basis, komfort)).toEqual({
+      improved: ["kueche", "flur", "keller"],
+      full: ["kueche", "keller"],
+      worsened: [],
+      deltaCents: 3120,
+    });
   });
 
   it("names the rooms that get worse", () => {
-    expect(diff(komfort, basis)).toEqual({ improved: [], worsened: ["kueche", "flur", "keller"], deltaCents: -3120 });
+    expect(diff(komfort, basis)).toEqual({
+      improved: [],
+      full: [],
+      worsened: ["kueche", "flur", "keller"],
+      deltaCents: -3120,
+    });
   });
 });
 

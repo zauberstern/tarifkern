@@ -6,7 +6,8 @@
 import { type Painted, PLACES, type PlaceId } from "./house";
 
 export type TariffCover = { id: string; grossCents: number; places: Record<PlaceId, Painted> };
-export type CoverDiff = { improved: PlaceId[]; worsened: PlaceId[]; deltaCents: number };
+/** improved: score rises; full: of those, the rival pays in full (score 2). */
+export type CoverDiff = { improved: PlaceId[]; full: PlaceId[]; worsened: PlaceId[]; deltaCents: number };
 
 /** Paid as claimed 2, paid with a limit or a possible cut 1, anything else 0. */
 export function score(outcome: string | null): 0 | 1 | 2 {
@@ -44,6 +45,7 @@ export function defaultRival(base: string, tariffs: readonly TariffCover[]): str
 export function diff(base: TariffCover, rival: TariffCover): CoverDiff {
   return {
     improved: PLACES.filter(({ id }) => at(rival, id) > at(base, id)).map(({ id }) => id),
+    full: PLACES.filter(({ id }) => at(rival, id) > at(base, id) && at(rival, id) === 2).map(({ id }) => id),
     worsened: PLACES.filter(({ id }) => at(rival, id) < at(base, id)).map(({ id }) => id),
     deltaCents: rival.grossCents - base.grossCents,
   };

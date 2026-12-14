@@ -10,7 +10,7 @@ import {
   HalfFloatType,
   type Material,
   type Mesh,
-  PCFSoftShadowMap,
+  PCFShadowMap,
   PerspectiveCamera,
   PMREMGenerator,
   Scene,
@@ -76,7 +76,7 @@ export class Stage {
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = AgXToneMapping ?? ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1;
-    this.renderer.shadowMap.type = PCFSoftShadowMap;
+    this.renderer.shadowMap.type = PCFShadowMap;
     this.scene.background = duskBackdrop();
 
     const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: QUALITY[quality].samples });

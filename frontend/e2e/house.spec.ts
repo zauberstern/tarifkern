@@ -1,18 +1,38 @@
 import { expect, type Page, test } from "@playwright/test";
 import { COMPLETE, expectSound, fillIntake, randomSumEuro, watch } from "./support";
 
-/** A finished Hausrat comparison for 60 m² in Frankfurt; the house sits below the list. */
+/** A finished Hausrat comparison for 60 m² in Frankfurt, then the switch to "Ihr Zuhause". */
 async function compare(page: Page): Promise<void> {
   await page.goto("/");
   await fillIntake(page, 60, randomSumEuro());
   await page.getByRole("button", { name: "Tarife vergleichen" }).click();
   await expect(page.getByTestId("quote-progress")).toContainText(COMPLETE);
+  await page.getByTestId("view-switch").getByRole("button", { name: "Ihr Zuhause" }).click();
+  await expect(page).toHaveURL(/ansicht=haus/);
   await expect(page.getByTestId("house-tally")).toContainText("von 7 Schäden bezahlt");
 }
 
 const place = (page: Page, id: string) => page.locator(`[data-testid=house-place][data-place=${id}]`);
 
-test("the house shows what a tariff pays, room by room, and each room proves it", async ({ page }) => {
+/** Frames drawn so far, once the count has stopped changing for half a second. */
+async function framesAtRest(page: Page): Promise<number> {
+  const scene = page.getByTestId("house-scene");
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const now = Number(await scene.getAttribute("data-frames"));
+        const still = now === last;
+        last = now;
+        return still;
+      },
+      { intervals: [500], timeout: 15_000 },
+    )
+    .toBe(true);
+  return last;
+}
+
+test("the house shows what a better tariff buys, room by room, and each room proves it", async ({ page }) => {
   const { errors, layoutShift } = await watch(page);
   const verdictRequests: { url: string; session: string | undefined }[] = [];
   page.on("request", (request) => {
@@ -21,18 +41,27 @@ test("the house shows what a tariff pays, room by room, and each room proves it"
     }
   });
   await compare(page);
-  const house = page.getByTestId("house");
+  // List or house, never both: choosing happens in the list.
+  await expect(page.getByTestId("quote-row")).toHaveCount(0);
 
-  // Basis has no natural-hazard cover and no bicycle theft; Komfort has both.
-  await house.getByLabel("Tarif").selectOption("nordlicht-hausrat-basis");
+  // Basis has no natural-hazard cover and no bicycle theft; it is compared with a tariff that pays more.
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  await expect(page.locator("#house-rival")).not.toHaveValue("");
+  await page.locator("#house-rival").selectOption("nordlicht-hausrat-komfort");
+  const line = page.getByTestId("compare-line");
+  await expect(line).toContainText(/^\+\d+,\d{2}\s€ im Jahr: /);
+  await expect(line).toContainText("Keller");
   await expect(place(page, "keller")).toHaveAttribute("data-tone", "bad");
   await expect(place(page, "keller")).toContainText("Nicht versichert");
-  await expect(place(page, "flur")).toHaveAttribute("data-tone", "bad");
-  await expect(place(page, "kueche")).toHaveAttribute("data-tone", "wait");
-  await house.getByLabel("Tarif").selectOption("nordlicht-hausrat-komfort");
+  await expect(page.getByTestId("house-scene")).toHaveAttribute("data-tones", /keller:bad/);
+
+  // The toggle lights the house as the other tariff would.
+  const toggle = page.getByTestId("compare-toggle");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(place(page, "keller")).toHaveAttribute("data-tone", "good");
   await expect(place(page, "kueche")).toHaveAttribute("data-tone", "good");
-  await expect(place(page, "flur")).toHaveAttribute("data-tone", /good|wait/);
+  await expect(page.getByTestId("house-scene")).toHaveAttribute("data-tones", /keller:good/);
 
   // A room opens the proof: the verdict with the verbatim sentence, on the advisory record.
   await place(page, "keller").click();
@@ -41,41 +70,76 @@ test("the house shows what a tariff pays, room by room, and each room proves it"
   await expect(proof).toContainText("Starkregen flutet den Keller");
   await expect(proof.getByTestId("verdict")).toHaveAttribute("data-outcome", "COVERED");
   await expect(proof.getByTestId("citation").first()).toBeVisible();
-  // Switching the tariff re-asks for the open room.
-  await house.getByLabel("Tarif").selectOption("nordlicht-hausrat-basis");
+  // Back to your tariff: the open room is asked again.
+  await toggle.click();
   await expect(proof.getByTestId("verdict")).toHaveAttribute("data-outcome", "NOT_COVERED");
+  // Escape returns to the whole house.
+  await page.keyboard.press("Escape");
+  await expect(place(page, "keller")).toHaveAttribute("aria-pressed", "false");
 
   const singles = verdictRequests.filter((r) => !r.url.endsWith("verdicts:batch"));
   expect(singles.length).toBeGreaterThanOrEqual(2);
   expect(singles.every((r) => typeof r.session === "string" && r.session.length > 0)).toBe(true);
   expect(verdictRequests.some((r) => r.url.endsWith("verdicts:batch"))).toBe(true);
 
-  // With motion allowed and WebGL present, the 3D model replaces the drawing, painted the same.
-  await expect(page.getByTestId("house-scene").locator("canvas")).toBeVisible();
-  await expect(page.getByTestId("house-scene")).toHaveAttribute("data-tones", /keller:bad/);
+  // Drawn on demand: nothing is drawn while nothing moves.
+  const scene = page.getByTestId("house-scene");
+  await expect(scene).toHaveAttribute("data-ready", "true");
+  const before = await framesAtRest(page);
+  await page.waitForTimeout(1_500);
+  expect(Number(await scene.getAttribute("data-frames"))).toBe(before);
 
   await expectSound(page, "house");
   expect(await layoutShift(), "cumulative layout shift").toBeLessThanOrEqual(0.01);
   expect(errors).toEqual([]);
 });
 
+test("on a phone, a swipe on the house scrolls the page and a tap opens a room", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone-390", "touch only");
+  const { errors } = await watch(page);
+  await compare(page);
+  const scene = page.getByTestId("house-scene");
+  await expect(scene).toHaveAttribute("data-ready", "true");
+  await scene.scrollIntoViewIfNeeded();
+  const box = await scene.boundingBox();
+  if (box === null) {
+    throw new Error("the scene has no box");
+  }
+
+  const before = await page.evaluate(() => window.scrollY);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.synthesizeScrollGesture", {
+    x: Math.round(box.x + box.width / 2),
+    y: Math.round(box.y + box.height * 0.6),
+    yDistance: -200,
+    gestureSourceType: "touch",
+    speed: 800,
+  });
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+
+  // A tap just under the cellar's label lands in the cellar.
+  await scene.scrollIntoViewIfNeeded();
+  const label = await scene.locator("[data-label=keller]").boundingBox();
+  if (label === null) {
+    throw new Error("the cellar has no label");
+  }
+  await page.touchscreen.tap(label.x + label.width / 2, label.y + label.height + 18);
+  await expect(place(page, "keller")).toHaveAttribute("aria-pressed", "true");
+  expect(errors).toEqual([]);
+});
+
 test.describe("with reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 
-  test("the house is a flat plan, and ten years are shown at once, replayable by their seed", async ({ page }) => {
+  test("the house stands still, and ten years are shown at once, replayable by their seed", async ({ page }) => {
     const { errors } = await watch(page);
     await compare(page);
-    await expect(page.getByTestId("house-plan")).toBeVisible();
-    await expect(page.getByTestId("house-scene")).toHaveCount(0);
-    await expect(page.locator("[data-testid=house-plan] [data-place=keller]")).toHaveAttribute(
-      "data-tone",
-      /good|wait|bad/,
-    );
+    await expect(page.getByTestId("house-scene")).toHaveAttribute("data-tones", /keller:(good|wait|bad)/);
 
     // The seed sits in the address; this one has a stolen bicycle and a burst pipe.
-    await page.goto("/vergleich?jahre=5");
+    await page.goto("/vergleich?jahre=5&ansicht=haus");
     await expect(page.getByTestId("house-tally")).toContainText("von 7 Schäden bezahlt");
-    await page.getByTestId("house").getByLabel("Tarif").selectOption("nordlicht-hausrat-basis");
+    await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
     const years = page.getByTestId("house-years");
     await expect(years.getByTestId("years-seed")).toHaveText("Startwert 5");
     await years.getByRole("button", { name: "Abspielen" }).click();
@@ -88,7 +152,7 @@ test.describe("with reduced motion", () => {
     await expect(years.getByTestId("years-landscape")).toContainText("im Mittel");
 
     // Komfort insures bicycles: the same year, paid differently.
-    await page.getByTestId("house").getByLabel("Tarif").selectOption("nordlicht-hausrat-komfort");
+    await page.locator("#house-base").selectOption("nordlicht-hausrat-komfort");
     await expect(events.nth(0)).not.toContainText("Nicht versichert");
 
     // Another run changes the address, so it can be shared and replayed.
