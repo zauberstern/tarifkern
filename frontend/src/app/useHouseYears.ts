@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { PlaceId } from "../kernel/house";
+import { type LedgerColumn, ledger } from "../kernel/houseLedger";
+import { householdValueCents } from "../kernel/houseStake";
 import {
-  EVENT_SLOTS,
+  chunk,
   eventClaims,
   houseYearPerils,
   PERIL_PLACE,
@@ -15,25 +17,37 @@ import {
 } from "../kernel/houseYears";
 import { type ClaimEvent, loadKernel, simulateYears } from "../kernel/kernel";
 import { FLAT, type ModelPeril, PATHS, SEED, stressed } from "../kernel/lossModel";
-import { assessScenarios } from "../transport/clauses";
+import { assessScenarios, type ScenarioClaim, type ScenarioVerdict } from "../transport/clauses";
 import type { Quote, RiskPayload } from "../transport/quoteSearch";
 import { fetchPlzFacts } from "../transport/reference";
+import { latestOnly } from "./latestOnly";
 
 /** Shown and used when the address names no seed. */
 export const DEFAULT_SEED = 20_261_214n;
 const YEAR_MS = 3_000;
 
+type Verdicts = Record<string, { outcome: string; payoutCents: number }>;
 type Run = { perils: ModelPeril[]; events: ClaimEvent[]; central: ClaimEvent[]; stressed: ClaimEvent[] };
 
 /**
  * Ten simulated years for this household, played back on the house for the tariff shown.
  * The seed lives in the address (`?jahre=`), so a run can be shared and replays exactly.
+ * Every event is priced for the shown tariff `quote` and for `rival` (the other tariff in
+ * play, or null), in batches of seven. Events in rooms the household does not own are left out.
  */
-export function useHouseYears(risk: RiskPayload, quote: Quote | undefined, enabled: boolean, calm: boolean) {
+export function useHouseYears(
+  risk: RiskPayload,
+  quote: Quote | undefined,
+  rival: string | null,
+  enabled: boolean,
+  calm: boolean,
+  owned: ReadonlySet<PlaceId>,
+) {
   const [params, setParams] = useSearchParams();
   const seed = parseSeed(params.get("jahre")) ?? DEFAULT_SEED;
   const [run, setRun] = useState<Run | null>(null);
-  const [verdicts, setVerdicts] = useState<Record<string, { outcome: string; payoutCents: number }> | null>(null);
+  const [byTariff, setByTariff] = useState<Record<string, Verdicts> | null>(null);
+  const asked = useRef(latestOnly()).current;
   const [failed, setFailed] = useState(false);
   const [shownYears, setShownYears] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -74,30 +88,44 @@ export function useHouseYears(risk: RiskPayload, quote: Quote | undefined, enabl
 
   const tariffId = quote?.tariffId ?? null;
   const claims = useMemo(() => (run === null ? {} : eventClaims(run.events, run.perils)), [run]);
+  // The same pair, shown either way round, is asked once.
+  const idKey = tariffId === null ? "" : [...new Set([tariffId, rival ?? tariffId])].sort().join(",");
 
-  // What this tariff pays for each event: the rules decide, as for the rooms.
+  // What each tariff pays for each event: the rules decide, as for the rooms.
   useEffect(() => {
-    if (tariffId === null || run === null) {
+    if (idKey === "" || run === null) {
       return;
     }
-    if (Object.keys(claims).length === 0) {
-      setVerdicts({});
+    const ids = idKey.split(",");
+    const entries = Object.entries(claims).map(([key, claim]): [string, ScenarioClaim] => [
+      key,
+      { ...claim, householdValueCents: householdValueCents(area) },
+    ]);
+    if (entries.length === 0) {
+      setByTariff(Object.fromEntries(ids.map((id) => [id, {}])));
       return;
     }
-    let live = true;
-    // The previous tariff's answers stay until these arrive: same events, so nothing jumps.
-    assessScenarios(
-      [tariffId],
-      { sumInsuredCents: sum, livingAreaSqm: area, deductibleCents: deductible },
-      claims,
-    ).then(
-      (answer) => live && setVerdicts(answer.verdicts[tariffId] ?? {}),
-      () => live && setFailed(true),
+    const request = asked.next();
+    const contract = { sumInsuredCents: sum, livingAreaSqm: area, deductibleCents: deductible };
+    // The previous answers stay until these arrive: same events, so nothing jumps.
+    Promise.all(chunk(entries).map((part) => assessScenarios(ids, contract, part))).then(
+      (answers) => {
+        if (!request.current()) {
+          return;
+        }
+        const merged: Record<string, Verdicts> = Object.fromEntries(ids.map((id) => [id, {}]));
+        for (const answer of answers) {
+          for (const id of ids) {
+            Object.assign(merged[id] ?? {}, answer.verdicts[id] as Record<string, ScenarioVerdict> | undefined);
+          }
+        }
+        setByTariff(merged);
+      },
+      () => request.current() && setFailed(true),
     );
-    return () => {
-      live = false;
-    };
-  }, [tariffId, run, claims, sum, area, deductible]);
+    return () => asked.reset();
+  }, [idKey, run, claims, sum, area, deductible, asked]);
+  const verdicts = tariffId === null ? null : (byTariff?.[tariffId] ?? null);
 
   // The long run for this tariff: what the household carries itself on average and in a bad year,
   // uncovered losses included. Same seed for every tariff, so tariffs differ only by their cover.
@@ -128,8 +156,14 @@ export function useHouseYears(risk: RiskPayload, quote: Quote | undefined, enabl
     return () => clearTimeout(timer);
   }, [playing, shownYears]);
 
+  const placeOf = (e: ClaimEvent) => (run === null ? null : (PERIL_PLACE[run.perils[e.peril]?.code ?? ""] ?? null));
   const settled: SettledEvent[] = run === null || verdicts === null ? [] : settle(run.events, verdicts);
-  const visible = settled.filter((e) => e.year < shownYears);
+  // What happens in a room the household does not have never reaches it.
+  const hasRoom = (e: ClaimEvent) => {
+    const place = placeOf(e);
+    return place === null || owned.has(place);
+  };
+  const visible = settled.filter((e) => e.year < shownYears && hasRoom(e));
   const latest = visible.at(-1);
   // The scene plays the latest event's scene when the timeline just passed it, by playback or by hand.
   const latestPlace =
@@ -140,7 +174,7 @@ export function useHouseYears(risk: RiskPayload, quote: Quote | undefined, enabl
     calm || latestPlace === null ? null : { place: latestPlace, at: shownYears };
 
   return {
-    ready: run !== null && verdicts !== null,
+    ready: run !== null && verdicts !== null && (rival === null || byTariff?.[rival] !== undefined),
     failed,
     seed,
     years: YEARS,
@@ -148,10 +182,14 @@ export function useHouseYears(risk: RiskPayload, quote: Quote | undefined, enabl
     playing,
     events: visible.map((e) => ({
       ...e,
-      place: run === null ? null : (PERIL_PLACE[run.perils[e.peril]?.code ?? ""] ?? null),
+      place: placeOf(e),
     })),
     allShown: shownYears >= YEARS,
-    unpriced: run === null ? 0 : Math.max(0, run.events.length - EVENT_SLOTS),
+    /** The money of the years shown so far under one tariff, or null while its verdicts are out. */
+    column: (id: string, grossCents: number): LedgerColumn | null =>
+      run === null || byTariff?.[id] === undefined
+        ? null
+        : ledger(run.events, run.perils, byTariff[id], grossCents, shownYears, owned),
     landscape,
     play,
     /** Drag to a year: the events up to it, paid as the shown tariff pays them. */

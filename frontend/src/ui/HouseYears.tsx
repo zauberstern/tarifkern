@@ -20,9 +20,6 @@ type Props = {
   playing: boolean;
   allShown: boolean;
   events: readonly YearEvent[];
-  /** More events happened than could be priced in one request. */
-  unpricedEvents: number;
-  premiumCents: number;
   landscape: { expectedCents: number; badYearCents: number } | null;
   onPlay: () => void;
   onScrub: (year: number) => void;
@@ -41,18 +38,12 @@ export function HouseYears({
   playing,
   allShown,
   events,
-  unpricedEvents,
-  premiumCents,
   landscape,
   onPlay,
   onScrub,
   onShowAll,
   onReroll,
 }: Props) {
-  const household = events.reduce((sum, e) => sum + e.householdCents, 0);
-  const insurer = events.reduce((sum, e) => sum + e.insurerCents, 0);
-  const premiums = premiumCents * shownYears;
-
   return (
     <section
       aria-labelledby="years-heading"
@@ -147,30 +138,7 @@ export function HouseYears({
                 ))}
               </ol>
             )}
-            {unpricedEvents > 0 && allShown ? (
-              <p className="mt-2 text-xs text-muted">
-                {unpricedEvents} weitere Schäden in diesem Verlauf sind nicht einzeln geprüft und hier Ihnen
-                zugerechnet.
-              </p>
-            ) : null}
           </div>
-
-          {shownYears === 0 ? null : (
-            <dl className="mt-4 grid grid-cols-1 gap-2 text-sm sm:grid-cols-3" data-testid="years-totals">
-              <div>
-                <dt className="text-muted">Beiträge bisher</dt>
-                <dd className="font-medium tabular-nums">{formatCents(premiums)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted">Schäden selbst getragen</dt>
-                <dd className="font-medium tabular-nums">{formatCents(household)}</dd>
-              </div>
-              <div>
-                <dt className="text-muted">Vom Versicherer gezahlt</dt>
-                <dd className="font-medium tabular-nums">{formatCents(insurer)}</dd>
-              </div>
-            </dl>
-          )}
 
           {landscape === null || !allShown ? null : (
             <p className="mt-4 text-sm" data-testid="years-landscape">

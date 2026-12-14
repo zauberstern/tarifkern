@@ -295,6 +295,38 @@ test("on a phone, a swipe on the house scrolls the page and a tap opens a room",
   expect(errors).toEqual([]);
 });
 
+/** "Nordlicht Basis · 123,45 €" → 12345 */
+const centsOfLabel = (label: string) => Number(label.split("·")[1]?.replace(/[^0-9]/g, ""));
+const euros = (cents: number) => `${Math.round(cents / 100).toLocaleString("de-DE")} €`;
+const plain = (text: string | null) => (text ?? "").replaceAll("\u00a0", " ").trim();
+
+test("the ledger adds up", async ({ page }) => {
+  const { errors } = await watch(page);
+  await compare(page);
+  await page.goto("/vergleich?jahre=5&ansicht=haus");
+  await expect(page.getByTestId("house-tally")).toContainText("von 7 Schäden bezahlt");
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  await page.locator("#house-rival").selectOption("nordlicht-hausrat-komfort");
+  const base = centsOfLabel((await page.locator("#house-base option:checked").textContent()) ?? "");
+  const rival = centsOfLabel((await page.locator("#house-rival option:checked").textContent()) ?? "");
+  expect(base).toBeGreaterThan(0);
+  expect(rival).toBeGreaterThan(0);
+
+  const ledger = page.getByTestId("house-ledger");
+  await expect(ledger.locator("thead th")).toHaveCount(2);
+  const premiums = ledger.getByTestId("ledger-Beiträge");
+  await expect(premiums).toHaveCount(2);
+  await expect(premiums.nth(0)).toHaveText("0 €");
+  expect(plain(await premiums.nth(1).textContent())).toBe("0 €");
+
+  await page.locator("#years-scrub").fill("5");
+  await expect.poll(async () => plain(await premiums.nth(0).textContent())).toBe(euros(base * 5));
+  expect(plain(await premiums.nth(1).textContent())).toBe(euros(rival * 5));
+  await expect(ledger.getByTestId("ledger-line")).toContainText("Über 5 Jahre");
+  await expect(ledger.getByRole("link", { name: "Modellannahmen" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test.describe("with reduced motion", () => {
   test.use({ reducedMotion: "reduce" });
 

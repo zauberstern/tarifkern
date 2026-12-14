@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { HOUSE_CLAIMS, PLACES } from "../src/kernel/house";
 import {
-  EVENT_SLOTS,
+  chunk,
   eventClaims,
   houseYearPerils,
   PERIL_PLACE,
@@ -32,16 +32,15 @@ describe("Claims sent for the events", () => {
   const perils = houseYearPerils(FACTS);
   const index = (code: string) => perils.findIndex((p) => p.code === code);
 
-  it("describe each event with its own amount, named in order, at most seven", () => {
-    const events = Array.from({ length: 9 }, (_, i) => ({
+  it("describe every event with its own amount, named in order, however many there are", () => {
+    const events = Array.from({ length: 12 }, (_, i) => ({
       year: i,
       day: 10,
       peril: index("water"),
       claimCents: 1_000 * (i + 1),
     }));
     const claims = eventClaims(events, perils);
-    expect(Object.keys(claims)).toEqual(["e0", "e1", "e2", "e3", "e4", "e5", "e6"]);
-    expect(EVENT_SLOTS).toBe(7);
+    expect(Object.keys(claims)).toEqual(Array.from({ length: 12 }, (_, i) => `e${i}`));
     expect(claims.e2).toEqual({ peril: "leitungswasser", amountCents: 3_000 });
   });
 
@@ -50,6 +49,16 @@ describe("Claims sent for the events", () => {
     expect(fire?.peril).toBe(HOUSE_CLAIMS.kueche.peril);
     const bike = eventClaims([{ year: 0, day: 1, peril: index("bicycle"), claimCents: 50_000 }], perils).e0;
     expect(bike).toEqual({ peril: "fahrraddiebstahl", amountCents: 50_000, itemClass: "fahrrad" });
+  });
+});
+
+describe("Chunks for the batch endpoint", () => {
+  it("cut twelve entries into seven and five, keeping every key", () => {
+    const entries: [string, number][] = Array.from({ length: 12 }, (_, i) => [`e${i}`, i]);
+    const parts = chunk(entries);
+    expect(parts.map((p) => Object.keys(p).length)).toEqual([7, 5]);
+    expect(Object.assign({}, ...parts)).toEqual(Object.fromEntries(entries));
+    expect(chunk([])).toEqual([]);
   });
 });
 

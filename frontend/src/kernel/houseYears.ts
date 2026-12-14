@@ -9,8 +9,8 @@ import { FLAT, type HouseholdFacts, hausratPerils, type ModelPeril } from "./los
  */
 
 export const YEARS = 10;
-/** The batch endpoint answers seven claims at once; later events of a run are not priced. */
-export const EVENT_SLOTS = 7;
+/** The batch endpoint answers at most this many claims per call; a longer run is asked in chunks. */
+export const BATCH_SIZE = 7;
 
 /** Where in the house each cause of loss happens. */
 export const PERIL_PLACE: Readonly<Record<string, PlaceId>> = {
@@ -45,10 +45,10 @@ export function houseYearPerils(facts: Omit<HouseholdFacts, "elementarCovered" |
   });
 }
 
-/** One described claim per event (`e0` … `e6`), in the order they happen. */
+/** One described claim per event (`e0` … `eN`), in the order they happen. */
 export function eventClaims(events: readonly ClaimEvent[], perils: readonly ModelPeril[]): Record<string, HouseClaim> {
   const claims: Record<string, HouseClaim> = {};
-  events.slice(0, EVENT_SLOTS).forEach((event, i) => {
+  events.forEach((event, i) => {
     const code = perils[event.peril]?.code;
     const kind = code === undefined ? undefined : CLAIM[code];
     if (kind !== undefined) {
@@ -56,6 +56,15 @@ export function eventClaims(events: readonly ClaimEvent[], perils: readonly Mode
     }
   });
   return claims;
+}
+
+/** Cuts entries into groups of at most `size`, each group an object, for the batch endpoint. */
+export function chunk<T>(entries: readonly [string, T][], size = BATCH_SIZE): Record<string, T>[] {
+  const groups: Record<string, T>[] = [];
+  for (let i = 0; i < entries.length; i += size) {
+    groups.push(Object.fromEntries(entries.slice(i, i + size)));
+  }
+  return groups;
 }
 
 export type SettledEvent = ClaimEvent & { householdCents: number; insurerCents: number; outcome: string | null };

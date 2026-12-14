@@ -6,10 +6,12 @@ import { ownedParam, parseOwned } from "../kernel/houseOwned";
 import type { Quote, RiskPayload } from "../transport/quoteSearch";
 import { formatCents, formatEuros } from "../ui/format";
 import { compareLine, HouseCompare } from "../ui/HouseCompare";
+import { HouseLedger } from "../ui/HouseLedger";
 import { HouseOwned } from "../ui/HouseOwned";
 import { HouseStills } from "../ui/HouseStills";
 import { type HousePlace, HouseView } from "../ui/HouseView";
 import { HouseYears } from "../ui/HouseYears";
+import { ledgerLine } from "../ui/houseLedgerLine";
 import { SceneBoundary } from "../ui/SceneBoundary";
 import { TIER } from "../ui/text";
 import { OUTCOME } from "../ui/VerdictCard";
@@ -63,7 +65,9 @@ export default function HousePage({
   };
   const [scene, setScene] = useState(sceneOk);
   const shownQuote = quotes.find((q) => q.tariffId === house.tariffId);
-  const years = useHouseYears(risk, shownQuote, house.enabled, calm);
+  // Both tariffs in play are priced for every event: the shown one and the other one.
+  const other = house.rival === null ? null : house.tariffId === house.rival ? house.base : house.rival;
+  const years = useHouseYears(risk, shownQuote, other, house.enabled, calm, owned);
   const labels = Object.fromEntries(PLACES.map((p) => [p.id, p.label]));
   const tariffName = (id: string) => {
     const quote = quotes.find((q) => q.tariffId === id);
@@ -75,6 +79,11 @@ export default function HousePage({
       ? id
       : `${quote.carrierName} ${TIER[quote.tier] ?? quote.tier} · ${formatCents(quote.grossCents)}`;
   };
+  const ledgerColumns = [house.base, house.rival].flatMap((id) => {
+    const quote = id === null ? undefined : quotes.find((q) => q.tariffId === id);
+    const col = quote === undefined ? null : years.column(quote.tariffId, quote.grossCents);
+    return quote === undefined || col === null ? [] : [{ label: tariffName(quote.tariffId), col }];
+  });
   const places: HousePlace[] = PLACES.map((place) => {
     const painted = house.painted[place.id];
     if (!owned.has(place.id)) {
@@ -147,25 +156,36 @@ export default function HousePage({
       asking={house.asking}
       problem={house.problem}
       after={
-        <HouseYears
-          status={years.failed ? "failed" : years.ready ? "ready" : "loading"}
-          seed={years.seed.toString()}
-          years={years.years}
-          shownYears={years.shownYears}
-          playing={years.playing}
-          allShown={years.allShown}
-          events={years.events.map((e) => ({
-            ...e,
-            place: PLACES.find((p) => p.id === e.place)?.label ?? "Zuhause",
-          }))}
-          unpricedEvents={years.unpriced}
-          premiumCents={shownQuote?.grossCents ?? 0}
-          landscape={years.landscape}
-          onPlay={years.start}
-          onScrub={years.scrub}
-          onShowAll={years.showAll}
-          onReroll={years.reroll}
-        />
+        <>
+          <HouseYears
+            status={years.failed ? "failed" : years.ready ? "ready" : "loading"}
+            seed={years.seed.toString()}
+            years={years.years}
+            shownYears={years.shownYears}
+            playing={years.playing}
+            allShown={years.allShown}
+            events={years.events.map((e) => ({
+              ...e,
+              place: PLACES.find((p) => p.id === e.place)?.label ?? "Zuhause",
+            }))}
+            landscape={years.landscape}
+            onPlay={years.start}
+            onScrub={years.scrub}
+            onShowAll={years.showAll}
+            onReroll={years.reroll}
+          />
+          {years.ready && ledgerColumns.length > 0 ? (
+            <HouseLedger
+              columns={ledgerColumns}
+              line={ledgerLine(
+                ledgerColumns[0] as (typeof ledgerColumns)[0],
+                ledgerColumns[1] ?? null,
+                years.shownYears,
+              )}
+              seed={years.seed.toString()}
+            />
+          ) : null}
+        </>
       }
       scene={
         !house.ready ? null : scene ? (
