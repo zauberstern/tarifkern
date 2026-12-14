@@ -1,14 +1,25 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { OUTCOMES, PLACES, type PlaceId, paint } from "../src/kernel/house";
-import { defaultRival, diff, dominates, score, type TariffCover } from "../src/kernel/houseCompare";
+import { cheaperEqual, defaultRival, diff, dominates, score, type TariffCover } from "../src/kernel/houseCompare";
 
-const cover = (id: string, grossCents: number, outcomes: Partial<Record<PlaceId, string>>): TariffCover => ({
+const ALL = new Set<PlaceId>(PLACES.map((p) => p.id));
+const PAID: Record<string, number> = { COVERED: 100_000, LIMITED: 50_000, REDUCTION_POSSIBLE: 50_000 };
+
+const cover = (
+  id: string,
+  grossCents: number,
+  outcomes: Partial<Record<PlaceId, string>>,
+  payouts: Partial<Record<PlaceId, number>> = {},
+): TariffCover => ({
   id,
   grossCents,
   places: paint(
     Object.fromEntries(
-      PLACES.map(({ id: place }) => [place, { outcome: outcomes[place] ?? "COVERED", payoutCents: 0 }]),
+      PLACES.map(({ id: place }) => {
+        const outcome = outcomes[place] ?? "COVERED";
+        return [place, { outcome, payoutCents: payouts[place] ?? PAID[outcome] ?? 0 }];
+      }),
     ),
   ),
 });
@@ -36,71 +47,136 @@ describe("score", () => {
 
 describe("dominates", () => {
   it("is false for equal cover", () => {
-    expect(dominates(komfort, { ...komfort, id: "other" })).toBe(false);
+    expect(dominates(komfort, { ...komfort, id: "other" }, ALL)).toBe(false);
   });
 
   it("is false for a trade-off", () => {
     const a = cover("a", 1, { kueche: "NOT_COVERED" });
     const b = cover("b", 1, { keller: "NOT_COVERED" });
-    expect(dominates(a, b)).toBe(false);
-    expect(dominates(b, a)).toBe(false);
+    expect(dominates(a, b, ALL)).toBe(false);
+    expect(dominates(b, a, ALL)).toBe(false);
   });
 
   it("is true when at least as good everywhere and better somewhere", () => {
-    expect(dominates(komfort, basis)).toBe(true);
-    expect(dominates(basis, komfort)).toBe(false);
+    expect(dominates(komfort, basis, ALL)).toBe(true);
+    expect(dominates(basis, komfort, ALL)).toBe(false);
   });
 });
 
 describe("defaultRival", () => {
   it("picks the cheapest tariff that dominates", () => {
     const premium = cover("z-premium", 20_000, {});
-    expect(defaultRival(basis.id, [basis, komfort, premium])).toBe(komfort.id);
+    expect(defaultRival(basis.id, [basis, komfort, premium], ALL)).toBe(komfort.id);
   });
 
   it("breaks a price tie by total score, then by id", () => {
     const a = cover("b-tie", 9000, { flur: "LIMITED" });
     const b = cover("a-tie", 9000, { flur: "LIMITED", terrasse: "LIMITED" });
     const c = cover("c-tie", 9000, {});
-    expect(defaultRival(basis.id, [basis, a, b, c])).toBe("c-tie");
-    expect(defaultRival(basis.id, [basis, a, b])).toBe("b-tie");
+    expect(defaultRival(basis.id, [basis, a, b, c], ALL)).toBe("c-tie");
+    expect(defaultRival(basis.id, [basis, a, b], ALL)).toBe("b-tie");
     const d = cover("a-same", 9000, { flur: "LIMITED" });
-    expect(defaultRival(basis.id, [basis, a, d])).toBe("a-same");
+    expect(defaultRival(basis.id, [basis, a, d], ALL)).toBe("a-same");
   });
 
   it("is null when the base is already the best", () => {
     const best = cover("best", 30_000, {});
-    expect(defaultRival(best.id, [basis, komfort, best])).toBeNull();
+    expect(defaultRival(best.id, [basis, komfort, best], ALL)).toBeNull();
   });
 
   it("is null when nothing dominates", () => {
     const other = cover("other", 5000, { cafe: "NOT_COVERED" });
     const only = cover("only", 4000, { keller: "NOT_COVERED" });
-    expect(defaultRival(only.id, [only, other])).toBeNull();
+    expect(defaultRival(only.id, [only, other], ALL)).toBeNull();
   });
 
   it("is null for an unknown base", () => {
-    expect(defaultRival("missing", [basis, komfort])).toBeNull();
+    expect(defaultRival("missing", [basis, komfort], ALL)).toBeNull();
   });
 });
 
 describe("diff", () => {
   it("names the rooms that improve, in house order, and the price difference", () => {
-    expect(diff(basis, komfort)).toEqual({
+    expect(diff(basis, komfort, ALL)).toEqual({
       improved: ["kueche", "flur", "keller"],
       full: ["kueche", "keller"],
       worsened: [],
       deltaCents: 3120,
+      gapClosed: { place: "keller", amountCents: 100_000 },
+      sameForLess: false,
     });
   });
 
   it("names the rooms that get worse", () => {
-    expect(diff(komfort, basis)).toEqual({
+    expect(diff(komfort, basis, ALL)).toEqual({
       improved: [],
       full: [],
       worsened: ["kueche", "flur", "keller"],
       deltaCents: -3120,
+      gapClosed: null,
+      sameForLess: false,
     });
+  });
+});
+
+const NO_FLUR = new Set<PlaceId>(PLACES.map((p) => p.id).filter((id) => id !== "flur"));
+const NOTHING = new Set<PlaceId>();
+
+describe("over what you own", () => {
+  const plain = cover("plain", 8000, { flur: "NOT_COVERED" });
+  const bike = cover("bike", 9000, {});
+
+  it("does not dominate when the only gain is in a room not owned", () => {
+    expect(dominates(bike, plain, ALL)).toBe(true);
+    expect(dominates(bike, plain, NO_FLUR)).toBe(false);
+    expect(defaultRival(plain.id, [plain, bike], NO_FLUR)).toBeNull();
+    expect(defaultRival(plain.id, [plain, bike], ALL)).toBe("bike");
+  });
+
+  it("leaves unowned rooms out of the diff", () => {
+    const d = diff(plain, bike, NO_FLUR);
+    expect(d.improved).toEqual([]);
+    expect(d.gapClosed).toBeNull();
+    expect(diff(plain, bike, NOTHING).improved).toEqual([]);
+  });
+
+  it("compares payout cents: two LIMITED rooms with different payouts", () => {
+    const low = cover("low", 5000, { dach: "LIMITED" }, { dach: 250_000 });
+    const high = cover("high", 6000, { dach: "LIMITED" }, { dach: 400_000 });
+    expect(diff(low, high, ALL)).toEqual({
+      improved: ["dach"],
+      full: [],
+      worsened: [],
+      deltaCents: 1000,
+      gapClosed: { place: "dach", amountCents: 150_000 },
+      sameForLess: false,
+    });
+  });
+
+  it("counts a missing payout as zero", () => {
+    const open = cover("open", 5000, { dach: "UNDETERMINED" });
+    const paid = cover("paid", 5000, {});
+    expect(diff(open, paid, ALL).improved).toContain("dach");
+    expect(diff(open, paid, ALL).full).toContain("dach");
+  });
+
+  it("is sameForLess when the payouts are equal everywhere owned and the rival is cheaper", () => {
+    const dear = cover("dear", 12_050, {});
+    const cheap = cover("cheap", 8000, {});
+    expect(diff(dear, cheap, ALL)).toMatchObject({ improved: [], worsened: [], deltaCents: -4050, sameForLess: true });
+    expect(diff(cheap, dear, ALL).sameForLess).toBe(false);
+    expect(diff(dear, { ...cheap, grossCents: 12_050 }, ALL).sameForLess).toBe(false);
+  });
+
+  it("picks the cheapest tariff that pays the same for less", () => {
+    const dear = cover("dear", 12_000, {});
+    const a = cover("a", 9000, {});
+    const b = cover("b", 8000, {});
+    const worse = cover("worse", 5000, { dach: "NOT_COVERED" });
+    expect(cheaperEqual(dear.id, [dear, a, b, worse], ALL)).toBe("b");
+    expect(cheaperEqual(dear.id, [dear, worse], ALL)).toBeNull();
+    expect(cheaperEqual(dear.id, [dear, worse], new Set<PlaceId>(["kueche"]))).toBe("worse");
+    expect(cheaperEqual("missing", [dear, a], ALL)).toBeNull();
   });
 });
 
@@ -118,20 +194,24 @@ describe("properties", () => {
   it("dominance is irreflexive and asymmetric", () => {
     fc.assert(
       fc.property(arbitraryCover, arbitraryCover, (a, b) => {
-        expect(dominates(a, a)).toBe(false);
-        expect(dominates(a, b) && dominates(b, a)).toBe(false);
+        expect(dominates(a, a, ALL)).toBe(false);
+        expect(dominates(a, b, ALL) && dominates(b, a, ALL)).toBe(false);
       }),
     );
   });
 
-  it("the default rival always dominates the base", () => {
+  it("the default rival always dominates the base, over any owned set", () => {
+    const ownedSet = fc.subarray(PLACES.map((p) => p.id)).map((ids) => new Set<PlaceId>(ids));
     fc.assert(
-      fc.property(fc.array(arbitraryCover, { minLength: 1, maxLength: 12 }), (raw) => {
+      fc.property(fc.array(arbitraryCover, { minLength: 1, maxLength: 12 }), ownedSet, (raw, owned) => {
         const tariffs = raw.map((t, i) => ({ ...t, id: `${t.id}-${i}` }));
         const base = tariffs[0] as TariffCover;
-        const rival = defaultRival(base.id, tariffs);
+        const rival = defaultRival(base.id, tariffs, owned);
         if (rival !== null) {
-          expect(dominates(tariffs.find((t) => t.id === rival) as TariffCover, base)).toBe(true);
+          expect(dominates(tariffs.find((t) => t.id === rival) as TariffCover, base, owned)).toBe(true);
+          expect(diff(base, tariffs.find((t) => t.id === rival) as TariffCover, owned).improved.length).toBeGreaterThan(
+            0,
+          );
         }
       }),
     );

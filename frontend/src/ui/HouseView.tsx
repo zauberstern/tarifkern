@@ -9,6 +9,8 @@ export type HousePlace = {
   tone: HouseTone;
   /** What the tariff does for this claim, in words; null while unknown. */
   verdictText: string | null;
+  /** A room the household does not have: out of the tally. */
+  unused?: boolean;
 };
 
 type Props = {
@@ -70,7 +72,8 @@ export function HouseView({
     return () => document.removeEventListener("keydown", onKey);
   }, [focused, onClear]);
   const counts = { good: 0, wait: 0, bad: 0, none: 0 };
-  for (const place of places) {
+  const used = places.filter((place) => place.unused !== true);
+  for (const place of used) {
     counts[place.tone] += 1;
   }
 
@@ -103,7 +106,7 @@ export function HouseView({
               <p className="text-sm" data-testid="house-tally" aria-live="polite">
                 {status === "loading"
                   ? "Bedingungen werden geprüft …"
-                  : `${counts.good} von ${places.length} Schäden bezahlt, ${counts.wait} begrenzt oder mit möglicher Kürzung, ${counts.bad} nicht versichert.`}
+                  : `${counts.good} von ${used.length} Schäden bezahlt, ${counts.wait} begrenzt oder mit möglicher Kürzung, ${counts.bad} nicht versichert.`}
               </p>
               <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label="Farben">
                 {LEGEND.map(([tone, text]) => (

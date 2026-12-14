@@ -1,9 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { PLACES, type PlaceId, verdictWord } from "../kernel/house";
 import { ALTBAU } from "../kernel/houseLayout";
+import { ownedParam, parseOwned } from "../kernel/houseOwned";
 import type { Quote, RiskPayload } from "../transport/quoteSearch";
-import { formatCents } from "../ui/format";
+import { formatCents, formatEuros } from "../ui/format";
 import { compareLine, HouseCompare } from "../ui/HouseCompare";
+import { HouseOwned } from "../ui/HouseOwned";
 import { HouseStills } from "../ui/HouseStills";
 import { type HousePlace, HouseView } from "../ui/HouseView";
 import { HouseYears } from "../ui/HouseYears";
@@ -32,11 +35,40 @@ export default function HousePage({
   calm: boolean;
   sceneOk: boolean;
 }) {
-  const house = useHouse(risk, quotes, complete);
+  const [params, setParams] = useSearchParams();
+  // The switches answer at once; the address follows, so a reload or a shared link keeps them.
+  const [owned, setOwnedState] = useState(() => parseOwned(params.get("hat")));
+  const house = useHouse(risk, quotes, complete, owned);
+  const setOwned = (id: string, on: boolean) => {
+    const next = new Set(owned);
+    if (on) {
+      next.add(id as PlaceId);
+    } else {
+      next.delete(id as PlaceId);
+    }
+    setOwnedState(next);
+    setParams(
+      (current) => {
+        const updated = new URLSearchParams(current);
+        const param = ownedParam(next);
+        if (param === null) {
+          updated.delete("hat");
+        } else {
+          updated.set("hat", param);
+        }
+        return updated;
+      },
+      { replace: true },
+    );
+  };
   const [scene, setScene] = useState(sceneOk);
   const shownQuote = quotes.find((q) => q.tariffId === house.tariffId);
   const years = useHouseYears(risk, shownQuote, house.enabled, calm);
   const labels = Object.fromEntries(PLACES.map((p) => [p.id, p.label]));
+  const tariffName = (id: string) => {
+    const quote = quotes.find((q) => q.tariffId === id);
+    return quote === undefined ? id : `${quote.carrierName} ${TIER[quote.tier] ?? quote.tier}`;
+  };
   const tariffLabel = (id: string) => {
     const quote = quotes.find((q) => q.tariffId === id);
     return quote === undefined
@@ -45,6 +77,9 @@ export default function HousePage({
   };
   const places: HousePlace[] = PLACES.map((place) => {
     const painted = house.painted[place.id];
+    if (!owned.has(place.id)) {
+      return { ...place, tone: painted.tone, verdictText: "nicht genutzt", unused: true };
+    }
     const title = painted.outcome === null ? null : (OUTCOME[painted.outcome]?.title ?? painted.outcome);
     const paid =
       painted.payoutCents !== null && (painted.tone === "good" || painted.tone === "wait")
@@ -54,7 +89,9 @@ export default function HousePage({
   });
   const tones = Object.fromEntries(places.map((p) => [p.id, p.tone]));
   // In the picture each room says its verdict in a word, not only by colour.
-  const words = Object.fromEntries(PLACES.map((p) => [p.id, verdictWord(house.painted[p.id].outcome)]));
+  const words = Object.fromEntries(
+    PLACES.map((p) => [p.id, owned.has(p.id) ? verdictWord(house.painted[p.id].outcome) : "nicht genutzt"]),
+  );
   const stills = <HouseStills outline={stillsOutline} tones={tones} names={labels} verdicts={words} />;
   // The scene to play: the room just opened, or the claim the timeline just passed; latest wins.
   const cues = useRef(0);
@@ -81,16 +118,27 @@ export default function HousePage({
       status={!house.enabled ? "waiting" : house.failed ? "failed" : house.ready ? "ready" : "loading"}
       places={places}
       compare={
-        <HouseCompare
-          tariffs={house.tariffIds.map((id) => ({ id, label: tariffLabel(id) }))}
-          base={house.base}
-          rival={house.rival}
-          showing={house.showing}
-          line={house.ready ? compareLine(house.compare, labels, formatCents) : ""}
-          onBase={house.chooseBase}
-          onRival={house.chooseRival}
-          onToggle={house.toggle}
-        />
+        <>
+          <HouseOwned owned={owned} onChange={setOwned} />
+          <HouseCompare
+            tariffs={house.tariffIds.map((id) => ({ id, label: tariffLabel(id) }))}
+            base={house.base}
+            rival={house.rival}
+            showing={house.showing}
+            canShow={house.canShow}
+            line={
+              house.ready
+                ? compareLine(house.compare, labels, formatEuros, {
+                    base: tariffName(house.base ?? ""),
+                    rival: tariffName(house.rival ?? ""),
+                  })
+                : ""
+            }
+            onBase={house.chooseBase}
+            onRival={house.chooseRival}
+            onToggle={house.toggle}
+          />
+        </>
       }
       selected={house.place}
       onSelect={openPlace}

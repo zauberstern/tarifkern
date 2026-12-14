@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { HOUSE_CLAIMS, type PlaceId, paint } from "../kernel/house";
-import { type CoverDiff, defaultRival, diff, type TariffCover } from "../kernel/houseCompare";
+import { HOUSE_CLAIMS, type Painted, PLACES, type PlaceId, paint } from "../kernel/house";
+import { type CoverDiff, cheaperEqual, defaultRival, diff, type TariffCover } from "../kernel/houseCompare";
+import { householdValueCents } from "../kernel/houseStake";
 import { ApiProblem } from "../transport/api";
 import { assessClaim, assessScenarios, type ScenarioVerdict, type Verdict } from "../transport/clauses";
 import type { Quote, RiskPayload } from "../transport/quoteSearch";
@@ -14,9 +15,11 @@ type Batch = Record<string, Record<string, ScenarioVerdict>>;
  * The house for a finished Hausrat comparison: one batch colours all places for every
  * tariff; opening a place asks the single verdict, which the server puts on the record.
  * Two tariffs are in play: yours (base) and the one compared with it (rival, by default
- * the cheapest that pays at least as much everywhere); the house shows one at a time.
+ * the cheapest that pays at least as much in every room the household owns, else the
+ * cheapest that pays the same for less); the house shows one at a time. Rooms the
+ * household does not have are never lit, never counted and never compared.
  */
-export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: boolean) {
+export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: boolean, owned: ReadonlySet<PlaceId>) {
   const { sum, area, deductible } = risk;
   const enabled = complete && risk.line === "hausrat" && quotes.length > 0;
   const tariffIds = useMemo(
@@ -35,6 +38,7 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
   const [problem, setProblem] = useState<string | null>(null);
   /** Only the newest verdict request may answer (tariff toggled, room changed meanwhile). */
   const asked = useRef(latestOnly()).current;
+  const household = householdValueCents(risk.area);
   const contract = { sumInsuredCents: risk.sum, livingAreaSqm: risk.area, deductibleCents: risk.deductible };
   const tariffKey = enabled ? tariffIds.join(",") : "";
 
@@ -47,7 +51,9 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
     assessScenarios(
       tariffKey.split(","),
       { sumInsuredCents: sum, livingAreaSqm: area, deductibleCents: deductible },
-      HOUSE_CLAIMS,
+      Object.fromEntries(
+        PLACES.map(({ id }) => [id, { ...HOUSE_CLAIMS[id], householdValueCents: householdValueCents(area) }]),
+      ),
     ).then(
       (answer) => live && setBatch(answer.verdicts),
       () => live && setFailed(true),
@@ -70,16 +76,27 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
     rivalId === undefined
       ? base === null || covers.length === 0
         ? null
-        : defaultRival(base, covers)
+        : (defaultRival(base, covers, owned) ?? cheaperEqual(base, covers, owned))
       : rivalId !== null && rivalId !== base && tariffIds.includes(rivalId)
         ? rivalId
         : null;
   const shown = showing === "rival" && rival !== null ? rival : base;
-  const painted = paint(shown === null ? undefined : batch?.[shown]);
+  const painted = useMemo(() => {
+    const all = paint(shown === null ? undefined : batch?.[shown]);
+    // A room the household does not have is neither lit nor dark: it is not in the picture's story.
+    const none: Painted = { tone: "none", outcome: null, payoutCents: null };
+    return Object.fromEntries(PLACES.map(({ id }) => [id, owned.has(id) ? all[id] : none])) as Record<PlaceId, Painted>;
+  }, [batch, shown, owned]);
   const baseCover = cover(base);
   const rivalCover = cover(rival);
   const compare: CoverDiff | null =
-    baseCover === undefined || rivalCover === undefined ? null : diff(baseCover, rivalCover);
+    baseCover === undefined || rivalCover === undefined ? null : diff(baseCover, rivalCover, owned);
+
+  // The rival can vanish without the person choosing (rooms switched off, another base): the
+  // house returns to your tariff, and a rival that appears later starts from there.
+  if (showing === "rival" && rival === null) {
+    setShowing("base");
+  }
 
   const open = (next: PlaceId, forTariff: string | null = shown) => {
     // Another tariff for the same room keeps the old answer up until the new one is in,
@@ -105,6 +122,7 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
         itemClass: "hausrat",
         circumstance: "keine",
         ...claim,
+        householdValueCents: household,
         ...contract,
       },
       advisorySession(),
@@ -131,6 +149,10 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
   const chooseRival = (next: string | null) => {
     setRivalId(next);
     if (showing === "rival") {
+      // The rival is gone, so the house goes back to your tariff; a later pick starts from there.
+      if (next === null) {
+        setShowing("base");
+      }
       reask(next ?? base);
     }
   };
@@ -158,6 +180,8 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
     /** The tariff the house shows now. */
     tariffId: shown,
     painted,
+    /** The compared tariff would light something the household owns, or costs less for the same. */
+    canShow: compare !== null && (compare.improved.length > 0 || compare.sameForLess),
     /** "off" when the person chose no comparison; null when no tariff is better. */
     compare: rivalId === null ? ("off" as const) : compare,
     place,

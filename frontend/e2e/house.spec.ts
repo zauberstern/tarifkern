@@ -61,7 +61,7 @@ test("the house shows what a better tariff buys, room by room, and each room pro
   await expect(page.locator("#house-rival")).not.toHaveValue("");
   await page.locator("#house-rival").selectOption("nordlicht-hausrat-komfort");
   const line = page.getByTestId("compare-line");
-  await expect(line).toContainText(/^\+\d+,\d{2}\s€ im Jahr: /);
+  await expect(line).toContainText(/^\+\d+\s€ im Jahr: /);
   await expect(line).toContainText("Keller");
   await expect(place(page, "keller")).toHaveAttribute("data-tone", "bad");
   await expect(place(page, "keller")).toContainText("Nicht versichert");
@@ -109,6 +109,89 @@ test("the house shows what a better tariff buys, room by room, and each room pro
 
   await expectSound(page, "house");
   expect(await layoutShift(), "cumulative layout shift").toBeLessThanOrEqual(0.01);
+  expect(errors).toEqual([]);
+});
+
+test("what you own changes the comparison", async ({ page }) => {
+  const { errors } = await watch(page);
+  const bodies: { claims: Record<string, { householdValueCents?: number }> }[] = [];
+  const singles: { householdValueCents?: number }[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "POST") {
+      return;
+    }
+    if (request.url().endsWith("verdicts:batch")) {
+      bodies.push(request.postDataJSON());
+    } else if (request.url().includes("/verdicts")) {
+      singles.push(request.postDataJSON());
+    }
+  });
+  await compare(page);
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  await page.locator("#house-rival").selectOption("nordlicht-hausrat-komfort");
+  const line = page.getByTestId("compare-line");
+  await expect(line).toContainText("Keller");
+  const before = await line.textContent();
+
+  // Every claim carries the household value: 60 m² at 650 euros.
+  expect(bodies.length).toBeGreaterThan(0);
+  for (const body of bodies) {
+    expect(Object.values(body.claims).every((c) => c.householdValueCents === 3_900_000)).toBe(true);
+  }
+  await place(page, "keller").click();
+  await expect(page.getByTestId("house-proof").getByTestId("verdict")).toBeVisible();
+  expect(singles.length).toBeGreaterThan(0);
+  expect(singles.every((c) => c.householdValueCents === 3_900_000)).toBe(true);
+  await page.keyboard.press("Escape");
+
+  const owned = page.getByTestId("house-owned");
+  await expect(page.getByRole("group", { name: "Was Sie haben" })).toBeVisible();
+  await owned.getByLabel("Fahrrad").uncheck();
+  await owned.getByLabel("Keller genutzt").uncheck();
+  await expect(page).toHaveURL(/hat=cafe(&|$)/);
+  await expect(page).toHaveURL(/ansicht=haus/);
+  await expect(place(page, "flur")).toContainText("nicht genutzt");
+  await expect(place(page, "keller")).toContainText("nicht genutzt");
+  await expect(place(page, "keller")).toHaveAttribute("data-tone", "none");
+  await expect(page.getByTestId("house-tally")).toContainText("von 5 Schäden bezahlt");
+  await expect(page.getByTestId("house-scene")).toHaveAttribute("data-tones", /keller:none/);
+  if ((page.viewportSize()?.width ?? 0) >= 640) {
+    await expect(page.getByTestId("house-scene").locator("[data-label=keller]")).toContainText("nicht genutzt");
+  }
+  await expect(line).not.toHaveText(before ?? "");
+
+  // The switches are in the address, so they survive a reload.
+  await page.reload();
+  await expect(page.getByTestId("house-tally")).toContainText("von 5 Schäden bezahlt");
+  await expect(owned.getByLabel("Fahrrad")).not.toBeChecked();
+  await expect(owned.getByLabel("Laptop unterwegs")).toBeChecked();
+  await expect(owned.getByLabel("Keller genutzt")).not.toBeChecked();
+  await expect(place(page, "flur")).toContainText("nicht genutzt");
+  await expectSound(page, "house-owned");
+  expect(errors).toEqual([]);
+});
+
+test("a rival that closes nothing you have is not offered as a gain", async ({ page }) => {
+  const { errors } = await watch(page);
+  await compare(page);
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  await page.locator("#house-rival").selectOption("nordlicht-hausrat-komfort");
+  const owned = page.getByTestId("house-owned");
+  await owned.getByLabel("Fahrrad").uncheck();
+  await owned.getByLabel("Laptop unterwegs").uncheck();
+  await owned.getByLabel("Keller genutzt").uncheck();
+  await expect(page).toHaveURL(/hat=(&|$)/);
+  await expect(page.getByTestId("house-tally")).toContainText("von 4 Schäden bezahlt");
+  // Komfort only pays more for the bicycle and the cellar.
+  await expect(page.getByTestId("compare-line")).toContainText(
+    /^Für das, was Sie haben, zahlt .+ nicht mehr als .+\.$/,
+  );
+  await expect(page.getByTestId("compare-toggle")).toBeDisabled();
+  await expect(page.getByTestId("compare-caption")).toHaveCount(0);
+  for (const id of ["flur", "cafe", "keller"]) {
+    await expect(place(page, id)).toContainText("nicht genutzt");
+    await expect(place(page, id)).toHaveAttribute("data-tone", "none");
+  }
   expect(errors).toEqual([]);
 });
 
