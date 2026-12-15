@@ -299,10 +299,12 @@ function streetSign(layout: SceneLayout): Group {
   const face = drawn("sign-face", map, 0.5);
   const height = 0.16;
   const width = height * aspect;
-  // On the corner nearest the house, flat on the wall in the plain band between the ground
-  // floor's lintels and the upper sills. One mesh: its thin edges take the plate's own blue.
+  // On the corner nearest the house, mounted on the sandstone storey band (2.80–2.98 m, its face
+  // 0.09 m out), above the ground floor's lintels: low enough that the Küche's note, standing in
+  // the margin beside the house at rest, never half-hides it. One mesh: its thin edges take the
+  // plate's own blue.
   const x1 = layout.street.left.x1 - 0.12;
-  const [y0, z0] = [3.22, 0.012];
+  const [y0, z0] = [2.81, 0.092];
   const b = new Batch().box([x1 - width, y0, z0], [x1, y0 + height, z0 + 0.02], face, true);
   const g = piece("sign-strasse", ...b.meshes());
   g.userData.text = STREET_NAME;

@@ -22,7 +22,9 @@ import {
   Vector3,
 } from "three";
 import { describe, expect, it } from "vitest";
+import type { PlaceId } from "../src/kernel/house";
 import { ALTBAU, type Room } from "../src/kernel/houseLayout";
+import { MARGIN, NOTE_GAP } from "../src/kernel/houseNotes";
 import { buildHouse, roofExtent, roofSurface } from "../src/ui/house3d/building";
 import { framing, orbit, VIEW } from "../src/ui/house3d/fit";
 import { buildFrankfurt, STOP_NAME, STREET_NAME } from "../src/ui/house3d/frankfurt";
@@ -358,6 +360,55 @@ describe("A Sachsenhausen street", () => {
       }
     }
     expect(found).toEqual([]);
+  });
+
+  it("keeps the street sign clear of the notes beside the house at 1600×1000 at rest", () => {
+    // The scene box at 1600×1000 is 702×438 px (measured in the app). A room with a MARGIN on
+    // the left stands its note there at its anchor's height (placeNotes: x = house's left −
+    // NOTE_GAP − width), at most 9rem (144 px) wide; the tallest note at rest is four rows,
+    // 54 px. The sign stays a step (8 px) clear of every such note, so none half-hides it.
+    const [w, h] = [702, 438];
+    const [noteW, noteH, clearance] = [144, 54, 8];
+    const { target, distance } = framing(ALTBAU.bounds, null, w / h);
+    const camera = cameraAt(target, distance, w / h);
+    const px = (v: Vector3) => {
+      const p = v.clone().project(camera);
+      return [((p.x + 1) / 2) * w, ((1 - p.y) / 2) * h] as const;
+    };
+    // The house's left wall on screen: the rooms' cut faces (z = 0), as the scene reports them.
+    const house = ALTBAU.rooms.filter((r) => r.place !== "cafe");
+    const left = Math.min(...house.flatMap((r) => [r.min[1], r.max[1]].map((y) => px(new Vector3(r.min[0], y, 0))[0])));
+    const sign = new Box3().setFromObject(pieceOf(group, "sign-strasse"), true);
+    const corners = [sign.min.x, sign.max.x].flatMap((x) =>
+      [sign.min.y, sign.max.y].flatMap((y) => [sign.min.z, sign.max.z].map((z) => px(new Vector3(x, y, z)))),
+    );
+    const s = {
+      x0: Math.min(...corners.map(([x]) => x)),
+      x1: Math.max(...corners.map(([x]) => x)),
+      y0: Math.min(...corners.map(([, y]) => y)),
+      y1: Math.max(...corners.map(([, y]) => y)),
+    };
+    // On screen at all, in the margin beside the house.
+    expect(s.x1).toBeGreaterThan(0);
+    expect(s.x1).toBeLessThan(left);
+    const hits: string[] = [];
+    // The rooms whose notes take the left margin at rest: the Küche (its room is too small for
+    // a note) and the Keller. The Wohnzimmer has a left MARGIN too, but its wide room holds its
+    // note at rest (underinsured, the only state that shows it, measured in the app).
+    const atRest: PlaceId[] = ["kueche", "keller"];
+    expect(atRest.every((p) => MARGIN[p] === "left")).toBe(true);
+    for (const place of atRest) {
+      const room = ALTBAU.rooms.find((r) => r.place === place) as Room;
+      const [, ay] = px(new Vector3(...room.note));
+      const n = { x0: left - NOTE_GAP - noteW, x1: left - NOTE_GAP, y0: ay - noteH / 2, y1: ay + noteH / 2 };
+      const apart = Math.max(n.x0 - s.x1, s.x0 - n.x1, n.y0 - s.y1, s.y0 - n.y1);
+      if (apart < clearance) {
+        hits.push(
+          `${place}: ${apart.toFixed(1)} px (sign y ${s.y0.toFixed(1)}–${s.y1.toFixed(1)}, note y ${n.y0.toFixed(1)}–${n.y1.toFixed(1)})`,
+        );
+      }
+    }
+    expect(hits).toEqual([]);
   });
 
   it("uses no transmission and no normalMap on the low tier", () => {
