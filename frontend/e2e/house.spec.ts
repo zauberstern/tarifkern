@@ -595,7 +595,8 @@ test("the ledger adds up", async ({ page }) => {
 
   await page.locator("#years-scrub").fill("5");
   await expect.poll(async () => plain(await premiums.nth(0).textContent())).toBe(euros(base * 5));
-  expect(plain(await premiums.nth(1).textContent())).toBe(euros(rival * 5));
+  // The ledger keeps the last complete pair until the one chosen is priced.
+  await expect.poll(async () => plain(await premiums.nth(1).textContent())).toBe(euros(rival * 5));
   await expect(ledger.getByTestId("ledger-line")).toContainText("Über 5 Jahre");
   await expect(ledger.getByRole("link", { name: "Modellannahmen" })).toBeVisible();
 
