@@ -21,6 +21,7 @@ import {
   ExtrudeGeometry,
   Group,
   IcosahedronGeometry,
+  LinearFilter,
   type Material,
   Mesh,
   MeshBasicMaterial,
@@ -46,6 +47,8 @@ const FAR = -126;
 const NEAR = 70;
 /** Deep enough that no camera pose looks under the earth's cut face. */
 const DEEP = -24;
+/** The gravel footing under the cellar slab, as the section shows it. */
+const FOOTING = 0.35;
 /** The sand bed under pavement and road, as the section shows it. */
 const BED = 0.4;
 /** The skyline's plane, just in front of the ground's far edge. */
@@ -53,7 +56,7 @@ const SKYLINE_Z = -120;
 /** The house's cellar floor slab, under which the earth is whole. */
 const CELLAR_BOTTOM = -2.5;
 /** Warm windows next door glow at this share of a lit room's window, never more. */
-const WARM_SHARE = 0.09;
+const WARM_SHARE = 0.085;
 /** The street lamp's lantern, at this share of a lit room's window. */
 const LANTERN_SHARE = 0.7;
 
@@ -73,11 +76,12 @@ class Batch {
   private readonly parts = new Map<Material, BufferGeometry[]>();
   private readonly solids: Box3[] = [];
 
-  box(min: V3, max: V3, faces: Faces): this {
+  /** `ownUv`: keep the box's own 0..1 UVs on each face (for a map drawn per pane), not metres. */
+  box(min: V3, max: V3, faces: Faces, ownUv = false): this {
     const geometry = new BoxGeometry(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
     geometry.translate((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
     this.solids.push(new Box3().setFromArray([...min, ...max]));
-    return this.gather(geometry, faces);
+    return this.gather(geometry, faces, ownUv);
   }
 
   /** Any geometry already placed in the world, as one solid (its bounding box). */
@@ -88,8 +92,10 @@ class Batch {
   }
 
   /** Splits a geometry by face material (box faces may each take their own) and keeps the parts. */
-  private gather(geometry: BufferGeometry, faces: Faces): this {
-    worldUv(geometry, 1);
+  private gather(geometry: BufferGeometry, faces: Faces, ownUv = false): this {
+    if (!ownUv) {
+      worldUv(geometry, 1);
+    }
     const flat = geometry.index === null ? geometry : geometry.toNonIndexed();
     const groups: { start: number; count: number; materialIndex?: number | undefined }[] =
       flat.groups.length > 0 ? flat.groups : [{ start: 0, count: flat.getAttribute("position").count }];
@@ -180,15 +186,46 @@ const wobble = (n: number) => {
 
 type Palette = ReturnType<typeof palette>;
 
+/**
+ * How a lit room looks through its window, as a map over the pane (0..1 each way): bright under
+ * the ceiling lamp near the top, falling off toward the sill and the sides, where the room is
+ * in shade. Never above 1, so the glow stays within its cap.
+ */
+function roomGlow(): DataTexture {
+  const [w, h] = [16, 32];
+  const data = new Uint8Array(w * h * 4);
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const [u, v] = [(i + 0.5) / w, (j + 0.5) / h];
+      const fall = 0.22 + 0.78 * v ** 1.6;
+      const sides = 0.7 + 0.3 * Math.sin(Math.PI * u);
+      const lamp = 0.35 * Math.exp(-((u - 0.5) ** 2) / 0.04 - (v - 0.82) ** 2 / 0.02);
+      const k = Math.round(Math.min(1, fall * sides + lamp) * 255);
+      data.set([k, k, k, 255], (j * w + i) * 4);
+    }
+  }
+  const texture = new DataTexture(data, w, h);
+  texture.magFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 function palette() {
   const lit = roomLightParams("good", 1).glow;
-  const warm = new MeshStandardMaterial({
-    color: new Color("#2a2019"),
-    roughness: 0.4,
-    emissive: new Color("#f0a060"),
-    emissiveIntensity: lit * WARM_SHARE,
-  });
-  warm.name = "warm-window";
+  /** Glass with a lit room behind it: dark, glossy glass glowing at `share` of a lit room's window. */
+  const room = roomGlow();
+  const glow = (name: string, color: string, emissive: string, share: number) => {
+    const material = new MeshStandardMaterial({
+      color: new Color(color),
+      roughness: 0.18,
+      metalness: 0.1,
+      emissive: new Color(emissive),
+      emissiveIntensity: lit * share,
+      emissiveMap: room,
+    });
+    material.name = name;
+    return material;
+  };
   const lantern = new MeshStandardMaterial({
     color: new Color("#fff0d0"),
     roughness: 0.3,
@@ -197,8 +234,17 @@ function palette() {
   });
   lantern.name = "lantern";
   return {
-    soil: standard("#3d3029", 0.97),
-    sand: standard("#6a6054", 0.95),
+    soil: standard("#4a3b30", 0.97, 0, "concrete"),
+    sand: standard("#8a7d6a", 0.95, 0, "concrete"),
+    footing: standard("#8f8676", 0.9, 0, "concrete"),
+    // Earth in section: warm and legible near the top, fading into the dark further down.
+    strata: [
+      { top: 0, color: "#7a5d45" },
+      { top: -1.1, color: "#6c513d" },
+      { top: -2.9, color: "#5a4433" },
+      { top: -5.2, color: "#433328" },
+      { top: -8.5, color: "#2c231c" },
+    ].map(({ top, color }) => ({ top, material: standard(color, 0.97, 0, "concrete") })),
     yard: standard("#3f4b38", 0.95),
     cobbles: standard("#8a8378", 0.9, 0, "cobbles"),
     kerb: standard("#8f8a82", 0.85, 0, "concrete"),
@@ -208,7 +254,13 @@ function palette() {
     glass: standard("#151c29", 0.25, 0.1),
     door: standard("#3d2b21", 0.7),
     slate: standard("#3a383e", 0.8, 0, "rooftile"),
-    warm,
+    // A lit room seen through its window (two strengths, so not every room is the same), and
+    // drawn curtains that catch its light at the sides.
+    warm: glow("warm-window", "#241b15", "#f2b27a", WARM_SHARE),
+    warmSoft: glow("warm-window", "#241b15", "#e9b88e", WARM_SHARE * 0.7),
+    curtain: glow("curtain", "#4e4034", "#e0a878", WARM_SHARE * 0.45),
+    awning: [standard("#3b5546", 0.9), standard("#a89c84", 0.9)],
+    fascia: standard("#26302b", 0.7),
     lantern,
     iron: standard("#2c3034", 0.5, 0.6),
     steel: standard("#7a8084", 0.4, 0.6),
@@ -231,11 +283,25 @@ function ground(layout: SceneLayout, p: Palette): Group[] {
   const [cutL, cutR] = cut;
   const back = -layout.depth - 0.02;
   const earth = new Batch();
-  // Cut faces of the ground show it in section: soil, under a bed of sand below the paving.
+  // Cut faces of the ground show it in section: strata of soil, under a bed of sand below the paving.
   const cutAt = (top: Material, face: Material): Material[] => [face, face, top, face, face, face];
-  // Under the cellar, beside it in the gap, and behind the house: whole earth.
-  earth.box([cutL, DEEP, FAR], [cutR, CELLAR_BOTTOM, 0], p.soil);
-  earth.box([cutL, CELLAR_BOTTOM, FAR], [-0.3, 0, 0], cutAt(p.yard, p.soil));
+  /** Calls `add` once per stratum that the span y0..y1 crosses, with that stratum's material. */
+  const strata = (y0: number, y1: number, add: (from: number, to: number, soil: Material) => void) => {
+    for (const [i, { top, material }] of p.strata.entries()) {
+      const bottom = p.strata[i + 1]?.top ?? DEEP;
+      const [from, to] = [Math.max(y0, bottom), Math.min(y1, top)];
+      if (to > from) {
+        add(from, to, material);
+      }
+    }
+  };
+  // Under the cellar: the footing it stands on, then whole earth.
+  earth.box([cutL, CELLAR_BOTTOM - FOOTING, FAR], [cutR, CELLAR_BOTTOM, 0], p.footing);
+  strata(DEEP, CELLAR_BOTTOM - FOOTING, (from, to, soil) => earth.box([cutL, from, FAR], [cutR, to, 0], soil));
+  // Beside it in the gap, and behind the house.
+  strata(CELLAR_BOTTOM, 0, (from, to, soil) =>
+    earth.box([cutL, from, FAR], [-0.3, to, 0], to === 0 ? cutAt(p.yard, soil) : soil),
+  );
   earth.box([-0.3, CELLAR_BOTTOM, FAR], [layout.width + 0.3, 0, back], cutAt(p.yard, p.soil));
   if (cutR > layout.width + 0.3) {
     earth.box([layout.width + 0.3, CELLAR_BOTTOM, FAR], [cutR, 0, 0], cutAt(p.yard, p.soil));
@@ -268,8 +334,8 @@ function ground(layout: SceneLayout, p: Palette): Group[] {
   for (const side of [0, 1] as const) {
     const [x0, x1] = side === 0 ? [-SIDE, cutL] : [cutR, SIDE];
     earth.box([x0, DEEP, FAR], [x1, 0, 0], cutAt(p.yard, p.soil));
-    // Under the street: soil, then the sand bed the paving lies in.
-    earth.add(strip(side, 0, close, DEEP, -BED), p.soil);
+    // Under the street: soil in strata, then the sand bed the paving lies in.
+    strata(DEEP, -BED, (from, to, soil) => earth.add(strip(side, 0, close, from, to), soil));
     pavement.add(strip(side, 0, zKerb, -BED, 0), [p.cobbles, p.sand]);
     pavement.add(strip(side, zKerb, zRoad, -BED, 0), [p.kerb, p.kerb]);
     road.add(strip(side, zRoad, zFarKerb, -BED, -drop), [p.road, p.sand]);
@@ -286,9 +352,66 @@ function ground(layout: SceneLayout, p: Palette): Group[] {
 const FLOORS = [0, 2.9, 5.8] as const;
 
 /**
+ * Glass with a lit room behind it (brightest under the lamp, in shade toward sill and sides), and
+ * (if `curtains`) drawn curtains at the sides catching the light. `soft`: a dimmer room.
+ */
+function litPane(
+  b: Batch,
+  x0: number,
+  x1: number,
+  y0: number,
+  y1: number,
+  p: Palette,
+  soft: boolean,
+  curtains: boolean,
+) {
+  b.box([x0, y0, 0], [x1, y1, 0.02], soft ? p.warmSoft : p.warm, true);
+  if (curtains) {
+    const cw = Math.min(0.2, (x1 - x0) * 0.18);
+    b.box([x0 + 0.05, y0 + 0.05, 0.02], [x0 + 0.05 + cw, y1 - 0.05, 0.032], p.curtain);
+    b.box([x1 - 0.05 - cw, y0 + 0.05, 0.02], [x1 - 0.05, y1 - 0.05, 0.032], p.curtain);
+  }
+}
+
+/**
+ * A café's shopfront on a neighbour's ground floor: wide warm glazing in a stone surround over a
+ * low stall riser, a dark fascia, and a striped awning above.
+ */
+function shopfront(b: Batch, sx0: number, sx1: number, p: Palette) {
+  const [y0, y1] = [0.45, 2.5];
+  b.box([sx0, 0, 0], [sx1, y0, 0.06], p.stone);
+  litPane(b, sx0, sx1, y0, y1, p, false, false);
+  for (const x of [sx0 + (sx1 - sx0) / 3, sx0 + ((sx1 - sx0) * 2) / 3]) {
+    b.box([x - 0.03, y0, 0.02], [x + 0.03, y1, 0.05], p.frame);
+  }
+  b.box([sx0, 2.0, 0.02], [sx1, 2.05, 0.05], p.frame);
+  b.box([sx0 - 0.16, 0, 0], [sx0, 2.5, 0.08], p.stone);
+  b.box([sx1, 0, 0], [sx1 + 0.16, 2.5, 0.08], p.stone);
+  b.box([sx0 - 0.16, 2.5, 0], [sx1 + 0.16, 2.76, 0.1], p.fascia);
+  // Awning: canvas stripes sloping out from above the fascia, with a short valance.
+  const [wallY, frontY, reach] = [3.3, 3.02, 1.0];
+  const slope = Math.hypot(wallY - frontY, reach);
+  const stripes = 7;
+  const width = (sx1 - sx0 + 0.2) / stripes;
+  for (let i = 0; i < stripes; i++) {
+    const cx = sx0 - 0.1 + width * (i + 0.5);
+    const canvas = new BoxGeometry(width, 0.03, slope);
+    canvas.rotateX(Math.atan2(wallY - frontY, reach));
+    canvas.translate(cx, (wallY + frontY) / 2, reach / 2);
+    b.add(canvas, p.awning[i % 2] as Material);
+    b.box(
+      [cx - width / 2, frontY - 0.14, reach - 0.02],
+      [cx + width / 2, frontY, reach + 0.01],
+      p.awning[i % 2] as Material,
+    );
+  }
+}
+
+/**
  * A Gründerzeit neighbour: plastered facade over a sandstone plinth, storey bands and a deep
  * cornice, three window axes with stone surrounds and white frames, a slate mansard. `warm`
- * names the panes that glow (storey, axis); the ground floor's middle axis is the door.
+ * names the windows with a lit room behind them (storey, axis); the ground floor's middle axis
+ * is the door; `shop` gives that floor's axis a café's shopfront instead of a window.
  */
 function neighbour(
   name: string,
@@ -296,6 +419,7 @@ function neighbour(
   depth: number,
   plaster: string,
   warm: readonly (readonly [number, number])[],
+  shop: number | null,
   p: Palette,
 ): Group {
   const { x0, x1, height: H } = side;
@@ -307,9 +431,26 @@ function neighbour(
   const axes = [0, 1, 2].map((i) => x0 + ((x1 - x0) * (i + 0.5)) / 3);
   const w = 1.1;
   const door = axes[1] as number;
-  // Plinth, around the door.
-  b.box([x0, 0, 0], [door - 0.78, 0.85, 0.06], p.stone);
-  b.box([door + 0.78, 0, 0], [x1, 0.85, 0.06], p.stone);
+  const shopAt = shop === null ? null : (axes[shop] as number);
+  const shopSpan: [number, number] | null = shopAt === null ? null : [shopAt - 1.1, shopAt + 1.05];
+  // Plinth, around the door and the shopfront.
+  const gaps = [
+    [door - 0.78, door + 0.78],
+    ...(shopSpan === null ? [] : [[shopSpan[0] - 0.16, shopSpan[1] + 0.16]]),
+  ].sort((a, b2) => (a[0] as number) - (b2[0] as number));
+  let from = x0;
+  for (const [g0, g1] of gaps as [number, number][]) {
+    if (g0 > from) {
+      b.box([from, 0, 0], [g0, 0.85, 0.06], p.stone);
+    }
+    from = g1;
+  }
+  if (from < x1) {
+    b.box([from, 0, 0], [x1, 0.85, 0.06], p.stone);
+  }
+  if (shopSpan !== null) {
+    shopfront(b, shopSpan[0], shopSpan[1], p);
+  }
   for (const y of FLOORS.slice(1)) {
     b.box([x0, y - 0.1, 0], [x1, y + 0.08, 0.09], p.stone);
   }
@@ -327,10 +468,18 @@ function neighbour(
         b.box([cx - 0.78, 2.6, 0], [cx + 0.78, 2.78, 0.1], p.stone);
         continue;
       }
+      if (storey === 0 && axis === shop) {
+        continue;
+      }
       const y0 = floor + 1.0;
       const y1 = floor + 2.45;
-      const lit = warm.some(([s, a]) => s === storey && a === axis);
-      b.box([cx - w / 2, y0, 0], [cx + w / 2, y1, 0.02], lit ? p.warm : p.glass);
+      const lit = warm.findIndex(([s, a]) => s === storey && a === axis);
+      if (lit < 0) {
+        b.box([cx - w / 2, y0, 0], [cx + w / 2, y1, 0.02], p.glass);
+      } else {
+        // Every room a little different: dimmer or brighter, curtains drawn or not.
+        litPane(b, cx - w / 2, cx + w / 2, y0, y1, p, lit % 2 === 1, lit !== 1);
+      }
       // Frame: border, mullion, transom.
       b.box([cx - w / 2, y0, 0.02], [cx - w / 2 + 0.05, y1, 0.045], p.frame);
       b.box([cx + w / 2 - 0.05, y0, 0.02], [cx + w / 2, y1, 0.045], p.frame);
@@ -537,6 +686,7 @@ export default function buildStreet(layout: SceneLayout, textures: HouseTextures
         [1, 1],
         [2, 2],
       ],
+      null,
       p,
     ),
     neighbour(
@@ -549,6 +699,8 @@ export default function buildStreet(layout: SceneLayout, textures: HouseTextures
         [2, 0],
         [2, 1],
       ],
+      // The café's shopfront, behind its table on the pavement.
+      0,
       p,
     ),
     silhouettes(p),
@@ -565,6 +717,9 @@ export default function buildStreet(layout: SceneLayout, textures: HouseTextures
       const material = (o as Mesh).material;
       if (material instanceof MeshBasicMaterial && material.map instanceof DataTexture) {
         material.map.dispose();
+      }
+      if (material instanceof MeshStandardMaterial && material.emissiveMap instanceof DataTexture) {
+        material.emissiveMap.dispose();
       }
     });
   };

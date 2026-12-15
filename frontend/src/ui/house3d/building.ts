@@ -368,8 +368,9 @@ export function buildHouse(layout: SceneLayout): Building {
   );
   const bottom = (levels[0] ?? 0) - slab;
   const attic = levels[levels.length - 1] ?? 0;
+  // Slabs run between the outer walls: ends flush with the walls' outer faces would z-fight with them.
   for (const y of levels) {
-    root.add(box([-wallT, y - slab, back], [w + wallT, y, 0], cut(plaster, ink)));
+    root.add(box([0, y - slab, back], [w, y, 0], cut(plaster, ink)));
   }
   root.add(box([-wallT, bottom, back], [0, attic, 0], cut(stone, ink)));
   root.add(box([w, bottom, back], [w + wallT, attic, 0], cut(stone, ink)));

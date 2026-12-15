@@ -4,12 +4,12 @@
  * Checked at rest (all insured) and with every danger showing (nothing insured).
  */
 import { readFileSync } from "node:fs";
-import { Box3, type Mesh, type Object3D, Raycaster, Vector3 } from "three";
+import { Box3, type Mesh, type Object3D, PerspectiveCamera, Raycaster, Vector2, Vector3 } from "three";
 import { OBB } from "three/addons/math/OBB.js";
 import { describe, expect, it } from "vitest";
 import { ALTBAU, type Room } from "../src/kernel/houseLayout";
 import { buildHouse, RAFTER_DEPTH, roofExtent, roofSurface } from "../src/ui/house3d/building";
-import { fitCamera, orbit, VIEW } from "../src/ui/house3d/fit";
+import { fitCamera, framing, orbit, VIEW } from "../src/ui/house3d/fit";
 import { furnish, furnitureFrom } from "../src/ui/house3d/furnish";
 import { actorFor } from "../src/ui/house3d/vignettes";
 
@@ -219,6 +219,59 @@ function covered(pieces: Piece[]): string[] {
   return [...found.values()];
 }
 
+/** The canvas the gap is measured on: 1000 px tall, at the phone and desktop aspects. */
+const CANVAS_HEIGHT = 1000;
+/**
+ * On a 1000 px tall canvas. The table is small for a laptop beside a centre pole: about 7 px
+ * is what the tabletop allows from the resting camera on a phone (more on desktop, 20 px and up in the fly-in).
+ */
+const MIN_GAP_PX = 6;
+
+/**
+ * On screen, the smallest gap in pixels between the laptop and the parasol's pole, from the
+ * resting camera and from the café fly-in: never so close that the pole seems to pierce it.
+ */
+function laptopToPole(pieces: Piece[]): string[] {
+  const laptop = pieces.find((p) => p.name === "laptop");
+  const parasol = pieces.find((p) => p.name === "parasol");
+  const cafe = roomOf("cafe");
+  if (laptop === undefined || parasol === undefined) {
+    return ["laptop or parasol missing"];
+  }
+  const [px, , pz] = cafe.light;
+  const found: string[] = [];
+  for (const aspect of [0.8, 1.6]) {
+    for (const room of [null, cafe]) {
+      const { target, distance } = framing(ALTBAU.bounds, room, aspect);
+      const camera = new PerspectiveCamera(VIEW.fovDeg, aspect, 0.1, 200);
+      camera.position.set(...orbit(target, distance, VIEW.yaw, VIEW.pitch));
+      camera.lookAt(new Vector3(...target));
+      camera.updateMatrixWorld(true);
+      const screen = (v: Vector3) => {
+        const n = v.clone().project(camera);
+        return new Vector2(((n.x + 1) / 2) * CANVAS_HEIGHT * aspect, ((1 - n.y) / 2) * CANVAS_HEIGHT);
+      };
+      // The pole as seen: from the tabletop the laptop sits on, up (below it, the table hides it).
+      const tabletop = cafe.furniture.find((f) => f.model === "laptop")?.at[1] ?? 0;
+      const foot = screen(new Vector3(px, tabletop, pz));
+      const head = screen(new Vector3(px, 2.3, pz));
+      const radius = screen(new Vector3(px + 0.03, 1, pz)).distanceTo(screen(new Vector3(px, 1, pz)));
+      const axis = head.clone().sub(foot);
+      const gap = Math.min(
+        ...vertices(laptop).map((v) => {
+          const q = screen(v);
+          const t = Math.max(0, Math.min(1, q.clone().sub(foot).dot(axis) / axis.lengthSq()));
+          return q.distanceTo(foot.clone().addScaledVector(axis, t)) - radius;
+        }),
+      );
+      if (gap < MIN_GAP_PX) {
+        found.push(`${gap.toFixed(1)} px between laptop and pole (${room === null ? "at rest" : "café"} at ${aspect})`);
+      }
+    }
+  }
+  return found;
+}
+
 describe.each([
   ["at rest", false],
   ["with every danger showing", true],
@@ -262,6 +315,12 @@ describe.each([
 
   it("hides nothing behind the side walls from the resting camera", () => {
     expect(hidden(visible)).toEqual([]);
+  });
+
+  it("keeps a clear gap on screen between the laptop and the parasol's pole", () => {
+    // When the café is not insured the laptop is snatched; then there is nothing to measure.
+    const shownLaptop = visible.some((p) => p.name === "laptop");
+    expect(shownLaptop ? laptopToPole(visible) : []).toEqual([]);
   });
 
   it("shows the things at risk, not behind other things", () => {

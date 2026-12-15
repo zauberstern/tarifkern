@@ -64,6 +64,9 @@ export type HouseLayout = {
 };
 
 const QUARTER = Math.PI / 2;
+const LAPTOP_X = 10.64;
+const LAPTOP_Z = 1.4;
+const LAPTOP_ROT = -QUARTER - 0.25;
 const f = (model: string, x: number, y: number, z: number, rotY = 0): Furniture => ({ model, at: [x, y, z], rotY });
 
 // Heights: cellar -2.3..-0.2, ground 0..2.7, upper 2.9..5.6, attic 5.8 up to the ridge.
@@ -193,27 +196,29 @@ export const ALTBAU: HouseLayout = {
     },
     {
       place: "cafe",
-      // On the pavement in front of the right neighbour, clear of its sills and of the kerb.
+      // On the pavement before the right neighbour's shopfront, a walkway left to the kerb.
       min: [9.6, GROUND, 0.3],
-      max: [12.2, 2.8, 2.78],
+      max: [12.8, 2.8, 2.75],
       // The parasol stands where the light hangs: through the table's centre.
       light: [11.0, 2.3, 1.55],
       window: null,
       hazard: "snatch",
       anchor: [11.0, 0.7, 1.55],
-      note: [10.7, 1.0, 1.55],
+      note: [10.7, 1.0, 1.45],
       furniture: [
         f("tableRound", 11.0, GROUND, 1.55),
         f("chairRounded", 10.1, GROUND, 1.55, QUARTER),
-        f("laptop", 10.7, 0.7, 1.55, -QUARTER),
-        f("pottedPlant", 11.85, GROUND, 0.55),
+        // Toward the chair and turned to it, clear of the pole as the camera sees it.
+        f("laptop", LAPTOP_X, 0.7, LAPTOP_Z, LAPTOP_ROT),
+        // In the corner by the shopfront, on its own, well clear of the table.
+        f("pottedPlant", 12.5, GROUND, 0.55),
       ],
       nested: [["parasol", "tableRound"]],
     },
   ],
-  bounds: { min: [-0.3, -2.5, -4.75], max: [12.2, 9.3, 2.78] },
+  bounds: { min: [-0.3, -2.5, -4.75], max: [12.8, 9.3, 2.75] },
   street: {
-    pavement: 2.8,
+    pavement: 3.6,
     kerb: 0.15,
     road: 6.4,
     drop: 0.12,
