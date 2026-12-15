@@ -3,14 +3,16 @@ import { PLACES } from "../kernel/house";
 import { ALTBAU } from "../kernel/houseLayout";
 import HouseScene from "../ui/HouseScene";
 import type { RoomTone } from "../ui/house3d/looks";
+import type { Quality } from "../ui/house3d/quality";
 
 /**
  * Development only: the house alone, full screen, for looking at it and for rendering the
  * stills. `?tones=dach:good,keller:bad` (or `all-good`), `&levels=terrasse:0.6`, `&unused=flur,cafe`, `&focus=kueche`,
- * `&calm=1`, `&quality=high`.
+ * `&calm=1`, `&quality=high|medium|low` (a fixed tier).
  * When drawn, the room outlines are on `body[data-outline]` (JSON), for scripts/house-stills.mjs.
  */
 const TONES: readonly RoomTone[] = ["good", "wait", "bad", "none"];
+const QUALITIES: readonly Quality[] = ["high", "medium", "low"];
 
 function tonesFrom(text: string | null): Record<string, RoomTone> {
   const all = text?.startsWith("all-") === true ? text.slice(4) : null;
@@ -36,6 +38,7 @@ export default function HouseAtelier() {
   const [params] = useSearchParams();
   const focus = params.get("focus");
   const play = params.get("play");
+  const quality = QUALITIES.find((q) => q === params.get("quality")) ?? null;
   return (
     <div className="fixed inset-0">
       <HouseScene
@@ -51,7 +54,7 @@ export default function HouseAtelier() {
         onSelect={() => undefined}
         onFallback={() => document.body.setAttribute("data-fallback", "true")}
         onReady={(outline) => document.body.setAttribute("data-outline", JSON.stringify(outline))}
-        {...(params.get("quality") === "high" ? { quality: "high" as const } : {})}
+        {...(quality === null ? {} : { quality })}
       />
     </div>
   );
