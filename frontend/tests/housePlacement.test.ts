@@ -18,7 +18,7 @@ import {
 import { OBB } from "three/addons/math/OBB.js";
 import { describe, expect, it } from "vitest";
 import { ALTBAU, type Room } from "../src/kernel/houseLayout";
-import { buildHouse, INK as SECTION_INK, RAFTER_DEPTH, roofExtent, roofSurface } from "../src/ui/house3d/building";
+import { buildHouse, RAFTER_DEPTH, roofExtent, roofSurface, INK as SECTION_INK } from "../src/ui/house3d/building";
 import { fitCamera, framing, orbit, VIEW } from "../src/ui/house3d/fit";
 import { furnish, furnitureFrom } from "../src/ui/house3d/furnish";
 import { actorFor } from "../src/ui/house3d/vignettes";

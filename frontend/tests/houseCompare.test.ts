@@ -1,7 +1,15 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { OUTCOMES, PLACES, type PlaceId, paint } from "../src/kernel/house";
-import { cheaperEqual, defaultRival, diff, dominates, score, type TariffCover } from "../src/kernel/houseCompare";
+import {
+  canShowRival,
+  cheaperEqual,
+  defaultRival,
+  diff,
+  dominates,
+  score,
+  type TariffCover,
+} from "../src/kernel/houseCompare";
 
 const ALL = new Set<PlaceId>(PLACES.map((p) => p.id));
 const PAID: Record<string, number> = { COVERED: 100_000, LIMITED: 50_000, REDUCTION_POSSIBLE: 50_000 };
@@ -242,5 +250,26 @@ describe("properties", () => {
         }
       }),
     );
+  });
+});
+
+describe("canShowRival", () => {
+  const d = (over: Partial<Parameters<typeof canShowRival>[0] & object>) => ({
+    improved: [],
+    full: [],
+    worsened: [],
+    deltaCents: 0,
+    gapClosed: null,
+    sameForLess: false,
+    ...over,
+  });
+  it("a rival that lights more, or the same for less, or darkens a room can be viewed", () => {
+    expect(canShowRival(d({ improved: ["keller"] }))).toBe(true);
+    expect(canShowRival(d({ sameForLess: true, deltaCents: -100 }))).toBe(true);
+    expect(canShowRival(d({ worsened: ["keller"] }))).toBe(true);
+  });
+  it("a rival that changes nothing, or no comparison, cannot", () => {
+    expect(canShowRival(d({ deltaCents: 500 }))).toBe(false);
+    expect(canShowRival(null)).toBe(false);
   });
 });

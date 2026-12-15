@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HOUSE_CLAIMS, type Painted, PLACES, type PlaceId, paint } from "../kernel/house";
-import { type CoverDiff, cheaperEqual, defaultRival, diff, type TariffCover } from "../kernel/houseCompare";
+import {
+  type CoverDiff,
+  canShowRival,
+  cheaperEqual,
+  defaultRival,
+  diff,
+  type TariffCover,
+} from "../kernel/houseCompare";
 import { householdValueCents } from "../kernel/houseStake";
 import { ApiProblem } from "../transport/api";
 import { assessClaim, assessScenarios, type ScenarioVerdict, type Verdict } from "../transport/clauses";
@@ -193,8 +200,8 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
     /** The other tariff of the pair, and what it pays per room; null without a comparison. */
     otherId,
     otherPainted,
-    /** The compared tariff would light something the household owns, or costs less for the same. */
-    canShow: compare !== null && (compare.improved.length > 0 || compare.sameForLess),
+    /** The compared tariff lights or darkens something the household owns, or costs less for the same. */
+    canShow: canShowRival(compare),
     /** "off" when the person chose no comparison; null when no tariff is better. */
     compare: rivalId === null ? ("off" as const) : compare,
     place,

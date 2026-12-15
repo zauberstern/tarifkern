@@ -27,6 +27,11 @@ const line = (d: Diff | null, names = { base: "Basis", rival: "Komfort" }) =>
   );
 
 describe("compareLine", () => {
+  it("a rival that lights nothing more but darkens a room says so", () => {
+    expect(line({ improved: [], full: [], worsened: ["keller"], deltaCents: -500 })).toBe(
+      "Für das, was Sie haben, zahlt Komfort nicht mehr als Basis. Dafür wird Keller dunkler.",
+    );
+  });
   it("says what the extra money lights up", () => {
     expect(
       line({
@@ -69,11 +74,8 @@ describe("compareLine", () => {
     expect(compareLine("off", LABELS, formatEuros, { base: "A", rival: "B" })).toBe("Kein Vergleich gewählt.");
   });
 
-  it("says that the rival pays no more for what you have, and does not offer a comparison", () => {
+  it("says that the rival pays no more for what you have", () => {
     expect(line({ improved: [], full: [], worsened: [], deltaCents: 500 })).toBe(
-      "Für das, was Sie haben, zahlt Komfort nicht mehr als Basis.",
-    );
-    expect(line({ improved: [], full: [], worsened: ["cafe"], deltaCents: -500 })).toBe(
       "Für das, was Sie haben, zahlt Komfort nicht mehr als Basis.",
     );
   });

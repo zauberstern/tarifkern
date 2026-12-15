@@ -92,6 +92,14 @@ export function diff(base: TariffCover, rival: TariffCover, owned: ReadonlySet<P
   };
 }
 
+/**
+ * Whether the compared tariff is worth showing in the house: it lights a room up, pays the
+ * same for less, or darkens a room (a worse rival is shown, never hidden behind its line).
+ */
+export function canShowRival(d: CoverDiff | null): boolean {
+  return d !== null && (d.improved.length > 0 || d.sameForLess || d.worsened.length > 0);
+}
+
 /** The cheapest tariff that pays the same as `base` for what is owned, for less. */
 export function cheaperEqual(
   base: string,

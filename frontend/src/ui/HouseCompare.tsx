@@ -34,12 +34,13 @@ export function compareLine(
   if (diff === null) {
     return "Kein anderer Tarif deckt mehr ab, ohne woanders weniger zu zahlen.";
   }
+  const rooms = (ids: readonly string[]) => join(ids.map((id) => labels[id] ?? id));
+  const loss = diff.worsened.length > 0 ? ` Dafür ${verb(diff.worsened.length)} ${rooms(diff.worsened)} dunkler.` : "";
   if (diff.improved.length === 0) {
     return diff.sameForLess
       ? `${names.rival} zahlt für das, was Sie haben, genauso viel und kostet ${format(-diff.deltaCents)} weniger im Jahr.`
-      : `Für das, was Sie haben, zahlt ${names.rival} nicht mehr als ${names.base}.`;
+      : `Für das, was Sie haben, zahlt ${names.rival} nicht mehr als ${names.base}.${loss}`;
   }
-  const rooms = (ids: readonly string[]) => join(ids.map((id) => labels[id] ?? id));
   const full = diff.improved.filter((id) => diff.full.includes(id));
   const partial = diff.improved.filter((id) => !diff.full.includes(id));
   const gains = [
@@ -53,7 +54,6 @@ export function compareLine(
       : diff.deltaCents < 0
         ? `${format(-diff.deltaCents)} günstiger im Jahr, und ${gain}`
         : `Gleicher Preis, und ${gain}`;
-  const loss = diff.worsened.length > 0 ? ` Dafür ${verb(diff.worsened.length)} ${rooms(diff.worsened)} dunkler.` : "";
   return `${price}.${loss}`;
 }
 
@@ -64,7 +64,7 @@ type Props = {
   base: string | null;
   rival: string | null;
   showing: "base" | "rival";
-  /** False when the compared tariff would light nothing the household owns. */
+  /** False when the compared tariff would change nothing the household owns, nor cost less for the same. */
   canShow: boolean;
   line: string;
   onBase: (id: string) => void;
