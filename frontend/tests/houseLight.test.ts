@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { roomLightParams } from "../src/ui/house3d/roomLight";
+import { EVENING_SKY } from "../src/ui/house3d/stage";
 
 describe("roomLightParams: a room lit as far as the tariff pays", () => {
   const full = roomLightParams("good", 1);
@@ -45,5 +46,31 @@ describe("roomLightParams: a room lit as far as the tariff pays", () => {
   it("lets less dusk into a dark room than into a lit one", () => {
     expect(roomLightParams("bad", 0).shade).toBeLessThan(full.shade);
     expect(roomLightParams("good", 0).shade).toBeLessThan(full.shade);
+  });
+});
+
+/** Hue (degrees) and relative luminance of a #rrggbb colour. */
+function hueAndLuminance(hex: string): { hue: number; luminance: number } {
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  const h = d === 0 ? 0 : max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return { hue: (h * 60 + 360) % 360, luminance: 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) };
+}
+
+describe("the evening sky", () => {
+  it("glows warm low and deep blue high", () => {
+    expect(EVENING_SKY.length).toBeGreaterThanOrEqual(2);
+    const ats = EVENING_SKY.map((s) => s.at);
+    expect(ats).toEqual([...ats].sort((a, b) => a - b));
+    const high = hueAndLuminance(EVENING_SKY[0]?.color ?? "");
+    const low = hueAndLuminance(EVENING_SKY.at(-1)?.color ?? "");
+    // Blue overhead, darker than the horizon.
+    expect(high.hue).toBeGreaterThanOrEqual(200);
+    expect(high.hue).toBeLessThanOrEqual(250);
+    expect(high.luminance).toBeLessThan(low.luminance);
+    // Orange to pink at the horizon (pink ~330°, round through red, to orange ~40°).
+    expect(low.hue >= 320 || low.hue <= 45).toBe(true);
   });
 });

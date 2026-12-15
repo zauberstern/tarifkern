@@ -44,8 +44,14 @@ export const TOWER_WINDOW_GLOW = 0.55;
 const WARNING_GLOW = 1.2;
 /** The cathedral's floodlit sandstone, faint. */
 const DOM_GLOW = 0.1;
-/** The towers' light on the river: additive, faint. */
-const REFLECTION_OPACITY = 0.4;
+/** The towers' light on the river: additive, warm, in broken dashes. */
+const REFLECTION_OPACITY = 0.6;
+/**
+ * The streaks' colour and strength: amber, strong enough to stay warm over the blue water rather
+ * than greying it. At its peak (strength x opacity, 1.08) still below a lit room's window glow.
+ */
+const REFLECTION_COLOR = "#ff8a3a";
+const REFLECTION_STRENGTH = 1.8;
 
 /**
  * Where the skyline is laid out from: the resting camera's eye on the desktop frame, in plan
@@ -467,16 +473,23 @@ function windowMap(random: () => number): DataTexture {
   return texture;
 }
 
-/** A streak of light on the water: brightest at the far bank, broken by ripples, fading toward us. */
+/**
+ * A streak of light on the water: broken into short bright dashes by the ripples, each dash
+ * shifted a little sideways, brightest at the far bank and fading toward us, with gaps of
+ * dark water between, so it reads as lights on a river and not as a haze over it.
+ */
 function streakMap(random: () => number): DataTexture {
-  const [w, h] = [8, 64];
+  const [w, h] = [16, 64];
   const data = new Uint8Array(w * h * 4);
   for (let j = 0; j < h; j++) {
     const v = (j + 0.5) / h;
-    const ripple = 0.35 + 0.65 * random();
+    const ripple = random() < 0.4 ? 0 : 0.55 + 0.45 * random();
+    const centre = 0.5 + (random() - 0.5) * 0.3;
+    const width = 0.12 + 0.2 * random() * v;
     for (let i = 0; i < w; i++) {
       const u = (i + 0.5) / w;
-      const a = v ** 1.5 * Math.sin(Math.PI * u) * ripple;
+      const across = Math.max(0, 1 - ((u - centre) / width) ** 2);
+      const a = v ** 2 * across * ripple;
       data.set([255, 255, 255, Math.round(a * 255)], (j * w + i) * 4);
     }
   }
@@ -492,7 +505,7 @@ function streakMap(random: () => number): DataTexture {
  */
 function reflections(city: City): void {
   const parts = city.of("reflection");
-  const y = RIVER.y + 0.02;
+  const y = RIVER.y + 0.05;
   for (const tower of TOWERS) {
     if (tower.id === "europaturm") {
       continue;
@@ -541,7 +554,7 @@ function materials(random: () => number): Record<Kind, Material> {
   });
   dom.name = "tower-dom";
   const reflection = new MeshBasicMaterial({
-    color: new Color("#ffd9a8"),
+    color: new Color(REFLECTION_COLOR).multiplyScalar(REFLECTION_STRENGTH),
     map: streakMap(random),
     transparent: true,
     opacity: REFLECTION_OPACITY,

@@ -6,16 +6,19 @@
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
-  CanvasTexture,
+  BackSide,
+  Color,
+  Fog,
   HalfFloatType,
   type Material,
-  type Mesh,
+  Mesh,
   PCFShadowMap,
   PerspectiveCamera,
   PMREMGenerator,
   Scene,
+  ShaderMaterial,
+  SphereGeometry,
   SRGBColorSpace,
-  type Texture,
   Vector2,
   WebGLRenderer,
   WebGLRenderTarget,
@@ -29,25 +32,81 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { VIEW } from "./fit";
 import { nextQuality, QUALITY, type Quality, rendererName, startQuality } from "./quality";
 
-/** Blue hour over Frankfurt: deep blue above, a warm band low on the horizon. */
-function duskBackdrop(): Texture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 4;
-  canvas.height = 256;
-  const g = canvas.getContext("2d");
-  if (g !== null) {
-    const sky = g.createLinearGradient(0, 0, 0, 256);
-    sky.addColorStop(0, "#1d2a44");
-    sky.addColorStop(0.55, "#3a4a6b");
-    sky.addColorStop(0.8, "#8a7a8c");
-    sky.addColorStop(0.92, "#d9a77f");
-    sky.addColorStop(1, "#e7c39a");
-    g.fillStyle = sky;
-    g.fillRect(0, 0, 4, 256);
+/**
+ * Blue hour over Frankfurt, top to bottom: `at` 0 is the sky overhead (from SKY_TOP up), 1 the
+ * horizon. Deep blue above, through violet and pink, to the warm afterglow just over the skyline.
+ */
+export const EVENING_SKY: readonly { at: number; color: string }[] = [
+  { at: 0, color: "#101a36" },
+  { at: 0.45, color: "#22355f" },
+  { at: 0.7, color: "#4d4c7a" },
+  { at: 0.86, color: "#9a6a80" },
+  { at: 1, color: "#d88a62" },
+];
+/**
+ * Height of the sky's gradient, as the angle above the horizon (radians) where it reaches the
+ * overhead blue. At rest the frame sees from the horizon to about 0.16 up; the afterglow keeps
+ * to the lowest few degrees, behind the low city and the towers' feet.
+ */
+const SKY_TOP = 0.2;
+/** The sky dome: well inside the far plane, round the camera, so its edge never shows. */
+const SKY_RADIUS = 2700;
+/**
+ * The evening haze over the far world: the dusk's violet, from past the street (nothing near is
+ * touched) to a quarter-veil on the towers 2.5 km off, so the skyline sits back behind the house.
+ */
+const EVENING_FOG = { color: "#3c4168", near: 400, far: 9000 } as const;
+
+const SKY_VERTEX = `varying vec3 vSkyDir;
+void main() {
+  vSkyDir = position;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const SKY_FRAGMENT = `uniform vec3 uSkyColor[${EVENING_SKY.length}];
+uniform float uSkyAt[${EVENING_SKY.length}];
+uniform float uSkyTop;
+varying vec3 vSkyDir;
+void main() {
+  float elevation = asin(clamp(normalize(vSkyDir).y, -1.0, 1.0));
+  float at = 1.0 - clamp(elevation / uSkyTop, 0.0, 1.0);
+  vec3 color = uSkyColor[0];
+  for (int i = 1; i < ${EVENING_SKY.length}; i++) {
+    float k = clamp((at - uSkyAt[i - 1]) / max(uSkyAt[i] - uSkyAt[i - 1], 1e-4), 0.0, 1.0);
+    color = at >= uSkyAt[i - 1] ? mix(uSkyColor[i - 1], uSkyColor[i], smoothstep(0.0, 1.0, k)) : color;
   }
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  return texture;
+  // A whisper of noise so the long gradient does not band in 8 bits.
+  float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+  gl_FragColor = vec4(color + (n - 0.5) / 255.0, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+/** The blue-hour sky: a dome that travels with the camera, its colour set by the angle above the horizon. */
+function eveningSky(): Mesh {
+  const material = new ShaderMaterial({
+    uniforms: {
+      uSkyColor: { value: EVENING_SKY.map((s) => new Color(s.color)) },
+      uSkyAt: { value: EVENING_SKY.map((s) => s.at) },
+      uSkyTop: { value: SKY_TOP },
+    },
+    vertexShader: SKY_VERTEX,
+    fragmentShader: SKY_FRAGMENT,
+    side: BackSide,
+    depthWrite: false,
+    depthTest: false,
+    fog: false,
+  });
+  material.name = "evening-sky";
+  const dome = new Mesh(new SphereGeometry(SKY_RADIUS, 32, 24), material);
+  dome.name = "evening-sky";
+  dome.renderOrder = -1000;
+  dome.frustumCulled = false;
+  dome.raycast = () => undefined;
+  dome.onBeforeRender = (_renderer, _scene, camera) => {
+    dome.position.copy(camera.position);
+    dome.updateMatrixWorld();
+  };
+  return dome;
 }
 
 export class Stage {
@@ -83,7 +142,8 @@ export class Stage {
     this.renderer.toneMapping = AgXToneMapping ?? ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.type = PCFShadowMap;
-    this.scene.background = duskBackdrop();
+    this.scene.add(eveningSky());
+    this.scene.fog = new Fog(new Color(EVENING_FOG.color), EVENING_FOG.near, EVENING_FOG.far);
 
     const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: QUALITY[quality].samples });
     this.composer = new EffectComposer(this.renderer, target);
@@ -176,7 +236,6 @@ export class Stage {
       }
     });
     this.scene.environment?.dispose();
-    this.scene.background instanceof CanvasTexture && this.scene.background.dispose();
     this.composer.dispose();
     this.ao.dispose();
     this.bloom.dispose();
