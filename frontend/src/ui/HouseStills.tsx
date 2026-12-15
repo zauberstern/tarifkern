@@ -1,10 +1,15 @@
-import type { CSSProperties } from "react";
+import { type CSSProperties, useEffect, useRef } from "react";
+import type { NoteAnchors } from "./HouseScene";
 import type { RoomTone } from "./house3d/looks";
 
 type Size = "1600" | "800";
 export type StillsOutline = Record<
   Size,
-  { polygons: Record<string, string>; labels: Record<string, readonly number[]> }
+  {
+    polygons: Record<string, string>;
+    labels: Record<string, readonly number[]>;
+    notes?: Record<string, readonly number[]>;
+  }
 >;
 
 type Props = {
@@ -13,6 +18,8 @@ type Props = {
   names: Readonly<Record<string, string>>;
   verdicts?: Readonly<Record<string, string>>;
   base?: string;
+  /** Where the notes may stand, in pixels, whenever the box changes size. */
+  onAnchors?: (anchors: NoteAnchors | null) => void;
 };
 
 const DOT: Readonly<Record<RoomTone, string>> = { good: "bg-good", wait: "bg-wait", bad: "bg-bad", none: "bg-muted" };
@@ -34,19 +41,57 @@ function Still({ name, base, style }: { name: string; base: string; style?: CSSP
   );
 }
 
+/** The still each tone shows through: the base is every room dark with its damage in sight. */
+const STILL: Readonly<Partial<Record<RoomTone, string>>> = { good: "good", wait: "wait", none: "none" };
+
 /**
  * The house without WebGL: painted stills of the same scene. The dark still is the base;
- * each insured room shows through from the lit one, clipped to that room's outline.
+ * each insured room shows through from the lit one, an open or unused room from the quiet
+ * one, clipped to that room's outline.
  */
-export function HouseStills({ outline, tones, names, verdicts, base = "/house/" }: Props) {
+export function HouseStills({ outline, tones, names, verdicts, base = "/house/", onAnchors }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const report = useRef(onAnchors);
+  report.current = onAnchors;
+  useEffect(() => {
+    const box = host.current;
+    if (box === null) {
+      return;
+    }
+    const measure = () => {
+      const w = box.clientWidth;
+      const h = box.clientHeight;
+      if (w === 0 || h === 0) {
+        return;
+      }
+      const wide = globalThis.matchMedia?.(WIDE).matches === true;
+      const spots = outline[wide ? "1600" : "800"].notes ?? {};
+      const notes: Record<string, [number, number]> = {};
+      for (const [place, [x, y]] of Object.entries(spots)) {
+        if (x !== undefined && y !== undefined) {
+          notes[place] = [(x / 100) * w, (y / 100) * h];
+        }
+      }
+      const labels = [...box.querySelectorAll<HTMLElement>("[data-place]")].map((el) => ({
+        x: el.offsetLeft,
+        y: el.offsetTop,
+        w: el.offsetWidth,
+        h: el.offsetHeight,
+      }));
+      report.current?.({ box: { w, h }, notes, labels });
+    };
+    const resize = new ResizeObserver(measure);
+    resize.observe(box);
+    return () => resize.disconnect();
+  }, [outline]);
   return (
-    <div data-testid="house-stills" aria-hidden="true" className="absolute inset-0">
+    <div ref={host} data-testid="house-stills" aria-hidden="true" className="absolute inset-0">
       <Still name="base" base={base} />
       {Object.entries(tones).map(([place, tone]) =>
-        tone === "good" || tone === "wait" ? (
+        STILL[tone] !== undefined ? (
           <Still
             key={place}
-            name={tone}
+            name={STILL[tone] ?? "base"}
             base={base}
             style={
               {

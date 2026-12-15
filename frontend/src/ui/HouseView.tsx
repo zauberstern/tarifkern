@@ -11,6 +11,8 @@ export type HousePlace = {
   verdictText: string | null;
   /** A room the household does not have: out of the tally. */
   unused?: boolean;
+  /** What the room's example claim is worth and what is paid, as on its note in the picture. */
+  note?: readonly string[];
 };
 
 type Props = {
@@ -29,6 +31,10 @@ type Props = {
   scene: ReactNode;
   /** Below the verdict: the simulated year. */
   after?: ReactNode;
+  /** Right below the picture: the compare caption and a warning that explains the light. */
+  caption?: ReactNode;
+  /** Extra legend lines, e.g. that amounts are example claims. */
+  legendNotes?: readonly string[];
 };
 
 const DOT: Record<HouseTone, string> = {
@@ -56,6 +62,8 @@ export function HouseView({
   problem,
   scene,
   after,
+  caption,
+  legendNotes = [],
 }: Props) {
   const open = places.find((p) => p.id === selected) ?? null;
   const focused = open !== null;
@@ -102,7 +110,9 @@ export function HouseView({
             <div className="relative aspect-[4/5] w-full overflow-hidden rounded-lg border border-line bg-[#1a2438] sm:aspect-[16/10]">
               {scene}
             </div>
-            <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+            {/* Reserved, so a caption arriving with the verdicts moves nothing below it. */}
+            <div className="mt-3 min-h-10 sm:min-h-5">{caption}</div>
+            <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
               <p className="text-sm" data-testid="house-tally" aria-live="polite">
                 {status === "loading"
                   ? "Bedingungen werden geprüft …"
@@ -114,6 +124,9 @@ export function HouseView({
                     <span className={`inline-block size-2.5 rounded-full ${DOT[tone]}`} aria-hidden="true" />
                     {text}
                   </li>
+                ))}
+                {legendNotes.map((text) => (
+                  <li key={text}>{text}</li>
                 ))}
               </ul>
             </div>
@@ -133,6 +146,11 @@ export function HouseView({
                     <span>
                       <span className="font-medium">{place.label}</span>
                       <span className="text-muted">: {place.verdictText ?? "wird geprüft"}</span>
+                      {place.note?.map((line) => (
+                        <span key={line} className="block text-muted text-xs">
+                          {line}
+                        </span>
+                      ))}
                     </span>
                   </button>
                 </li>

@@ -1,19 +1,24 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router";
-import { PLACES, type PlaceId, verdictWord } from "../kernel/house";
+import { HOUSE_CLAIMS, PLACES, type PlaceId, verdictWord } from "../kernel/house";
 import { ALTBAU } from "../kernel/houseLayout";
+import { type NoteCandidate, notesToShow, placeNotes } from "../kernel/houseNotes";
 import { ownedParam, parseOwned } from "../kernel/houseOwned";
+import { sceneLevel, stake } from "../kernel/houseStake";
 import type { Quote, RiskPayload } from "../transport/quoteSearch";
 import { formatCents, formatEuros } from "../ui/format";
 import { compareLine, HouseCompare } from "../ui/HouseCompare";
 import { HouseLedger } from "../ui/HouseLedger";
+import { type HouseNote, HouseNotes } from "../ui/HouseNotes";
 import { HouseOwned } from "../ui/HouseOwned";
+import type { NoteAnchors } from "../ui/HouseScene";
 import { HouseStills } from "../ui/HouseStills";
 import { type HousePlace, HouseView } from "../ui/HouseView";
 import { HouseYears } from "../ui/HouseYears";
 import { ledgerLine } from "../ui/houseLedgerLine";
+import { captionText, otherNoteLine, placeNoteLines } from "../ui/houseNote";
 import { SceneBoundary } from "../ui/SceneBoundary";
-import { TIER } from "../ui/text";
+import { TIER, trapBody } from "../ui/text";
 import { OUTCOME } from "../ui/VerdictCard";
 import stillsOutline from "./houseStills.json";
 import { useHouse } from "./useHouse";
@@ -21,6 +26,15 @@ import { useHouseYears } from "./useHouseYears";
 
 /** Its own chunk: three.js is fetched only when the house is shown in 3D. */
 const HouseScene = lazy(() => import("../ui/HouseScene"));
+
+/** From here up, notes stand in the picture unasked; below, only the focused room's. */
+const WIDE = "(min-width: 64rem)";
+const subscribeWide = (change: () => void) => {
+  const query = globalThis.matchMedia?.(WIDE);
+  query?.addEventListener("change", change);
+  return () => query?.removeEventListener("change", change);
+};
+const isWide = () => globalThis.matchMedia?.(WIDE).matches === true;
 
 /** "Ihr Zuhause": the cut-away house, the compare controls, the ten years and the stills fallback. */
 export default function HousePage({
@@ -73,6 +87,16 @@ export default function HousePage({
     const quote = quotes.find((q) => q.tariffId === id);
     return quote === undefined ? id : `${quote.carrierName} ${TIER[quote.tier] ?? quote.tier}`;
   };
+  /** In a note: the tier alone when both tariffs are one carrier's, else the carrier's first word and the tier. */
+  const shortName = (id: string, beside: string | null) => {
+    const quote = quotes.find((q) => q.tariffId === id);
+    const next = quotes.find((q) => q.tariffId === beside);
+    if (quote === undefined) {
+      return id;
+    }
+    const tier = TIER[quote.tier] ?? quote.tier;
+    return next?.carrierName === quote.carrierName ? tier : `${quote.carrierName.split(" ")[0]} ${tier}`;
+  };
   const tariffLabel = (id: string) => {
     const quote = quotes.find((q) => q.tariffId === id);
     return quote === undefined
@@ -87,6 +111,61 @@ export default function HousePage({
       const col = quote === undefined ? null : years.column(id, quote.grossCents);
       return quote === undefined || col === null ? [] : [{ label: tariffName(id), col }];
     });
+  // What each owned room has at stake under the tariff shown, and what the other one pays.
+  const stakes = Object.fromEntries(
+    PLACES.map(({ id }) => [id, stake(HOUSE_CLAIMS[id], house.painted[id], risk.deductible)]),
+  ) as Record<PlaceId, ReturnType<typeof stake>>;
+  const levels = Object.fromEntries(PLACES.map(({ id }) => [id, owned.has(id) ? sceneLevel(stakes[id]) : 0])) as Record<
+    PlaceId,
+    number
+  >;
+  const diff = typeof house.compare === "object" ? house.compare : null;
+  const otherPays = house.otherPainted;
+  const comparing = diff !== null && otherPays !== null && house.otherId !== null;
+  const changed = new Set<PlaceId>(diff === null ? [] : [...diff.improved, ...diff.worsened]);
+  const grossOf = (id: string | null) => quotes.find((q) => q.tariffId === id)?.grossCents ?? 0;
+  const paidOf = (id: PlaceId) => house.painted[id].payoutCents ?? 0;
+  const noteOf = (id: PlaceId): string[] => {
+    const lines = placeNoteLines(id, HOUSE_CLAIMS[id].peril, stakes[id]);
+    if (!comparing || !changed.has(id)) {
+      return lines;
+    }
+    const theirs = otherPays[id];
+    return [
+      ...lines,
+      otherNoteLine(
+        shortName(house.otherId ?? "", house.tariffId),
+        theirs.payoutCents ?? 0,
+        theirs.outcome === "REDUCTION_POSSIBLE",
+        grossOf(house.otherId) - grossOf(house.tariffId),
+      ),
+    ];
+  };
+  const candidates: NoteCandidate[] = PLACES.filter(({ id }) => owned.has(id)).map(({ id }) => {
+    const s = stakes[id];
+    const gap = Math.max(s.amountCents - s.deductibleCents, 0) - paidOf(id);
+    return {
+      place: id,
+      paid: s.kind === "paid",
+      weightCents: comparing ? Math.abs((otherPays[id].payoutCents ?? 0) - paidOf(id)) : Math.max(gap, 0),
+    };
+  });
+  const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
+  const [anchors, setAnchors] = useState<NoteAnchors | null>(null);
+  const shownNotes: HouseNote[] =
+    anchors === null
+      ? []
+      : notesToShow(candidates, changed, comparing, house.place, wide).flatMap((id) => {
+          const at = anchors.notes[id];
+          return at === undefined ? [] : [{ place: id, lines: noteOf(id), at }];
+        });
+  const notesLayer =
+    anchors === null || shownNotes.length === 0 ? null : (
+      <HouseNotes notes={shownNotes} box={anchors.box} labels={anchors.labels} arrange={placeNotes} />
+    );
+  const caption = house.ready ? captionText(house.compare, tariffName(house.rival ?? "")) : null;
+  const trap = shownQuote?.warnings.find((w) => w.code === "UNDERINSURANCE");
+  const dimmed = PLACES.some(({ id }) => owned.has(id) && levels[id] > 0 && levels[id] < 1);
   const places: HousePlace[] = PLACES.map((place) => {
     const painted = house.painted[place.id];
     if (!owned.has(place.id)) {
@@ -97,14 +176,21 @@ export default function HousePage({
       painted.payoutCents !== null && (painted.tone === "good" || painted.tone === "wait")
         ? `, ${painted.outcome === "REDUCTION_POSSIBLE" ? "höchstens " : ""}${formatCents(painted.payoutCents)}`
         : "";
-    return { ...place, tone: painted.tone, verdictText: title === null ? null : `${title}${paid}` };
+    return {
+      ...place,
+      tone: painted.tone,
+      verdictText: title === null ? null : `${title}${paid}`,
+      ...(painted.outcome === null ? {} : { note: noteOf(place.id) }),
+    };
   });
   const tones = Object.fromEntries(places.map((p) => [p.id, p.tone]));
   // In the picture each room says its verdict in a word, not only by colour.
   const words = Object.fromEntries(
     PLACES.map((p) => [p.id, owned.has(p.id) ? verdictWord(house.painted[p.id].outcome) : "nicht genutzt"]),
   );
-  const stills = <HouseStills outline={stillsOutline} tones={tones} names={labels} verdicts={words} />;
+  const stills = (
+    <HouseStills outline={stillsOutline} tones={tones} names={labels} verdicts={words} onAnchors={setAnchors} />
+  );
   // The scene to play: the room just opened, or the claim the timeline just passed; latest wins.
   const cues = useRef(0);
   const [cue, setCue] = useState<{ place: string; at: number } | null>(null);
@@ -152,6 +238,26 @@ export default function HousePage({
           />
         </>
       }
+      caption={
+        caption === null && trap === undefined ? null : (
+          <div className="grid gap-1 text-sm">
+            {caption === null ? null : (
+              <p data-testid="compare-caption" className="font-medium">
+                {caption}
+              </p>
+            )}
+            {trap === undefined ? null : (
+              <p data-testid="house-trap" className="text-wait">
+                {trapBody(trap.code, trap.figures)}
+              </p>
+            )}
+          </div>
+        )
+      }
+      legendNotes={[
+        "Beträge: Beispielschaden je Raum",
+        ...(dimmed ? ["Gedämpftes Licht: der Tarif zahlt nur einen Teil"] : []),
+      ]}
       selected={house.place}
       onSelect={openPlace}
       onClear={house.clear}
@@ -192,24 +298,35 @@ export default function HousePage({
       }
       scene={
         !house.ready ? null : scene ? (
-          <SceneBoundary fallback={stills}>
-            <Suspense fallback={null}>
-              <HouseScene
-                layout={ALTBAU}
-                order={PLACES.map((p) => p.id)}
-                tones={tones}
-                labels={labels}
-                verdicts={words}
-                focus={house.place}
-                play={cue}
-                calm={calm}
-                onSelect={(id) => openPlace(id as PlaceId)}
-                onFallback={() => setScene(false)}
-              />
-            </Suspense>
-          </SceneBoundary>
+          <>
+            <SceneBoundary fallback={stills}>
+              <Suspense fallback={null}>
+                <HouseScene
+                  layout={ALTBAU}
+                  order={PLACES.map((p) => p.id)}
+                  tones={tones}
+                  levels={levels}
+                  labels={labels}
+                  verdicts={words}
+                  focus={house.place}
+                  play={cue}
+                  calm={calm}
+                  onSelect={(id) => openPlace(id as PlaceId)}
+                  onFallback={() => {
+                    setAnchors(null);
+                    setScene(false);
+                  }}
+                  onAnchors={setAnchors}
+                />
+              </Suspense>
+            </SceneBoundary>
+            {notesLayer}
+          </>
         ) : (
-          stills
+          <>
+            {stills}
+            {notesLayer}
+          </>
         )
       }
     />

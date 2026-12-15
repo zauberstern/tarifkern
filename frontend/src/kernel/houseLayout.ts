@@ -90,7 +90,8 @@ export const ALTBAU: HouseLayout = {
       window: null,
       hazard: "roof",
       anchor: [5.4, 8.4, -2.2],
-      note: [4, 8.4, -1.2],
+      // On the right slope, where the loose tiles lie: the ridge itself carries the label.
+      note: [6.2, 7.1, -0.6],
       furniture: [
         f("bedDouble", 4, ATTIC, -3.15),
         f("sideTable", 2.55, ATTIC, -3.9),
@@ -107,7 +108,7 @@ export const ALTBAU: HouseLayout = {
       window: "back",
       hazard: "fire",
       anchor: [2.6, UPPER + 0.85, -3.8],
-      note: [2.6, UPPER + 1.2, -3.5],
+      note: [2.6, UPPER + 0.55, -3.6],
       furniture: [
         f("kitchenFridgeLarge", 0.75, UPPER, -3.82),
         f("kitchenCabinet", 1.7, UPPER, -3.8),
@@ -129,7 +130,8 @@ export const ALTBAU: HouseLayout = {
       window: "back",
       hazard: "pipe",
       anchor: [6.25, 3.3, -4.15],
-      note: [7.15, UPPER + 1.0, -2.6],
+      // At the sink, where the pipe bursts: the object at risk for this claim, not the tub.
+      note: [6.25, UPPER + 0.85, -3.85],
       furniture: [
         f("bathtub", 7.15, UPPER, -2.6, QUARTER),
         // Clear of the partition: from the resting camera, the left wall's cut hides the back left.
@@ -169,7 +171,7 @@ export const ALTBAU: HouseLayout = {
       hazard: "bike",
       // The bike stands in the hall on its stand, clear of the left wall's cut.
       anchor: [6.45, GROUND, -2.3],
-      note: [6.45, 1.2, -2.3],
+      note: [6.45, 0.6, -2.3],
       furniture: [
         f("coatRackStanding", 7.4, GROUND, -1.2),
         f("rugDoormat", 7.25, GROUND, -3.75),

@@ -1,0 +1,199 @@
+import { describe, expect, it } from "vitest";
+import type { Painted, PlaceId } from "../src/kernel/house";
+import { type NoteCandidate, notesToShow, placeNotes } from "../src/kernel/houseNotes";
+import { sceneLevel, stake } from "../src/kernel/houseStake";
+import { captionText, otherNoteLine, placeNoteLines } from "../src/ui/houseNote";
+import { PLACE_DAMAGE } from "../src/ui/text";
+
+const c = (place: PlaceId, paid = false, weightCents = 0): NoteCandidate => ({ place, paid, weightCents });
+const none = new Set<PlaceId>();
+
+describe("notesToShow", () => {
+  it("wide: every owned room not paid in full, the largest gap first, then in reading order", () => {
+    const places = [
+      c("dach", true),
+      c("kueche", false, 300_000),
+      c("flur", false, 120_000),
+      c("keller", false, 500_000),
+    ];
+    expect(notesToShow(places, none, false, null, true)).toEqual(["keller", "kueche", "flur"]);
+  });
+
+  it("wide: equal gaps keep the reading order of PLACES", () => {
+    const places = [c("keller", false, 100), c("dach", false, 100), c("bad", false, 100)];
+    expect(notesToShow(places, none, false, null, true)).toEqual(["dach", "bad", "keller"]);
+  });
+
+  it("wide, comparing: only the rooms that change, paid or not", () => {
+    const places = [c("dach", true, 0), c("kueche", true, 50_000), c("keller", false, 500_000), c("bad", false, 1)];
+    const changed = new Set<PlaceId>(["kueche", "keller"]);
+    expect(notesToShow(places, changed, true, null, true)).toEqual(["keller", "kueche"]);
+  });
+
+  it("wide: never more than four at once", () => {
+    const places = (["dach", "terrasse", "kueche", "flur", "bad", "keller"] as PlaceId[]).map((p, i) =>
+      c(p, false, (i + 1) * 100),
+    );
+    expect(notesToShow(places, none, false, null, true)).toEqual(["keller", "bad", "flur", "kueche"]);
+  });
+
+  it("narrow: only the focused room, and none without focus", () => {
+    const places = [c("keller", false, 500_000), c("dach", true)];
+    expect(notesToShow(places, none, false, null, false)).toEqual([]);
+    expect(notesToShow(places, none, false, "dach", false)).toEqual(["dach"]);
+    expect(notesToShow(places, new Set<PlaceId>(["keller"]), true, "keller", false)).toEqual(["keller"]);
+  });
+
+  it("a focused room shows its note at any width, even paid in full", () => {
+    expect(notesToShow([c("dach", true), c("keller", false, 9)], none, false, "dach", true)).toEqual(["dach"]);
+  });
+
+  it("never a note for a room the household does not have, focused or not", () => {
+    const owned = [c("dach", false, 9)];
+    expect(notesToShow(owned, none, false, "keller", false)).toEqual([]);
+    expect(notesToShow(owned, none, false, "keller", true)).toEqual([]);
+  });
+});
+
+describe("placeNotes", () => {
+  const box = { w: 400, h: 300 };
+  const size = { w: 100, h: 20 };
+
+  it("puts a note above its anchor, centred on it", () => {
+    const at = placeNotes({ keller: [200, 200] }, ["keller"], box, { keller: size }, []);
+    expect(at.keller).toEqual([150, 200 - 20 - 10]);
+  });
+
+  it("moves the second of two overlapping notes up in 8 px steps until it is clear", () => {
+    const at = placeNotes(
+      { keller: [200, 200], bad: [200, 195] },
+      ["keller", "bad"],
+      box,
+      { keller: size, bad: size },
+      [],
+    );
+    expect(at.keller).toEqual([150, 170]);
+    // Above (165), right and left all overlap 170..190; 8 px up they still do; 16 px up, above is clear.
+    expect(at.bad).toEqual([150, 149]);
+  });
+
+  it("stands beside its anchor when the room label is right above it", () => {
+    const label = { x: 140, y: 162, w: 120, h: 16 };
+    const at = placeNotes({ keller: [200, 200] }, ["keller"], box, { keller: size }, [label]);
+    expect(at.keller).toEqual([210, 190]);
+  });
+
+  it("never covers another note's object", () => {
+    const at = placeNotes(
+      { keller: [200, 200], bad: [200, 175] },
+      ["keller", "bad"],
+      box,
+      { keller: size, bad: size },
+      [],
+    );
+    const [x, y] = at.keller ?? [0, 0];
+    const dot = { x: 197, y: 172, w: 6, h: 6 };
+    expect(x < dot.x + dot.w && dot.x < x + size.w && y < dot.y + dot.h && dot.y < y + size.h).toBe(false);
+  });
+
+  it("drops a note that would leave the box giving way", () => {
+    const at = placeNotes(
+      { keller: [200, 50], bad: [200, 45] },
+      ["keller", "bad"],
+      { w: 220, h: 300 },
+      { keller: { w: 220, h: 20 }, bad: { w: 220, h: 20 } },
+      [],
+    );
+    expect(at.keller).toBeDefined();
+    expect(at.bad).toBeUndefined();
+  });
+
+  it("drops a note that would have to rise far from its object", () => {
+    const wall = { x: 0, y: 100, w: 400, h: 125 };
+    expect(placeNotes({ keller: [200, 210] }, ["keller"], box, { keller: size }, [wall])).toEqual({});
+  });
+
+  it("drops a note whose anchor lies outside the box", () => {
+    expect(placeNotes({ cafe: [520, 200] }, ["cafe"], box, { cafe: size }, [])).toEqual({});
+  });
+
+  it("keeps a note inside the box sideways", () => {
+    const at = placeNotes({ cafe: [390, 200] }, ["cafe"], box, { cafe: size }, []);
+    const [x] = at.cafe ?? [0];
+    expect(x + size.w).toBeLessThanOrEqual(box.w);
+  });
+});
+
+describe("sceneLevel", () => {
+  const painted = (outcome: string, payoutCents: number): Painted => ({ tone: "wait", outcome, payoutCents });
+  it("a possible cut is fully lit in the levels: the wait look already says it", () => {
+    expect(sceneLevel(stake({ peril: "brand", amountCents: 600_000 }, painted("REDUCTION_POSSIBLE", 600_000), 0))).toBe(
+      1,
+    );
+  });
+  it("a possible cut on an underinsured sum is dimmed to what the ceiling pays", () => {
+    const s = stake({ peril: "brand", amountCents: 600_000 }, painted("REDUCTION_POSSIBLE", 300_000), 0);
+    expect(sceneLevel(s)).toBeCloseTo(0.5, 10);
+  });
+  it("otherwise the light level", () => {
+    expect(sceneLevel(stake({ peril: "x", amountCents: 400_000 }, painted("LIMITED", 200_000), 0))).toBeCloseTo(0.5);
+    expect(sceneLevel(stake({ peril: "x", amountCents: 400_000 }, painted("COVERED", 385_000), 15_000))).toBe(1);
+    expect(sceneLevel(stake({ peril: "x", amountCents: 400_000 }, painted("NOT_COVERED", 0), 0))).toBe(0);
+  });
+});
+
+describe("caption and compare notes", () => {
+  const diff = (deltaCents: number, gap: { place: string; amountCents: number } | null) => ({
+    improved: gap === null ? [] : [gap.place],
+    full: [],
+    worsened: [],
+    deltaCents,
+    gapClosed: gap,
+    sameForLess: false,
+  });
+
+  it("a dearer rival: ten years of the extra premium against the largest gap it closes", () => {
+    expect(captionText(diff(3_100, { place: "keller", amountCents: 500_000 }), "Nordlicht Komfort")).toBe(
+      "Zehn Jahre Aufpreis (310 €) gegen einen Kellerschaden (5.000 €).",
+    );
+  });
+
+  it("a cheaper rival: what it saves in ten years", () => {
+    expect(captionText(diff(-4_000, { place: "bad", amountCents: 100_000 }), "Elbkiesel Komfort")).toBe(
+      "Elbkiesel Komfort spart in zehn Jahren 400 €.",
+    );
+  });
+
+  it("no caption when nothing is closed, nothing compared, or the price is the same", () => {
+    expect(captionText(diff(3_100, null), "X")).toBeNull();
+    expect(captionText(null, "X")).toBeNull();
+    expect(captionText("off", "X")).toBeNull();
+    expect(captionText(diff(0, { place: "keller", amountCents: 500_000 }), "X")).toBeNull();
+  });
+
+  it("names every place's damage", () => {
+    expect(PLACE_DAMAGE).toEqual({
+      keller: "Kellerschaden",
+      bad: "Wasserschaden",
+      flur: "Fahrraddiebstahl",
+      cafe: "Laptopdiebstahl",
+      kueche: "Küchenbrand",
+      terrasse: "Einbruch",
+      dach: "Sturmschaden",
+    });
+  });
+
+  it("the other tariff's line: its payout and the whole price difference, signed", () => {
+    expect(otherNoteLine("Komfort", 500_000, false, 3_100)).toBe("Komfort: zahlt 5.000 € · +31 € im Jahr");
+    expect(otherNoteLine("Basis", 0, false, -3_100)).toBe("Basis: zahlt 0 € · −31 € im Jahr");
+    expect(otherNoteLine("Komfort", 600_000, true, 0)).toBe("Komfort: zahlt bis 6.000 € · 0 € im Jahr");
+  });
+});
+
+describe("placeNoteLines", () => {
+  it("names the café's claim by the laptop, not as a break-in", () => {
+    const s = { amountCents: 150_000, payoutCents: 0, deductibleCents: 0, kind: "none" as const };
+    expect(placeNoteLines("cafe", "einbruchdiebstahl", s)).toEqual(["Laptop 1.500 € · zahlt 0 €"]);
+    expect(placeNoteLines("terrasse", "einbruchdiebstahl", s)).toEqual(["Einbruch 1.500 € · zahlt 0 €"]);
+  });
+});

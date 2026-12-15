@@ -81,12 +81,22 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
         ? rivalId
         : null;
   const shown = showing === "rival" && rival !== null ? rival : base;
-  const painted = useMemo(() => {
-    const all = paint(shown === null ? undefined : batch?.[shown]);
-    // A room the household does not have is neither lit nor dark: it is not in the picture's story.
-    const none: Painted = { tone: "none", outcome: null, payoutCents: null };
-    return Object.fromEntries(PLACES.map(({ id }) => [id, owned.has(id) ? all[id] : none])) as Record<PlaceId, Painted>;
-  }, [batch, shown, owned]);
+  const paintedFor = useCallback(
+    (id: string | null) => {
+      const all = paint(id === null ? undefined : batch?.[id]);
+      // A room the household does not have is neither lit nor dark: it is not in the picture's story.
+      const none: Painted = { tone: "none", outcome: null, payoutCents: null };
+      return Object.fromEntries(PLACES.map(({ id }) => [id, owned.has(id) ? all[id] : none])) as Record<
+        PlaceId,
+        Painted
+      >;
+    },
+    [batch, owned],
+  );
+  const painted = useMemo(() => paintedFor(shown), [paintedFor, shown]);
+  /** The tariff not shown now, in compare mode: the other half of each note. */
+  const otherId = rival === null ? null : shown === rival ? base : rival;
+  const otherPainted = useMemo(() => (otherId === null ? null : paintedFor(otherId)), [paintedFor, otherId]);
   const baseCover = cover(base);
   const rivalCover = cover(rival);
   const compare: CoverDiff | null =
@@ -180,6 +190,9 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
     /** The tariff the house shows now. */
     tariffId: shown,
     painted,
+    /** The other tariff of the pair, and what it pays per room; null without a comparison. */
+    otherId,
+    otherPainted,
     /** The compared tariff would light something the household owns, or costs less for the same. */
     canShow: compare !== null && (compare.improved.length > 0 || compare.sameForLess),
     /** "off" when the person chose no comparison; null when no tariff is better. */

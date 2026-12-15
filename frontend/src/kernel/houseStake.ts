@@ -58,3 +58,18 @@ export function lightLevel(s: Stake): number {
       return 0;
   }
 }
+
+/**
+ * The level the scene is lit to. A possible cut is lit as far as its ceiling reaches (in
+ * full unless the sum is too low): the "wait" look itself stands for the cut, so it is not
+ * dimmed twice. Everything else follows `lightLevel`.
+ */
+export function sceneLevel(s: Stake): number {
+  if (s.kind !== "cut") {
+    return lightLevel(s);
+  }
+  return lightLevel({
+    ...s,
+    kind: (s.payoutCents ?? 0) >= bound(s.amountCents, s.deductibleCents) ? "paid" : "partial",
+  });
+}

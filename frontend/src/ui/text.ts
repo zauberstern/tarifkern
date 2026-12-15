@@ -183,3 +183,14 @@ export const PERIL_SHORT: Record<string, string> = {
   leitungswasser: "Leitungswasser",
   elementar: "Starkregen",
 };
+
+/** The example claim of each place as one noun, for the compare caption ("gegen einen …"). */
+export const PLACE_DAMAGE: Record<string, string> = {
+  keller: "Kellerschaden",
+  bad: "Wasserschaden",
+  flur: "Fahrraddiebstahl",
+  cafe: "Laptopdiebstahl",
+  kueche: "Küchenbrand",
+  terrasse: "Einbruch",
+  dach: "Sturmschaden",
+};

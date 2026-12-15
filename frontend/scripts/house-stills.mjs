@@ -1,10 +1,11 @@
 // Renders the house into still images for browsers without WebGL2: the same scene, drawn by
-// the dev-only atelier page, photographed with every room dark (base) and every room lit
-// (good, wait). The page then lights a room by clipping the lit still to that room's outline.
+// the dev-only atelier page, photographed with every room dark (base), every room lit (good,
+// wait) and every room quiet (none: open or not used). The page then shows a room's state by
+// clipping that still to the room's outline. Note anchors are recorded with the outlines.
 //
 //   node scripts/house-stills.mjs
 //
-// Writes public/house/stills/{base,good,wait}-{1600,800}.webp and src/app/houseStills.json.
+// Writes public/house/stills/{base,good,wait,none}-{1600,800}.webp and src/app/houseStills.json.
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import { createServer } from "vite";
@@ -23,8 +24,10 @@ const TONES = [
   { name: "base", tones: "dach:none,terrasse:bad,kueche:bad,flur:bad,bad:bad,keller:bad,cafe:bad" },
   { name: "good", tones: "all-good" },
   { name: "wait", tones: "all-wait" },
+  // Open or not used: dark grey, no damage in sight (the base would paint it "not insured").
+  { name: "none", tones: "all-none" },
 ];
-const QUALITY = 0.82;
+const QUALITY = 0.76;
 
 const server = await createServer({ root: ROOT.pathname, logLevel: "error", server: { port: 5199, strictPort: true } });
 await server.listen();

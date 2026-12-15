@@ -2,9 +2,12 @@ import { expect, type Page, test } from "@playwright/test";
 import { COMPLETE, expectSound, fillIntake, randomSumEuro, watch } from "./support";
 
 /** A finished Hausrat comparison for 60 m² in Frankfurt, then the switch to "Ihr Zuhause". */
-async function compare(page: Page): Promise<void> {
+async function compare(page: Page, { sum, deductible }: { sum?: number; deductible?: number } = {}): Promise<void> {
   await page.goto("/");
-  await fillIntake(page, 60, randomSumEuro());
+  await fillIntake(page, 60, sum ?? randomSumEuro());
+  if (deductible !== undefined) {
+    await page.locator("#deductible").selectOption(String(deductible));
+  }
   await page.getByRole("button", { name: "Tarife vergleichen" }).click();
   await expect(page.getByTestId("quote-progress")).toContainText(COMPLETE);
   // Layout shift from the switch click on, summed in the page until the scene is ready.
@@ -177,6 +180,10 @@ test("a rival that closes nothing you have is not offered as a gain", async ({ p
   await page.locator("#house-base").selectOption("elbkiesel-hausrat-basis");
   await page.locator("#house-rival").selectOption("kranichfeld-hausrat-komfort");
   const owned = page.getByTestId("house-owned");
+  // Before anything is switched off, the cellar is the gap the dearer tariff closes.
+  await expect(page.getByTestId("compare-caption")).toContainText(
+    /^Zehn Jahre Aufpreis \(\d[\d.]*\u00a0€\) gegen einen Kellerschaden \(5\.000\u00a0€\)\.$/,
+  );
   await owned.getByLabel("Fahrrad").uncheck();
   await owned.getByLabel("Laptop unterwegs").uncheck();
   await owned.getByLabel("Keller genutzt").uncheck();
@@ -192,6 +199,108 @@ test("a rival that closes nothing you have is not offered as a gain", async ({ p
     await expect(place(page, id)).toContainText("nicht genutzt");
     await expect(place(page, id)).toHaveAttribute("data-tone", "none");
   }
+  expect(errors).toEqual([]);
+});
+
+/** The scene's light level per room, from data-levels ("keller:0 bad:0.51 …"). */
+async function levels(page: Page): Promise<Record<string, number>> {
+  const text = (await page.getByTestId("house-scene").getAttribute("data-levels")) ?? "";
+  return Object.fromEntries(text.split(" ").map((pair) => [pair.split(":")[0], Number(pair.split(":")[1])]));
+}
+
+const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+test("a note says what the room pays", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "notes stand in the picture from 1024 px");
+  const { errors } = await watch(page);
+  await compare(page);
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  await page.locator("#house-rival").selectOption("");
+  const scene = page.getByTestId("house-scene");
+  await expect(scene).toHaveAttribute("data-ready", "true");
+  await scene.scrollIntoViewIfNeeded();
+  const note = scene.locator("xpath=..").locator("[data-note=keller]");
+  await expect(note).toContainText("Starkregen 5.000\u00a0€ · zahlt 0\u00a0€");
+  await expect(page.getByText("Beträge: Beispielschaden je Raum")).toBeVisible();
+  // Never more than four at once.
+  expect(await page.locator("[data-note]").count()).toBeLessThanOrEqual(4);
+  // The button says it too, and the proof panel agrees.
+  await expect(place(page, "keller")).toContainText("zahlt 0\u00a0€");
+  await place(page, "keller").click();
+  const proof = page.getByTestId("house-proof");
+  await expect(proof.getByTestId("verdict")).toHaveAttribute("data-outcome", "NOT_COVERED");
+  // A room that pays: the note's figure is the proof panel's, a possible cut never shown as full payment.
+  await place(page, "kueche").click();
+  await scene.scrollIntoViewIfNeeded();
+  await expect(page.locator("[data-note=kueche]")).toContainText("zahlt bis 6.000\u00a0€, Kürzung möglich");
+  await expect(proof.getByTestId("payout")).toContainText("Höchstens 6.000,00\u00a0€");
+  expect(errors).toEqual([]);
+});
+
+test("at 390 only the focused room has a note", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone-390", "phone only");
+  const { errors } = await watch(page);
+  await compare(page);
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  const scene = page.getByTestId("house-scene");
+  await expect(scene).toHaveAttribute("data-ready", "true");
+  await scene.scrollIntoViewIfNeeded();
+  await framesAtRest(page);
+  await expect(page.locator("[data-note]")).toHaveCount(0);
+
+  const label = await scene.locator("[data-label=keller]").boundingBox();
+  if (label === null) {
+    throw new Error("the cellar has no label");
+  }
+  await page.touchscreen.tap(label.x + label.width / 2, label.y + label.height + 18);
+  await expect(place(page, "keller")).toHaveAttribute("aria-pressed", "true");
+  await scene.scrollIntoViewIfNeeded();
+  const note = page.locator("[data-note]");
+  await expect(note).toHaveCount(1);
+  await expect(note).toHaveAttribute("data-note", "keller");
+  await expect(note).toBeVisible();
+  await framesAtRest(page);
+  const box = await scene.boundingBox();
+  const at = await note.boundingBox();
+  const keller = await scene.locator("[data-label=keller]").boundingBox();
+  if (box === null || at === null || keller === null) {
+    throw new Error("no box");
+  }
+  expect(at.x).toBeGreaterThanOrEqual(box.x);
+  expect(at.y).toBeGreaterThanOrEqual(box.y);
+  expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width);
+  expect(at.y + at.height).toBeLessThanOrEqual(box.y + box.height);
+  expect(overlap(at, keller), "the note covers the cellar's label").toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test("underinsurance dims the rooms", async ({ page }) => {
+  const { errors } = await watch(page);
+  // 20 000 € for 60 m², far below the 39 000 € from which tariffs waive the deduction.
+  await compare(page, { sum: 20_000 });
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  await expect(page.getByTestId("house-scene")).toHaveAttribute("data-ready", "true");
+  await expect.poll(async () => (await levels(page)).bad).toBeLessThan(1);
+  expect((await levels(page)).bad).toBeGreaterThan(0);
+  await expect(page.getByText("Gedämpftes Licht: der Tarif zahlt nur einen Teil")).toBeVisible();
+  await expect(page.getByTestId("house-trap")).toContainText("§ 75 VVG");
+  expect(errors).toEqual([]);
+});
+
+test("a deductible does not dim", async ({ page }) => {
+  const { errors } = await watch(page);
+  await compare(page, { deductible: 15_000 });
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  const scene = page.getByTestId("house-scene");
+  await expect(scene).toHaveAttribute("data-ready", "true");
+  await expect(place(page, "dach")).toHaveAttribute("data-tone", "good");
+  await expect.poll(async () => (await levels(page)).dach).toBe(1);
+  await expect(place(page, "dach")).toContainText("nach 150\u00a0€ Selbstbeteiligung");
+  await expect(page.getByText("Gedämpftes Licht")).toHaveCount(0);
+  await place(page, "dach").click();
+  await scene.scrollIntoViewIfNeeded();
+  await expect(page.locator("[data-note=dach]")).toContainText("zahlt 2.350\u00a0€ nach 150\u00a0€ Selbstbeteiligung");
   expect(errors).toEqual([]);
 });
 

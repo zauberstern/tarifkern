@@ -47,14 +47,26 @@ export type HouseSceneProps = {
   assetBase?: string;
   onSelect: (place: string) => void;
   onFallback: () => void;
-  /** Once the whole house is drawn: each room's outline and label spot, for the stills. */
+  /** Once the whole house is drawn: each room's outline, label spot and note anchor, for the stills. */
   onReady?: (outline: HouseOutline) => void;
+  /**
+   * Where the notes may stand, each time the camera settles; null while it moves (a note
+   * pinned to a moving picture would float). Pixels of the scene box.
+   */
+  onAnchors?: (anchors: NoteAnchors | null) => void;
   /** Fixes the rendering tier (the stills want the best, even on a software renderer). */
   quality?: Quality;
 };
 
-/** In percent of the canvas: a CSS polygon per room, and the top-left of each label. */
-export type HouseOutline = { polygons: Record<string, string>; labels: Record<string, [number, number]> };
+/** In percent of the canvas: a CSS polygon per room, the top-left of each label, and each note's anchor. */
+export type HouseOutline = {
+  polygons: Record<string, string>;
+  labels: Record<string, [number, number]>;
+  notes: Record<string, [number, number]>;
+};
+export type NoteBox = { x: number; y: number; w: number; h: number };
+/** In pixels of the scene box: each room's note anchor (projected `Room.note`) and the room labels. */
+export type NoteAnchors = { box: { w: number; h: number }; notes: Record<string, [number, number]>; labels: NoteBox[] };
 
 const DOT: Readonly<Record<RoomTone, string>> = { good: "bg-good", wait: "bg-wait", bad: "bg-bad", none: "bg-muted" };
 const YAW = VIEW.yaw;
@@ -77,6 +89,8 @@ type World = {
   vignette: { place: string; start: number } | null;
   /** Room scenes started so far (data-scenes), for tests: one per cue, never per re-render. */
   scenes: number;
+  /** The note anchors are to be reported again once the camera is at rest. */
+  anchorsDue: boolean;
 };
 
 function levelOf(tone: RoomTone, level: number | undefined): number {
@@ -164,6 +178,7 @@ export default function HouseScene(props: HouseSceneProps) {
       tilt: { yaw: 0, pitch: 0, fromYaw: 0, fromPitch: 0, release: 0 },
       vignette: null,
       scenes: 0,
+      anchorsDue: true,
     };
 
     const placeCamera = (now: number) => {
@@ -228,7 +243,34 @@ export default function HouseScene(props: HouseSceneProps) {
           labelSpots[place] = [Number(((at.x / width) * 100).toFixed(1)), Number(((at.y / height) * 100).toFixed(1))];
         }
       }
-      return { polygons, labels: labelSpots };
+      const notes: Record<string, [number, number]> = {};
+      for (const [place, [x, y]] of Object.entries(noteSpots(width, height))) {
+        notes[place] = [Number(((x / width) * 100).toFixed(1)), Number(((y / height) * 100).toFixed(1))];
+      }
+      return { polygons, labels: labelSpots, notes };
+    };
+    /** Each room's note anchor, projected to pixels of the box. */
+    const noteSpots = (width: number, height: number) => {
+      const spots: Record<string, [number, number]> = {};
+      for (const [place, room] of state.rooms) {
+        projected.set(...room.rig.room.note).project(stage.camera);
+        if (projected.z < 1) {
+          spots[place] = [((projected.x + 1) / 2) * width, ((1 - projected.y) / 2) * height];
+        }
+      }
+      return spots;
+    };
+    const anchorsNow = (): NoteAnchors => {
+      const width = box.clientWidth;
+      const height = box.clientHeight;
+      const labels: NoteBox[] = [];
+      for (const [place, at] of labelAt) {
+        const el = labelRefs.current.get(place);
+        if (el !== undefined && el.style.visibility !== "hidden") {
+          labels.push({ x: at.x, y: at.y, w: el.offsetWidth, h: el.offsetHeight });
+        }
+      }
+      return { box: { w: width, h: height }, notes: noteSpots(width, height), labels };
     };
     const placeLabelsNow = () => {
       const width = box.clientWidth;
@@ -288,6 +330,15 @@ export default function HouseScene(props: HouseSceneProps) {
         }
       }
       placeLabelsNow();
+      // Notes follow the camera only once it rests: hidden while it moves, placed when it stops.
+      const resting = now >= state.pose.start + state.pose.duration && state.tilt.yaw === 0 && state.tilt.pitch === 0;
+      if (state.rooms.size > 0 && resting && state.anchorsDue) {
+        state.anchorsDue = false;
+        latest.current.onAnchors?.(anchorsNow());
+      } else if (!resting && !state.anchorsDue) {
+        state.anchorsDue = true;
+        latest.current.onAnchors?.(null);
+      }
       if (reportOutline) {
         reportOutline = false;
         latest.current.onReady?.(outlineNow());
@@ -302,6 +353,7 @@ export default function HouseScene(props: HouseSceneProps) {
       stage.resize(box.clientWidth, box.clientHeight);
       const pose = roomPose(layout, state.rooms, latest.current.focus, aspect());
       state.pose = { from: pose, to: pose, start: 0, duration: 0 };
+      state.anchorsDue = true;
       stage.requestFrame();
     });
     resize.observe(box);
@@ -499,6 +551,9 @@ export default function HouseScene(props: HouseSceneProps) {
       distance: p.from.distance + (p.to.distance - p.from.distance) * k,
     };
     state.pose = { from, to, start: now, duration: calm ? 0 : CAMERA_MS };
+    // The notes leave with the old view and come back when the camera rests on the new one.
+    latest.current.onAnchors?.(null);
+    state.anchorsDue = true;
     state.stage.animate(now + (calm ? 0 : CAMERA_MS) + 16);
   }, [focus, ready, calm, layout]);
 
@@ -531,6 +586,9 @@ export default function HouseScene(props: HouseSceneProps) {
       className="relative h-full w-full touch-pan-y select-none overflow-hidden"
       data-testid="house-scene"
       data-tones={order.map((p) => `${p}:${tones[p] ?? "none"}`).join(" ")}
+      data-levels={order
+        .map((p) => `${p}:${Number(levelOf(tones[p] ?? "none", props.levels?.[p]).toFixed(2))}`)
+        .join(" ")}
       data-quality={quality}
       data-ready={ready ? "true" : "false"}
       data-frames="0"
