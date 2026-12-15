@@ -34,6 +34,7 @@ for (const budget of BUDGETS) {
 const ASSET_BUDGETS = [
   { name: "house model + sky", files: ["house/furniture.glb", "house/sky.hdr"], maxGzip: 600_000 },
   { name: "house stills", dir: "house/stills/", pattern: /\.webp$/, maxGzip: 400_000 },
+  { name: "house textures", dir: "house/tex/", pattern: /\.webp$/, maxGzip: 450_000 },
 ];
 const dist = new URL("../dist/", import.meta.url);
 for (const budget of ASSET_BUDGETS) {

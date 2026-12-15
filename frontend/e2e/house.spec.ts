@@ -452,6 +452,16 @@ test("when the furniture cannot load, the stills take over without an error on t
   expect(errors.filter((e) => !e.includes("Failed to load resource"))).toEqual([]);
 });
 
+test("a missing texture leaves the house standing", async ({ page }) => {
+  const { errors } = await watch(page);
+  await page.route("**/house/tex/oak*", (route) => route.fulfill({ status: 404 }));
+  await compare(page);
+  await expect(page.getByTestId("house-scene")).toHaveAttribute("data-ready", "true");
+  await expect(page.getByTestId("house-stills")).toHaveCount(0);
+  // The browser itself reports the 404; nothing else may reach the console.
+  expect(errors.filter((e) => !e.includes("Failed to load resource"))).toEqual([]);
+});
+
 test.describe("in a dark colour scheme", () => {
   test.use({ colorScheme: "dark" });
 

@@ -6,6 +6,7 @@
  */
 import {
   BoxGeometry,
+  type BufferGeometry,
   Color,
   ConeGeometry,
   CylinderGeometry,
@@ -24,6 +25,7 @@ import {
   Vector3,
 } from "three";
 import { litByRoom, type RoomUniforms, roomUniforms } from "./roomLight";
+import { type TextureName, worldUv } from "./textures";
 import type { SceneLayout, SceneRoom } from "./types";
 
 export type RoomRig = {
@@ -50,16 +52,31 @@ const GRASS = "#5f7a4e";
 const PAVEMENT = "#9d978c";
 const FRAME = "#f2eee6";
 
-type Surface = { floor: string; wall: string; ceiling: string };
-const SURFACES: Readonly<Record<string, Surface>> = {
-  dach: { floor: "#cfa778", wall: "#eee2cc", ceiling: "#e6d6bc" },
-  kueche: { floor: "#d8ccb6", wall: "#ede2cc", ceiling: "#f1e8d8" },
-  bad: { floor: "#dfe5e2", wall: "#d3e2dc", ceiling: "#f1e8d8" },
-  terrasse: { floor: "#c08f5f", wall: "#eadbc2", ceiling: "#f1e8d8" },
-  flur: { floor: "#a97b52", wall: "#e9dfcf", ceiling: "#f6f1e7" },
-  keller: { floor: "#a39c90", wall: "#c6beb1", ceiling: "#b9b1a4" },
-  cafe: { floor: "#b9b2a6", wall: "#efe2cf", ceiling: "#f6f1e7" },
+/** A room's colours, and the texture each surface takes once textures are loaded. */
+type Surface = {
+  floor: string;
+  wall: string;
+  ceiling: string;
+  floorTex: TextureName;
+  wallTex: TextureName;
+  ceilingTex: TextureName;
 };
+const SURFACES: Readonly<Record<string, Surface>> = {
+  dach: { floor: "#cfa778", wall: "#eee2cc", ceiling: "#e6d6bc", ...dressed("oak", "plaster") },
+  kueche: { floor: "#d8ccb6", wall: "#ede2cc", ceiling: "#f1e8d8", ...dressed("oak", "plaster") },
+  bad: { floor: "#dfe5e2", wall: "#d3e2dc", ceiling: "#f1e8d8", ...dressed("tiles", "tiles") },
+  terrasse: { floor: "#c08f5f", wall: "#eadbc2", ceiling: "#f1e8d8", ...dressed("oak", "plaster") },
+  flur: { floor: "#a97b52", wall: "#e9dfcf", ceiling: "#f6f1e7", ...dressed("oak", "plaster") },
+  keller: { floor: "#a39c90", wall: "#c6beb1", ceiling: "#b9b1a4", ...dressed("concrete", "concrete", "concrete") },
+  cafe: { floor: "#b9b2a6", wall: "#efe2cf", ceiling: "#f6f1e7", ...dressed("cobbles", "plaster") },
+};
+
+function dressed(floorTex: TextureName, wallTex: TextureName, ceilingTex: TextureName = "plaster") {
+  return { floorTex, wallTex, ceilingTex };
+}
+
+/** The kitchen's tiled splashback: from the worktop up, around the window. */
+const SPLASHBACK = { place: "kueche", from: 0.88, to: 1.6, color: "#f3ede2" } as const;
 
 /** Openings in the back wall: centre x, width, sill and head heights above the room floor. */
 type Opening = { x: number; w: number; from: number; to: number; door: boolean };
@@ -70,8 +87,14 @@ const OPENINGS: Readonly<Record<string, Opening>> = {
   bad: { x: 6.9, w: 0.7, from: 1.5, to: 2.3, door: false },
 };
 
-const standard = (color: string, roughness = 0.85, metalness = 0) =>
-  new MeshStandardMaterial({ color: new Color(color), roughness, metalness });
+/** A plain material; `texture` names the map it takes once textures are loaded (see dressHouse). */
+const standard = (color: string, roughness = 0.85, metalness = 0, texture?: TextureName) => {
+  const material = new MeshStandardMaterial({ color: new Color(color), roughness, metalness });
+  if (texture !== undefined) {
+    material.userData.texture = texture;
+  }
+  return material;
+};
 
 /** A box from min to max corner; faces in BoxGeometry order px, nx, py, ny, pz, nz. */
 function box(min: readonly number[], max: readonly number[], material: Material | Material[], shadows = true): Mesh {
@@ -84,6 +107,8 @@ function box(min: readonly number[], max: readonly number[], material: Material 
   );
   mesh.castShadow = shadows;
   mesh.receiveShadow = true;
+  // UVs in metres from world position, so a texture runs on across neighbouring boxes.
+  worldUv(mesh.geometry, 1, [mesh.position.x, mesh.position.y, mesh.position.z]);
   return mesh;
 }
 
@@ -150,9 +175,9 @@ function lining(room: SceneRoom, surface: Surface, own: RoomRig["own"], ink: Mat
   const [x0, y0, z0] = room.min;
   const [x1, y1] = [room.max[0], room.max[1]];
   const t = 0.02;
-  const floor = own(standard(surface.floor, 0.75));
-  const wall = own(standard(surface.wall, 0.92));
-  const ceiling = own(standard(surface.ceiling, 0.95));
+  const floor = own(standard(surface.floor, 0.75, 0, surface.floorTex));
+  const wall = own(standard(surface.wall, 0.92, 0, surface.wallTex));
+  const ceiling = own(standard(surface.ceiling, 0.95, 0, surface.ceilingTex));
   const parts = [box([x0, y0, z0], [x1, y0 + t, 0], cut(floor, ink), false)];
   if (room.place === "cafe") {
     return parts;
@@ -164,6 +189,12 @@ function lining(room: SceneRoom, surface: Surface, own: RoomRig["own"], ink: Mat
   const hole = holeFor(room);
   // The back wall faces the viewer: its whole face is the room's wall, no section cut.
   parts.push(...wallWithHoles(x0, x1, y0, y1, z0, z0 + t, hole === null ? [] : [hole], wall));
+  if (room.place === SPLASHBACK.place) {
+    const tiles = own(standard(SPLASHBACK.color, 0.5, 0, "tiles"));
+    const [from, to] = [y0 + SPLASHBACK.from, y0 + SPLASHBACK.to];
+    const around = hole === null ? [] : [{ ...hole, y0: Math.max(hole.y0, from), y1: Math.min(hole.y1, to) }];
+    parts.push(...wallWithHoles(x0 + t, x1 - t, from, to, z0 + t, z0 + t + 0.008, around, tiles));
+  }
   parts.push(box([x0, y0, z0], [x0 + t, y1, 0], cut(wall, ink), false));
   parts.push(box([x1 - t, y0, z0], [x1, y1, 0], cut(wall, ink), false));
   parts.push(box([x0, y1 - t, z0], [x1, y1, 0], cut(ceiling, ink), false));
@@ -215,9 +246,15 @@ function roofSide(from: Vector3, to: Vector3, depth: number, top: Material, unde
     .multiplyScalar(0.5)
     .addScaledVector(normal, thick / 2);
   slab.rotation.z = angle;
+  // Tile courses run along the eave: u across the roof (z), v down the slope (local x).
+  worldUv(slab.geometry, 1);
+  swapUv(slab.geometry);
   g.add(slab);
   const courses = Math.floor(length / 0.32);
-  const batten = new InstancedMesh(new BoxGeometry(0.05, 0.06, depth), top, courses);
+  const battenGeometry = new BoxGeometry(0.05, 0.06, depth);
+  worldUv(battenGeometry, 1);
+  swapUv(battenGeometry);
+  const batten = new InstancedMesh(battenGeometry, top, courses);
   const m = new Matrix4();
   const q = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), angle);
   for (let i = 0; i < courses; i++) {
@@ -231,6 +268,14 @@ function roofSide(from: Vector3, to: Vector3, depth: number, top: Material, unde
   batten.receiveShadow = true;
   g.add(batten);
   return g;
+}
+
+function swapUv(geometry: BufferGeometry): void {
+  const uv = geometry.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i);
+    uv.setXY(i, uv.getY(i), u);
+  }
 }
 
 function tree(x: number, z: number, height: number): Group {
@@ -277,9 +322,9 @@ export function buildHouse(layout: SceneLayout): Building {
   const root = new Group();
   const rigs = new Map<string, RoomRig>();
   const ink = standard(INK, 0.9);
-  const plaster = standard(PLASTER, 0.9);
-  const stone = standard(SANDSTONE, 0.85);
-  const tile = standard(TILE, 0.8);
+  const plaster = standard(PLASTER, 0.9, 0, "plaster");
+  const stone = standard(SANDSTONE, 0.85, 0, "sandstone");
+  const tile = standard(TILE, 0.8, 0, "rooftile");
   const frame = standard(FRAME, 0.6);
   const { width: w, depth: d, slab } = layout;
   const back = -d;
@@ -357,17 +402,20 @@ export function buildHouse(layout: SceneLayout): Building {
     stone,
   );
   gable.position.z = back - 0.02;
+  worldUv(gable.geometry, 1, [0, 0, gable.position.z]);
   gable.castShadow = true;
   gable.receiveShadow = true;
   root.add(gable);
   const dach = rigs.get("dach");
-  const under = dach === undefined ? plaster : dach.own(standard(SURFACES.dach?.ceiling ?? PLASTER, 0.95));
-  const inner = dach === undefined ? plaster : dach.own(standard(SURFACES.dach?.wall ?? PLASTER, 0.92));
+  const under =
+    dach === undefined ? plaster : dach.own(standard(SURFACES.dach?.ceiling ?? PLASTER, 0.95, 0, "plaster"));
+  const inner = dach === undefined ? plaster : dach.own(standard(SURFACES.dach?.wall ?? PLASTER, 0.92, 0, "plaster"));
   const innerGable = new Mesh(
     new ExtrudeGeometry(gableShape(0.25, w - 0.25, attic, ridge - 0.3), { depth: 0.02, bevelEnabled: false }),
     inner,
   );
   innerGable.position.z = back + 0.25;
+  worldUv(innerGable.geometry, 1, [0, 0, innerGable.position.z]);
   innerGable.receiveShadow = true;
   (dach?.group ?? root).add(innerGable);
   const extent = roofExtent(layout);
@@ -389,12 +437,18 @@ export function buildHouse(layout: SceneLayout): Building {
   // Ground: earth around the cellar, grass on the left, pavement and café on the right.
   const earth = standard(EARTH, 0.95);
   const grass = standard(GRASS, 0.95);
-  const pavement = standard(PAVEMENT, 0.9);
+  const pavement = standard(PAVEMENT, 0.9, 0, "cobbles");
   const deep = bottom - 3.5;
   root.add(box([-4.5, deep, back - 1.5], [14.5, bottom, 0], cut(earth, ink)));
   root.add(box([-4.5, bottom, back - 1.5], [-wallT, -0.08, 0], [earth, earth, grass, earth, ink, earth]));
   root.add(box([w + wallT, bottom, back - 1.5], [14.5, -0.08, 0], [earth, earth, pavement, earth, ink, earth]));
-  root.add(box([w + wallT + 0.1, -0.08, back - 1.5], [w + wallT + 0.3, 0.04, 0], cut(standard("#8a847a"), ink)));
+  root.add(
+    box(
+      [w + wallT + 0.1, -0.08, back - 1.5],
+      [w + wallT + 0.3, 0.04, 0],
+      cut(standard("#8a847a", 0.85, 0, "concrete"), ink),
+    ),
+  );
   root.add(tree(-2.4, -3.6, 4.2), tree(-1.2, -1.6, 2.6));
 
   return { root, rigs, ridge };
@@ -448,6 +502,7 @@ function chimney(layout: SceneLayout, ridge: number, stone: Material, ink: Mater
   shape.closePath();
   const body = new Mesh(new ExtrudeGeometry(shape, { depth: z1 - z0, bevelEnabled: false }), stone);
   body.position.z = z0;
+  worldUv(body.geometry, 1, [0, 0, z0]);
   const cap = box(
     [x0 - 0.07, top, z0 - 0.07],
     [x1 + 0.07, top + 0.08, z1 + 0.07],
@@ -470,8 +525,8 @@ function chimney(layout: SceneLayout, ridge: number, stone: Material, ink: Mater
  */
 function roofFrame(layout: SceneLayout, ridge: number, dach: RoomRig, ink: Material): Group {
   const g = new Group();
-  const wood = dach.own(standard("#8a5f40", 0.8));
-  const wall = dach.own(standard(SURFACES.dach?.wall ?? PLASTER, 0.92));
+  const wood = dach.own(standard("#8a5f40", 0.8, 0, "oak"));
+  const wall = dach.own(standard(SURFACES.dach?.wall ?? PLASTER, 0.92, 0, "plaster"));
   const pitch = (layout.roofPitchDeg * Math.PI) / 180;
   const deep = RAFTER_DEPTH;
   const wide = 0.12;
@@ -502,7 +557,9 @@ function roofFrame(layout: SceneLayout, ridge: number, dach: RoomRig, ink: Mater
       [dach.room.max[0], -1],
     ] as const) {
       const length = Math.abs(mid - from) / Math.cos(pitch);
-      const rafter = new Mesh(new BoxGeometry(length, deep, wide), wood);
+      const rafterGeometry = new BoxGeometry(length, deep, wide);
+      worldUv(rafterGeometry, 1);
+      const rafter = new Mesh(rafterGeometry, wood);
       const inner = roofSurface(layout, ridge, (from + mid) / 2).inner;
       // Hung under the underside: its centre half a depth below, square to the slope.
       rafter.position.set(

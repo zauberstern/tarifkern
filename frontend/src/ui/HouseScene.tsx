@@ -15,6 +15,7 @@ import { look, type RoomTone } from "./house3d/looks";
 import type { Quality } from "./house3d/quality";
 import { roomLightParams } from "./house3d/roomLight";
 import { Stage } from "./house3d/stage";
+import { disposeTextures, dressHouse, type HouseTextures, loadTextures, showNormals } from "./house3d/textures";
 import { tweenValue } from "./house3d/tween";
 import type { SceneLayout, Vec3 } from "./house3d/types";
 import { type Actor, actorFor, VIGNETTE_MS } from "./house3d/vignettes";
@@ -365,11 +366,20 @@ export default function HouseScene(props: HouseSceneProps) {
     element.addEventListener("pointermove", onMove);
     element.addEventListener("pointerup", onUp);
 
-    Promise.all([loadFurniture(`${assetBase}furniture.glb`), stage.light(`${assetBase}sky.hdr`, 0.35)])
-      .then(([models]) => {
+    // Textures never reject: one that fails to load leaves its surfaces in their flat colour.
+    let textures: HouseTextures = {};
+    Promise.all([
+      loadFurniture(`${assetBase}furniture.glb`),
+      stage.light(`${assetBase}sky.hdr`, 0.35),
+      loadTextures(assetBase, stage.quality),
+    ])
+      .then(([models, , loaded]) => {
+        textures = loaded;
         if (!alive) {
+          disposeTextures(loaded);
           return;
         }
+        dressHouse(building.root, textures, stage.quality);
         for (const [place, rig] of building.rigs) {
           const placed = furnish(rig, models);
           const actor = actorFor(rig, { layout, ridge: building.ridge, placed, quality: stage.quality });
@@ -379,6 +389,7 @@ export default function HouseScene(props: HouseSceneProps) {
           state.rooms.set(place, { rig, actor, from: now, to: now, start: 0, duration: 0 });
         }
         stage.onQuality((q) => {
+          showNormals(building.root, textures, q !== "low");
           for (const room of state.rooms.values()) {
             room.actor.quality?.(q);
           }
@@ -407,6 +418,7 @@ export default function HouseScene(props: HouseSceneProps) {
       element.removeEventListener("pointermove", onMove);
       element.removeEventListener("pointerup", onUp);
       stage.dispose();
+      disposeTextures(textures);
     };
   }, [layout, assetBase]);
 
