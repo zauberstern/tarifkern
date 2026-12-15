@@ -8,10 +8,13 @@ describe("roomLightParams: a room lit as far as the tariff pays", () => {
     expect(full.lamp).toBeGreaterThan(0);
     expect(full.glow).toBeGreaterThan(0);
   });
-  it("scales the lamp and the window glow linearly with the level", () => {
+  // Tone mapping (AgX) is close to logarithmic: a lamp at half power reads far brighter than
+  // half lit. Light goes with the square of the level, so 0.5 lands mid-way on screen.
+  it("scales the lamp and the window glow with the square of the level", () => {
     const part = roomLightParams("good", 0.7);
-    expect(part.lamp).toBeCloseTo(0.7 * full.lamp, 12);
-    expect(part.glow).toBeCloseTo(0.7 * full.glow, 12);
+    expect(part.lamp).toBeCloseTo(0.49 * full.lamp, 12);
+    expect(part.glow).toBeCloseTo(0.49 * full.glow, 12);
+    expect(roomLightParams("good", 0.5).lamp).toBeCloseTo(0.25 * full.lamp, 12);
   });
   it("puts the lamp and the window out at level 0", () => {
     expect(roomLightParams("good", 0).lamp).toBe(0);

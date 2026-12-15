@@ -10,8 +10,12 @@ import { look, type RoomTone } from "./looks";
 const LAMP = 0.26;
 /** Even fill per unit of look light: the whole room glows, not only the spot under the lamp. */
 const FILL = 0.025;
-/** How steeply shade and fill follow the level (1 would be linear). */
-const AMBIENT_CURVE = 2;
+/**
+ * How a room's light follows the level: squared. AgX tone mapping is close to logarithmic, so
+ * light linear in the level keeps a half-paid room looking nearly full; squared, level 0.5
+ * lands about mid-way between dark and full on screen (measured on the back walls).
+ */
+const LIGHT_CURVE = 2;
 
 export type RoomLightParams = {
   /** The room lamp's strength (uRoomPower). */
@@ -26,7 +30,8 @@ export type RoomLightParams = {
 
 /**
  * A room's light for its verdict: the tone picks colour and hazard, `level` (0..1, how far
- * the tariff pays) scales the lamp and the window glow linearly. Level 0 is a dark room.
+ * the tariff pays) scales the lamp, the window glow, the fill and the dusk let in, all on
+ * the same curve (LIGHT_CURVE). Level 0 is a dark room.
  */
 export function roomLightParams(tone: RoomTone, level: number): RoomLightParams {
   const l = look(tone);
@@ -38,14 +43,12 @@ export function roomLightParams(tone: RoomTone, level: number): RoomLightParams 
     return { lamp: 0, glow: 0, shade: darkShade, fill: darkFill };
   }
   const litShade = l.light > 3 ? 0.75 : 0.5;
-  // Dusk and fill fall away faster than the lamp: linear, they keep a half-paid room looking
-  // nearly full (tone mapping compresses the rest), so 0.5 would not read as half lit.
-  const ambient = k ** AMBIENT_CURVE;
+  const light = k ** LIGHT_CURVE;
   return {
-    lamp: l.light * LAMP * k,
-    glow: l.window * k,
-    shade: darkShade + (litShade - darkShade) * ambient,
-    fill: darkFill + (l.light * FILL - darkFill) * ambient,
+    lamp: l.light * LAMP * light,
+    glow: l.window * light,
+    shade: darkShade + (litShade - darkShade) * light,
+    fill: darkFill + (l.light * FILL - darkFill) * light,
   };
 }
 
