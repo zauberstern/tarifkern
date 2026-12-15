@@ -4,7 +4,17 @@
  * Checked at rest (all insured) and with every danger showing (nothing insured).
  */
 import { readFileSync } from "node:fs";
-import { Box3, type Mesh, type Object3D, PerspectiveCamera, Raycaster, Vector2, Vector3 } from "three";
+import {
+  Box3,
+  Color,
+  type Mesh,
+  type MeshStandardMaterial,
+  type Object3D,
+  PerspectiveCamera,
+  Raycaster,
+  Vector2,
+  Vector3,
+} from "three";
 import { OBB } from "three/addons/math/OBB.js";
 import { describe, expect, it } from "vitest";
 import { ALTBAU, type Room } from "../src/kernel/houseLayout";
@@ -272,6 +282,76 @@ function laptopToPole(pieces: Piece[]): string[] {
   return found;
 }
 
+/** The section ink of the cut faces. */
+const INK = new Color("#2a2421");
+const inRig = (object: Object3D, rigs: Iterable<{ group: Object3D }>): boolean =>
+  [...rigs].some((rig) => {
+    let o: Object3D | null = object;
+    while (o !== null) {
+      if (o === rig.group) {
+        return true;
+      }
+      o = o.parent;
+    }
+    return false;
+  });
+
+/**
+ * From the resting camera, what shows in the strip between a room and the outer wall,
+ * on its floor and its ceiling: only the room's own surfaces or the section ink. A bare
+ * structural face there (a slab's plaster top or underside) is lit by neither the room
+ * nor the cut, so it reads as a pale sliver of light beside a dark room.
+ */
+function bareStrips(building: ReturnType<typeof buildHouse>): string[] {
+  const meshes: Object3D[] = [];
+  building.root.traverse((o) => {
+    if ((o as Mesh).isMesh && shown(o) && (o as Mesh).material !== undefined) {
+      meshes.push(o);
+    }
+  });
+  const found = new Set<string>();
+  const ray = new Raycaster();
+  for (const aspect of [0.8, 1.6]) {
+    const { target, distance } = framing(ALTBAU.bounds, null, aspect);
+    const eye = new Vector3(...orbit(target, distance, VIEW.yaw, VIEW.pitch));
+    for (const room of ALTBAU.rooms) {
+      if (room.place === "cafe" || room.place === "dach") {
+        continue;
+      }
+      // The middle of each strip: from the outer wall's inner face (x = 0, x = width) to the room.
+      const strips = [
+        ...(room.min[0] > 0 ? [room.min[0] / 2] : []),
+        ...(room.max[0] < ALTBAU.width ? [(ALTBAU.width + room.max[0]) / 2] : []),
+      ];
+      for (const x of strips) {
+        for (const [edge, y] of [
+          ["floor", room.min[1]],
+          ["ceiling", room.max[1]],
+        ] as const) {
+          for (const z of [-0.5, -1.5, -2.5, -3.5]) {
+            const to = new Vector3(x, y, z).sub(eye);
+            ray.set(eye, to.clone().normalize());
+            ray.far = to.length() + 0.05;
+            const hit = ray.intersectObjects(meshes, false)[0];
+            if (hit === undefined || inRig(hit.object, building.rigs.values())) {
+              continue;
+            }
+            const material = (hit.object as Mesh).material;
+            const face = Array.isArray(material) ? material[hit.face?.materialIndex ?? 0] : material;
+            const color = (face as MeshStandardMaterial).color;
+            if (color !== undefined && !color.equals(INK)) {
+              found.add(
+                `${room.place} ${x < room.min[0] ? "left" : "right"} ${edge}: #${color.getHexString()} at aspect ${aspect}`,
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+  return [...found];
+}
+
 describe.each([
   ["at rest", false],
   ["with every danger showing", true],
@@ -315,6 +395,10 @@ describe.each([
 
   it("hides nothing behind the side walls from the resting camera", () => {
     expect(hidden(visible)).toEqual([]);
+  });
+
+  it("shows no bare slab between a room and the outer walls", () => {
+    expect(bareStrips(building)).toEqual([]);
   });
 
   it("keeps a clear gap on screen between the laptop and the parasol's pole", () => {
