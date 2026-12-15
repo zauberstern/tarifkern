@@ -28,7 +28,7 @@ const TONES = [
   // No bike in the hall, no laptop on the café table: the quiet still is also the unused one.
   { name: "none", tones: "all-none&unused=flur,cafe" },
 ];
-const QUALITY = 0.76;
+const QUALITY = 0.7;
 
 const server = await createServer({ root: ROOT.pathname, logLevel: "error", server: { port: 5199, strictPort: true } });
 await server.listen();
