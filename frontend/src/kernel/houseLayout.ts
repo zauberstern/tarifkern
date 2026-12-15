@@ -41,13 +41,8 @@ export type Street = {
   road: number;
   /** How far the road lies below the pavement. */
   drop: number;
-  /** x range of the section in front of the house, at the facades: no street there. */
+  /** x range of the section in front of the house: no street there, down to the cellar's floor. */
   cut: readonly [number, number];
-  /**
-   * How far the cut's left and right sides lean in per metre toward the viewer: along the
-   * resting camera's sight, so its cut faces stay out of view and the cellar in view.
-   */
-  taper: readonly [number, number];
   left: { x0: number; x1: number; height: number };
   right: { x0: number; x1: number; height: number };
   /** Depth of the neighbours, from their facades back. */
@@ -234,7 +229,6 @@ export const ALTBAU: HouseLayout = {
     road: 6.4,
     drop: 0.12,
     cut: [-1.3, 8.3],
-    taper: [0.08, 0.24],
     left: { x0: -9.3, x1: -1.3, height: 6.3 },
     right: { x0: 9.3, x1: 17.3, height: 6.2 },
     depth: 11,

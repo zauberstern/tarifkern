@@ -1,4 +1,5 @@
 /** The layout as the scene receives it (props); mirrors the kernel's HouseLayout structurally. */
+import type { Vector3 } from "three";
 import type { Vec3 } from "./fit";
 
 export type { Vec3 };
@@ -26,7 +27,6 @@ export type SceneStreet = {
   road: number;
   drop: number;
   cut: readonly [number, number];
-  taper: readonly [number, number];
   left: { x0: number; x1: number; height: number };
   right: { x0: number; x1: number; height: number };
   depth: number;
@@ -41,3 +41,8 @@ export type SceneLayout = {
   bounds: { min: Vec3; max: Vec3 };
   street: SceneStreet;
 };
+/**
+ * The way flood water takes under the street: from the cellar's floor drain along the house
+ * connection to the sewer (`points`, always downhill), with the backflow valve on it (`valve`).
+ */
+export type DrainPath = { valve: Vector3; points: Vector3[] };

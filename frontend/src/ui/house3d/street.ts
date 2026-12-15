@@ -8,18 +8,15 @@
  * The house stays the subject: the neighbours stand in the dusk (the key light comes from
  * behind), their windows glow far less than a lit room's, and in front of the house the
  * street is cut away like the house's front wall, so nothing stands before the section and
- * the cellar shows through it. Built from boxes batched per material: a handful of draw calls.
+ * the cellar shows through it. The ground, the street's paving and the drain under it are drawn
+ * in section (section.ts). Built from boxes batched per material: a handful of draw calls.
  */
 import {
   AdditiveBlending,
-  Box3,
   BoxGeometry,
-  BufferAttribute,
-  BufferGeometry,
   Color,
   CylinderGeometry,
   DataTexture,
-  ExtrudeGeometry,
   Group,
   IcosahedronGeometry,
   LinearFilter,
@@ -29,167 +26,26 @@ import {
   MeshLambertMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
-  Shape,
   TorusGeometry,
 } from "three";
+import { Batch, piece, standard } from "./batch";
 import { waterLook } from "./looks";
 import type { Quality } from "./quality";
-import { FAR_BANK_Z, HORIZON_Y, RIVER } from "./river";
+import { BACK, COPING, FAR_BANK_Z, HORIZON_Y, RIVER, SIDE, WORLD_END } from "./river";
 import { roomLightParams } from "./roomLight";
+import { buildSection } from "./section";
 import { buildSkyline } from "./skyline";
-import { dressHouse, type HouseTextures, type TextureName, worldUv } from "./textures";
+import { dressHouse, type HouseTextures } from "./textures";
 import type { SceneLayout } from "./types";
-
-type V3 = readonly [number, number, number];
-/** Materials per box face, in BoxGeometry order: px, nx, py, ny, pz, nz. */
-type Faces = Material | readonly Material[];
-const isList = (faces: Faces): faces is readonly Material[] => Array.isArray(faces);
 
 export { FAR_BANK_Z, HORIZON_Y, RIVER } from "./river";
 
-/**
- * How far the ground reaches: sideways and back, so a ray a hair below level from the highest
- * tilted camera still meets land before the far plane; and toward (past) the camera.
- */
-const SIDE = 2500;
-const WORLD_END = -2500;
-const NEAR = 70;
 /** The river's share of the flood water's colour, in the dusk. */
 const RIVER_DUSK = 0.25;
-/** Our quay's sandstone coping, along the yards' back edge, a hand above the ground. */
-const COPING = { depth: 0.8, rise: 0.12 } as const;
-/** Our ground ends at the coping's back. */
-const BACK = RIVER.zNear + COPING.depth;
-/** Deep enough that no camera pose looks under the earth's cut face. */
-const DEEP = -24;
-/** The gravel footing under the cellar slab, as the section shows it. */
-const FOOTING = 0.35;
-/** The sand bed under pavement and road, as the section shows it. */
-const BED = 0.4;
-/** The house's cellar floor slab, under which the earth is whole. */
-const CELLAR_BOTTOM = -2.5;
 /** Warm windows next door glow at this share of a lit room's window, never more. */
 const WARM_SHARE = 0.085;
 /** The street lamp's lantern, at this share of a lit room's window. */
 const LANTERN_SHARE = 0.7;
-
-const standard = (color: string, roughness = 0.9, metalness = 0, texture?: TextureName) => {
-  const material = new MeshStandardMaterial({ color: new Color(color), roughness, metalness });
-  if (texture !== undefined) {
-    material.userData.texture = texture;
-  }
-  return material;
-};
-
-/**
- * Geometry gathered per material and merged into one mesh each. Boxes are given by corners in
- * world metres; their UVs run in metres like the house's, so the textures keep their scale.
- */
-class Batch {
-  private readonly parts = new Map<Material, BufferGeometry[]>();
-  private readonly solids: Box3[] = [];
-
-  /** `ownUv`: keep the box's own 0..1 UVs on each face (for a map drawn per pane), not metres. */
-  box(min: V3, max: V3, faces: Faces, ownUv = false): this {
-    const geometry = new BoxGeometry(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
-    geometry.translate((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
-    this.solids.push(new Box3().setFromArray([...min, ...max]));
-    return this.gather(geometry, faces, ownUv);
-  }
-
-  /** Any geometry already placed in the world, as one solid (its bounding box). */
-  add(geometry: BufferGeometry, faces: Faces): this {
-    geometry.computeBoundingBox();
-    this.solids.push((geometry.boundingBox as Box3).clone());
-    return this.gather(geometry, faces);
-  }
-
-  /** Splits a geometry by face material (box faces may each take their own) and keeps the parts. */
-  private gather(geometry: BufferGeometry, faces: Faces, ownUv = false): this {
-    if (!ownUv) {
-      worldUv(geometry, 1);
-    }
-    const flat = geometry.index === null ? geometry : geometry.toNonIndexed();
-    const groups: { start: number; count: number; materialIndex?: number | undefined }[] =
-      flat.groups.length > 0 ? flat.groups : [{ start: 0, count: flat.getAttribute("position").count }];
-    for (const [i, group] of groups.entries()) {
-      const material = isList(faces) ? (faces[group.materialIndex ?? i] as Material) : faces;
-      const part = new BufferGeometry();
-      for (const name of ["position", "normal", "uv"]) {
-        const source = flat.getAttribute(name);
-        const size = source.itemSize;
-        part.setAttribute(
-          name,
-          new BufferAttribute(
-            (source.array as Float32Array).slice(group.start * size, (group.start + group.count) * size),
-            size,
-          ),
-        );
-      }
-      const list = this.parts.get(material) ?? [];
-      list.push(part);
-      this.parts.set(material, list);
-    }
-    return this;
-  }
-
-  /** One mesh per material; each lists the boxes it was built from (`userData.solids`). */
-  meshes(): Mesh[] {
-    return [...this.parts].map(([material, list]) => {
-      const count = list.reduce((n, g) => n + g.getAttribute("position").count, 0);
-      const merged = new BufferGeometry();
-      for (const name of ["position", "normal", "uv"]) {
-        const size = name === "uv" ? 2 : 3;
-        const array = new Float32Array(count * size);
-        let offset = 0;
-        for (const g of list) {
-          const source = g.getAttribute(name).array as Float32Array;
-          array.set(source, offset);
-          offset += source.length;
-        }
-        merged.setAttribute(name, new BufferAttribute(array, size));
-      }
-      merged.computeBoundingBox();
-      merged.computeBoundingSphere();
-      const mesh = new Mesh(merged, material);
-      mesh.receiveShadow = true;
-      mesh.userData.solids = this.solids;
-      return mesh;
-    });
-  }
-}
-
-/**
- * An upright prism: a floor plan of (x, z) corners, from y0 up to y1. Its caps (group 0) take
- * the first material, its sides (group 1) the second.
- */
-function prism(corners: readonly (readonly [number, number])[], y0: number, y1: number): BufferGeometry {
-  const shape = new Shape();
-  for (const [i, [x, z]] of corners.entries()) {
-    if (i === 0) {
-      shape.moveTo(x, z);
-    } else {
-      shape.lineTo(x, z);
-    }
-  }
-  shape.closePath();
-  const geometry = new ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false });
-  // Shape y becomes world z; the extrusion runs down from y1.
-  geometry.rotateX(Math.PI / 2);
-  geometry.translate(0, y1, 0);
-  return geometry;
-}
-
-/** A named piece of the street (`userData.piece`, as the house's pieces are named). */
-function piece(name: string, ...children: Mesh[]): Group {
-  const g = new Group();
-  g.name = name;
-  g.userData.piece = { place: "street", name };
-  if (children.length > 0) {
-    g.add(...children);
-  }
-  return g;
-}
 
 /** A small, repeatable wobble in -1..1, so trees and roofs differ without randomness. */
 const wobble = (n: number) => {
@@ -247,21 +103,6 @@ function palette() {
   });
   lantern.name = "lantern";
   return {
-    soil: standard("#4a3b30", 0.97, 0, "concrete"),
-    sand: standard("#8a7d6a", 0.95, 0, "concrete"),
-    footing: standard("#8f8676", 0.9, 0, "concrete"),
-    // Earth in section: warm and legible near the top, fading into the dark further down.
-    strata: [
-      { top: 0, color: "#7a5d45" },
-      { top: -1.1, color: "#6c513d" },
-      { top: -2.9, color: "#5a4433" },
-      { top: -5.2, color: "#433328" },
-      { top: -8.5, color: "#2c231c" },
-    ].map(({ top, color }) => ({ top, material: standard(color, 0.97, 0, "concrete") })),
-    yard: standard("#3f4b38", 0.95),
-    cobbles: standard("#8a8378", 0.9, 0, "cobbles"),
-    kerb: standard("#8f8a82", 0.85, 0, "concrete"),
-    road: standard("#4b4a4b", 0.95, 0, "concrete"),
     stone: standard("#5e4036", 0.85, 0, "sandstone"),
     frame: standard("#858077", 0.6),
     glass: standard("#151c29", 0.25, 0.1),
@@ -287,80 +128,6 @@ function palette() {
     quay: standard("#7c5a4c", 0.85, 0, "sandstone"),
     land: new MeshBasicMaterial({ color: new Color("#1a2131") }),
   };
-}
-
-/**
- * Earth around the cellar, cut at z = 0 like the house; the yards behind; and toward the viewer,
- * on each side of the section, pavement, kerb, road, kerb and the far pavement out past the camera.
- */
-function ground(layout: SceneLayout, p: Palette): Group[] {
-  const { pavement: P, kerb: K, road: R, drop, cut } = layout.street;
-  const [cutL, cutR] = cut;
-  const back = -layout.depth - 0.02;
-  const earth = new Batch();
-  // Cut faces of the ground show it in section: strata of soil, under a bed of sand below the paving.
-  const cutAt = (top: Material, face: Material): Material[] => [face, face, top, face, face, face];
-  /** Calls `add` once per stratum that the span y0..y1 crosses, with that stratum's material. */
-  const strata = (y0: number, y1: number, add: (from: number, to: number, soil: Material) => void) => {
-    for (const [i, { top, material }] of p.strata.entries()) {
-      const bottom = p.strata[i + 1]?.top ?? DEEP;
-      const [from, to] = [Math.max(y0, bottom), Math.min(y1, top)];
-      if (to > from) {
-        add(from, to, material);
-      }
-    }
-  };
-  // Under the cellar: the footing it stands on, then whole earth.
-  earth.box([cutL, CELLAR_BOTTOM - FOOTING, BACK], [cutR, CELLAR_BOTTOM, 0], p.footing);
-  strata(DEEP, CELLAR_BOTTOM - FOOTING, (from, to, soil) => earth.box([cutL, from, BACK], [cutR, to, 0], soil));
-  // Beside it in the gap, and behind the house.
-  strata(CELLAR_BOTTOM, 0, (from, to, soil) =>
-    earth.box([cutL, from, BACK], [-0.3, to, 0], to === 0 ? cutAt(p.yard, soil) : soil),
-  );
-  earth.box([-0.3, CELLAR_BOTTOM, BACK], [layout.width + 0.3, 0, back], cutAt(p.yard, p.soil));
-  if (cutR > layout.width + 0.3) {
-    earth.box([layout.width + 0.3, CELLAR_BOTTOM, BACK], [cutR, 0, 0], cutAt(p.yard, p.soil));
-  }
-  const pavement = new Batch();
-  const road = new Batch();
-  // In front of the house the street is cut away; the cut's sides lean in toward the viewer,
-  // along the resting camera's sight, so its cut faces stay (nearly) edge-on, and meet where
-  // the far pavement runs whole again.
-  const [inL, inR] = layout.street.taper;
-  const edge = (side: 0 | 1, z: number) => (side === 0 ? cutL + inL * z : cutR - inR * z);
-  const close = (cutR - cutL) / (inL + inR);
-  const strip = (side: 0 | 1, z0: number, z1: number, y0: number, y1: number): BufferGeometry => {
-    const outer = side === 0 ? -SIDE : SIDE;
-    return prism(
-      [
-        [outer, z0],
-        [edge(side, z0), z0],
-        [edge(side, z1), z1],
-        [outer, z1],
-      ],
-      y0,
-      y1,
-    );
-  };
-  const zKerb = P;
-  const zRoad = P + K;
-  const zFarKerb = P + K + R;
-  const zFar = zFarKerb + K;
-  for (const side of [0, 1] as const) {
-    const [x0, x1] = side === 0 ? [-SIDE, cutL] : [cutR, SIDE];
-    earth.box([x0, DEEP, BACK], [x1, 0, 0], cutAt(p.yard, p.soil));
-    // Under the street: soil in strata, then the sand bed the paving lies in.
-    strata(DEEP, -BED, (from, to, soil) => earth.add(strip(side, 0, close, from, to), soil));
-    pavement.add(strip(side, 0, zKerb, -BED, 0), [p.cobbles, p.sand]);
-    pavement.add(strip(side, zKerb, zRoad, -BED, 0), [p.kerb, p.kerb]);
-    road.add(strip(side, zRoad, zFarKerb, -BED, -drop), [p.road, p.sand]);
-    pavement.add(strip(side, zFarKerb, zFar, -BED, 0), [p.kerb, p.kerb]);
-    pavement.add(strip(side, zFar, close, -BED, 0), [p.cobbles, p.sand]);
-  }
-  // Past the point where the cut closes, the far pavement runs whole.
-  earth.box([-SIDE, DEEP, close], [SIDE, -BED, NEAR], p.soil);
-  pavement.box([-SIDE, -BED, close], [SIDE, 0, NEAR], cutAt(p.cobbles, p.sand));
-  return [piece("ground", ...earth.meshes()), piece("pavement", ...pavement.meshes()), piece("road", ...road.meshes())];
 }
 
 /** Storey lines shared with the house, so the row reads as one street: two, under the cornice. */
@@ -444,7 +211,7 @@ function neighbour(
   const wall = standard(plaster, 0.92, 0, "plaster");
   // The side walls face the dusk key light; darker, so the gaps beside the house stay quiet.
   const flank = standard(`#${new Color(plaster).multiplyScalar(0.55).getHexString()}`, 0.95, 0, "plaster");
-  b.box([x0, 0, -depth], [x1, H, 0], [flank, flank, p.slate, p.soil, wall, flank]);
+  b.box([x0, 0, -depth], [x1, H, 0], [flank, flank, p.slate, flank, wall, flank]);
   const axes = [0, 1, 2].map((i) => x0 + ((x1 - x0) * (i + 0.5)) / 3);
   const w = 1.1;
   const door = axes[1] as number;
@@ -632,9 +399,12 @@ export default function buildStreet(layout: SceneLayout, textures: HouseTextures
   const p = palette();
   const root = new Group();
   root.name = "street";
+  const section = buildSection(layout, textures, quality);
+  // The drain under the street, for the flood to follow when the street is in.
+  root.userData.drain = section.drain;
   const { left, right, depth, pavement } = layout.street;
   root.add(
-    ...ground(layout, p),
+    section.group,
     neighbour(
       "neighbour-left",
       left,

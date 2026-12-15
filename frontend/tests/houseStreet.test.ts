@@ -141,6 +141,8 @@ describe("The street", () => {
     });
     for (const name of [
       "ground",
+      // The drain under the street, in the ground's section.
+      "drain",
       "neighbour-left",
       "neighbour-right",
       "pavement",
