@@ -26,6 +26,7 @@ import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { VIEW } from "./fit";
 import { nextQuality, QUALITY, type Quality, rendererName, startQuality } from "./quality";
 
 /** Blue hour over Frankfurt: deep blue above, a warm band low on the horizon. */
@@ -51,7 +52,7 @@ function duskBackdrop(): Texture {
 
 export class Stage {
   readonly scene = new Scene();
-  readonly camera = new PerspectiveCamera(30, 1, 0.1, 200);
+  readonly camera = new PerspectiveCamera(VIEW.fovDeg, 1, VIEW.near, VIEW.far);
   frames = 0;
   quality: Quality;
 

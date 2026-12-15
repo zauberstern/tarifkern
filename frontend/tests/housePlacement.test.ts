@@ -19,7 +19,7 @@ import { OBB } from "three/addons/math/OBB.js";
 import { describe, expect, it } from "vitest";
 import { ALTBAU, type Room } from "../src/kernel/houseLayout";
 import { buildHouse, RAFTER_DEPTH, roofExtent, roofSurface, INK as SECTION_INK } from "../src/ui/house3d/building";
-import { fitCamera, framing, orbit, VIEW } from "../src/ui/house3d/fit";
+import { framing, orbit, VIEW } from "../src/ui/house3d/fit";
 import { furnish, furnitureFrom } from "../src/ui/house3d/furnish";
 import { actorFor } from "../src/ui/house3d/vignettes";
 
@@ -160,7 +160,7 @@ function strays(pieces: Piece[], ridge: number): string[] {
 function hidden(pieces: Piece[]): string[] {
   const found = new Map<string, string>();
   for (const aspect of [0.8, 1.6]) {
-    const { target, distance } = fitCamera(ALTBAU.bounds.min, ALTBAU.bounds.max, aspect, VIEW.fovDeg, 0.06);
+    const { target, distance } = framing(ALTBAU.bounds, null, aspect);
     const [cx, , cz] = orbit(target, distance, VIEW.yaw, VIEW.pitch);
     for (const piece of pieces) {
       const points = vertices(piece);
@@ -195,7 +195,7 @@ function covered(pieces: Piece[]): string[] {
   const found = new Map<string, string>();
   const ray = new Raycaster();
   for (const aspect of [0.8, 1.6]) {
-    const { target, distance } = fitCamera(ALTBAU.bounds.min, ALTBAU.bounds.max, aspect, VIEW.fovDeg, 0.06);
+    const { target, distance } = framing(ALTBAU.bounds, null, aspect);
     const eye = new Vector3(...orbit(target, distance, VIEW.yaw, VIEW.pitch));
     for (const piece of pieces) {
       if (!(AT_RISK[piece.place] ?? []).includes(piece.name)) {

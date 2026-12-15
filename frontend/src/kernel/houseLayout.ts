@@ -235,8 +235,8 @@ export const ALTBAU: HouseLayout = {
     drop: 0.12,
     cut: [-1.3, 8.3],
     taper: [0.08, 0.24],
-    left: { x0: -9.3, x1: -1.3, height: 9.4 },
-    right: { x0: 9.3, x1: 17.3, height: 9.1 },
+    left: { x0: -9.3, x1: -1.3, height: 6.3 },
+    right: { x0: 9.3, x1: 17.3, height: 6.2 },
     depth: 11,
   },
 };

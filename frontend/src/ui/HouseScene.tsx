@@ -445,7 +445,7 @@ export default function HouseScene(props: HouseSceneProps) {
     const raycaster = new Raycaster();
     const hits = [...building.rigs.values()].map((r) => r.hit);
     let down: { x: number; y: number; type: string; yaw: number; pitch: number } | null = null;
-    const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
+    const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
     const onDown = (e: PointerEvent) => {
       down = { x: e.clientX, y: e.clientY, type: e.pointerType, yaw: state.tilt.yaw, pitch: state.tilt.pitch };
       state.tilt.release = 0;
@@ -454,8 +454,8 @@ export default function HouseScene(props: HouseSceneProps) {
       if (down === null || down.type !== "mouse" || e.buttons === 0 || latest.current.calm) {
         return;
       }
-      state.tilt.yaw = clamp(down.yaw - (e.clientX - down.x) * 0.004, 0.35);
-      state.tilt.pitch = clamp(down.pitch + (e.clientY - down.y) * 0.003, 0.14);
+      state.tilt.yaw = clamp(down.yaw - (e.clientX - down.x) * 0.004, -VIEW.tilt.yaw, VIEW.tilt.yaw);
+      state.tilt.pitch = clamp(down.pitch + (e.clientY - down.y) * 0.003, -VIEW.tilt.down, VIEW.tilt.up);
       stage.requestFrame();
     };
     const onUp = (e: PointerEvent) => {

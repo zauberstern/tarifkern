@@ -1,8 +1,9 @@
 /**
  * The street around the house, built headless (geometry and materials, no renderer) and
  * measured: quieter than the house, clear of it and of the café, hiding no room from any
- * camera pose the scene uses, and with ground (or the skyline standing on it) under every
- * ray the camera sends below the horizon, so no frame shows a floating slab.
+ * camera pose the scene uses, opening a view across the river, and with ground, the river or
+ * the far bank under every ray the camera sends below the horizon, so no frame shows the
+ * world's end.
  */
 import {
   Box3,
@@ -21,7 +22,7 @@ import { ALTBAU } from "../src/kernel/houseLayout";
 import { buildHouse, roofExtent, roofSurface } from "../src/ui/house3d/building";
 import { framing, orbit, VIEW } from "../src/ui/house3d/fit";
 import { roomLightParams } from "../src/ui/house3d/roomLight";
-import buildStreet from "../src/ui/house3d/street";
+import buildStreet, { FAR_BANK_Z, HORIZON_Y, RIVER } from "../src/ui/house3d/street";
 import type { HouseTextures } from "../src/ui/house3d/textures";
 import type { SceneRoom } from "../src/ui/house3d/types";
 
@@ -67,18 +68,59 @@ function solids(mesh: Mesh): Box3[] {
 
 const shrink = (box: Box3) => box.clone().expandByScalar(-TOUCH);
 
+/** The scene's camera at a target and distance, turned by yaw and pitch. */
+function cameraAt(
+  target: readonly [number, number, number],
+  distance: number,
+  aspect: number,
+  yaw: number,
+  pitch: number,
+) {
+  const camera = new PerspectiveCamera(VIEW.fovDeg, aspect, VIEW.near, VIEW.far);
+  camera.position.set(...orbit(target, distance, yaw, pitch));
+  camera.lookAt(new Vector3(...target));
+  camera.updateMatrixWorld(true);
+  camera.updateProjectionMatrix();
+  return camera;
+}
+
 /** Every camera pose the scene uses: the whole house and each room, at the phone and desktop aspects. */
 function poses() {
   const out: { name: string; camera: PerspectiveCamera; focus: string | null }[] = [];
   for (const aspect of ASPECTS) {
     for (const room of [null, ...ALTBAU.rooms]) {
       const { target, distance } = framing(ALTBAU.bounds, room, aspect);
-      const camera = new PerspectiveCamera(VIEW.fovDeg, aspect, 0.1, 200);
-      camera.position.set(...orbit(target, distance, VIEW.yaw, VIEW.pitch));
-      camera.lookAt(new Vector3(...target));
-      camera.updateMatrixWorld(true);
-      camera.updateProjectionMatrix();
+      const camera = cameraAt(target, distance, aspect, VIEW.yaw, VIEW.pitch);
       out.push({ name: `${room?.place ?? "overview"} at ${aspect}`, camera, focus: room?.place ?? null });
+    }
+  }
+  return out;
+}
+
+/** Every pose, also turned to each limit of the mouse tilt (yaw either way, pitch down and up). */
+function tilted() {
+  const { yaw, down, up } = VIEW.tilt;
+  const turns = [
+    [0, 0],
+    [-yaw, 0],
+    [yaw, 0],
+    [0, -down],
+    [0, up],
+    [-yaw, -down],
+    [yaw, -down],
+    [-yaw, up],
+    [yaw, up],
+  ] as const;
+  const out: { name: string; camera: PerspectiveCamera }[] = [];
+  for (const aspect of ASPECTS) {
+    for (const room of [null, ...ALTBAU.rooms]) {
+      const { target, distance } = framing(ALTBAU.bounds, room, aspect);
+      for (const [dy, dp] of turns) {
+        out.push({
+          name: `${room?.place ?? "overview"} at ${aspect}, tilt ${dy}/${dp}`,
+          camera: cameraAt(target, distance, aspect, VIEW.yaw + dy, VIEW.pitch + dp),
+        });
+      }
     }
   }
   return out;
@@ -101,14 +143,15 @@ describe("The street", () => {
       "ground",
       "neighbour-left",
       "neighbour-right",
-      "silhouettes",
       "pavement",
       "road",
       "lamp",
       "tree-left",
       "tree-right",
       "bike-stand",
-      "skyline",
+      "quay",
+      "river",
+      "far-bank",
     ]) {
       expect(names.has(name), name).toBe(true);
     }
@@ -185,7 +228,7 @@ describe("The street", () => {
     expect([...found]).toEqual([]);
   });
 
-  it("puts ground, or the skyline standing on it, under every ray below the horizon at the frame's edge", () => {
+  it("puts ground, the river or the far bank under every ray below the horizon, at rest, in every fly-in and at the tilt limits", () => {
     const ray = new Raycaster();
     const targets = [...meshes, ...meshesOf(building.root)];
     const found: string[] = [];
@@ -194,10 +237,10 @@ describe("The street", () => {
       const t = -1 + k / 10;
       edge.push([t, -1], [t, 1], [-1, t], [1, t]);
     }
-    for (const { name, camera } of poses()) {
+    for (const { name, camera } of tilted()) {
       for (const [x, y] of edge) {
         ray.setFromCamera(new Vector2(x, y), camera);
-        ray.far = 190;
+        ray.far = camera.far;
         if (ray.ray.direction.y >= -0.01) {
           continue; // the sky
         }
@@ -207,6 +250,39 @@ describe("The street", () => {
       }
     }
     expect(found.slice(0, 8)).toEqual([]);
+  });
+
+  it("opens a view across the river: a third to a half of the picture lies above the far bank", () => {
+    const aspect = 1600 / 1000;
+    const { target, distance } = framing(ALTBAU.bounds, null, aspect);
+    const camera = cameraAt(target, distance, aspect, VIEW.yaw, VIEW.pitch);
+    const bank = new Vector3(target[0], HORIZON_Y, FAR_BANK_Z).project(camera);
+    const above = (1 - bank.y) / 2;
+    expect(above).toBeGreaterThanOrEqual(0.33);
+    expect(above).toBeLessThanOrEqual(0.5);
+    // The river lies between our quay and the far bank, below both.
+    expect(RIVER.zFar).toBeGreaterThanOrEqual(FAR_BANK_Z);
+    expect(RIVER.zNear).toBeGreaterThan(RIVER.zFar);
+    expect(RIVER.y).toBeLessThan(Math.min(0, HORIZON_Y));
+  });
+
+  it("keeps the neighbours below the house's eaves, so the river view stays open", () => {
+    const eave = roofSurface(ALTBAU, building.ridge, roofExtent(ALTBAU).x0).inner;
+    for (const side of ["neighbour-left", "neighbour-right"]) {
+      const top = new Box3().setFromObject(group.getObjectByName(side) as Object3D, true).max.y;
+      expect(top, side).toBeLessThanOrEqual(eave + 1);
+      // Two full storeys and a cornice: never stumpy.
+      expect(top, side).toBeGreaterThanOrEqual(eave + 0.5);
+    }
+  });
+
+  it("leaves room inside the far plane for towers well beyond the far bank", () => {
+    for (const { name, camera } of tilted()) {
+      for (const x of [-150, 0, 150]) {
+        const beyond = new Vector3(x, 250, FAR_BANK_Z - 150);
+        expect(camera.position.distanceTo(beyond), name).toBeLessThan(camera.far);
+      }
+    }
   });
 
   it("keeps the cut face open: no street over the ground just before the house's section", () => {

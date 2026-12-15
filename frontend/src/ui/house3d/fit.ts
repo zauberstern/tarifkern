@@ -1,8 +1,23 @@
 /** Camera framing for a box seen from the front (looking down -z), at any aspect ratio. */
 export type Vec3 = readonly [number, number, number];
 
-/** The resting view: field of view, and the orbit's yaw and pitch (radians) around the target. */
-export const VIEW = { fovDeg: 30, yaw: -0.17, pitch: 0.15 } as const;
+/**
+ * The resting view: field of view, and the orbit's yaw and pitch (radians) around the target,
+ * low enough to open the view across the river behind the house. `lift` raises the whole-house
+ * view's target (metres), so the lower look keeps the house where it sat in the frame.
+ * `near`/`far`: the camera's clip planes; far reaches past the ground's end and the towers
+ * beyond the far bank. `tilt`: how far a mouse drag may turn the view, yaw either way, pitch
+ * down and up; down stops just above level, where it stopped before.
+ */
+export const VIEW = {
+  fovDeg: 30,
+  yaw: -0.17,
+  pitch: 0.1,
+  lift: 0.2,
+  near: 0.1,
+  far: 3000,
+  tilt: { yaw: 0.35, down: 0.09, up: 0.14 },
+} as const;
 
 /** Where the camera stands when it orbits `target` at `distance`, turned by yaw and pitch. */
 export function orbit(target: Vec3, distance: number, yaw: number, pitch: number): Vec3 {
@@ -48,7 +63,9 @@ type Framed = { min: Vec3; max: Vec3 };
  */
 export function framing(bounds: Framed, room: Framed | null, aspect: number): { target: Vec3; distance: number } {
   if (room === null) {
-    return fitCamera(bounds.min, bounds.max, aspect, VIEW.fovDeg, 0.06);
+    const fit = fitCamera(bounds.min, bounds.max, aspect, VIEW.fovDeg, 0.06);
+    const [x, y, z] = fit.target;
+    return { target: [x, y + VIEW.lift, z], distance: fit.distance };
   }
   return fitCamera(
     [room.min[0] - 0.4, room.min[1] - 0.3, room.min[2]],

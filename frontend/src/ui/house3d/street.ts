@@ -1,8 +1,9 @@
 /**
  * The street around the house, loaded as its own chunk once the house is drawn: two
- * Gründerzeit neighbours with a few dim warm windows, a dark row of houses behind, a soft
- * skyline far off, the pavement with its kerb, a strip of road, a street lamp, two street
- * trees and a bike stand, and ground out to every edge of the frame.
+ * Gründerzeit neighbours of two storeys under a deep cornice with a few dim warm windows, the
+ * pavement with its kerb, a strip of road, a street lamp, two street trees and a bike stand;
+ * behind the yards a sandstone quay, the Main, and the far bank's quay wall with flat land
+ * beyond, where the skyline will stand; ground out to every edge of the frame.
  *
  * The house stays the subject: the neighbours stand in the dusk (the key light comes from
  * behind), their windows glow far less than a lit room's, and in front of the house the
@@ -25,12 +26,13 @@ import {
   type Material,
   Mesh,
   MeshBasicMaterial,
+  MeshLambertMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
   Shape,
-  ShapeGeometry,
   TorusGeometry,
 } from "three";
+import { waterLook } from "./looks";
 import type { Quality } from "./quality";
 import { roomLightParams } from "./roomLight";
 import { dressHouse, type HouseTextures, type TextureName, worldUv } from "./textures";
@@ -41,18 +43,34 @@ type V3 = readonly [number, number, number];
 type Faces = Material | readonly Material[];
 const isList = (faces: Faces): faces is readonly Material[] => Array.isArray(faces);
 
-/** How far the ground reaches: sideways, back to the skyline, and toward (past) the camera. */
-const SIDE = 160;
-const FAR = -126;
+/**
+ * The Main behind the house: our quay's edge (`zNear`), the far bank's quay wall (`zFar`), and
+ * the water's level, below the ground on both sides.
+ */
+export const RIVER = { zNear: -30, zFar: -90, y: -1.5 } as const;
+/** Where the far bank's quay wall faces the river; the city stands beyond it. */
+export const FAR_BANK_Z = RIVER.zFar;
+/** The far bank's top: its quay wall's coping and the flat land behind it. */
+export const HORIZON_Y = 0.5;
+/**
+ * How far the ground reaches: sideways and back, so a ray a hair below level from the highest
+ * tilted camera still meets land before the far plane; and toward (past) the camera.
+ */
+const SIDE = 2500;
+const WORLD_END = -2500;
 const NEAR = 70;
+/** The river's share of the flood water's colour, in the dusk. */
+const RIVER_DUSK = 0.25;
+/** Our quay's sandstone coping, along the yards' back edge, a hand above the ground. */
+const COPING = { depth: 0.8, rise: 0.12 } as const;
+/** Our ground ends at the coping's back. */
+const BACK = RIVER.zNear + COPING.depth;
 /** Deep enough that no camera pose looks under the earth's cut face. */
 const DEEP = -24;
 /** The gravel footing under the cellar slab, as the section shows it. */
 const FOOTING = 0.35;
 /** The sand bed under pavement and road, as the section shows it. */
 const BED = 0.4;
-/** The skyline's plane, just in front of the ground's far edge. */
-const SKYLINE_Z = -120;
 /** The house's cellar floor slab, under which the earth is whole. */
 const CELLAR_BOTTOM = -2.5;
 /** Warm windows next door glow at this share of a lit room's window, never more. */
@@ -269,8 +287,10 @@ function palette() {
       m.flatShading = true;
       return m;
     }),
-    row: new MeshBasicMaterial({ color: new Color("#161d2d") }),
-    skyline: new MeshBasicMaterial({ color: new Color("#28344f") }),
+    // Main sandstone for the quays; the far land unlit and in the dusk's own tone, so it stays
+    // quiet at any distance and under any light (as the dark row behind the street was).
+    quay: standard("#7c5a4c", 0.85, 0, "sandstone"),
+    land: new MeshBasicMaterial({ color: new Color("#1a2131") }),
   };
 }
 
@@ -296,15 +316,15 @@ function ground(layout: SceneLayout, p: Palette): Group[] {
     }
   };
   // Under the cellar: the footing it stands on, then whole earth.
-  earth.box([cutL, CELLAR_BOTTOM - FOOTING, FAR], [cutR, CELLAR_BOTTOM, 0], p.footing);
-  strata(DEEP, CELLAR_BOTTOM - FOOTING, (from, to, soil) => earth.box([cutL, from, FAR], [cutR, to, 0], soil));
+  earth.box([cutL, CELLAR_BOTTOM - FOOTING, BACK], [cutR, CELLAR_BOTTOM, 0], p.footing);
+  strata(DEEP, CELLAR_BOTTOM - FOOTING, (from, to, soil) => earth.box([cutL, from, BACK], [cutR, to, 0], soil));
   // Beside it in the gap, and behind the house.
   strata(CELLAR_BOTTOM, 0, (from, to, soil) =>
-    earth.box([cutL, from, FAR], [-0.3, to, 0], to === 0 ? cutAt(p.yard, soil) : soil),
+    earth.box([cutL, from, BACK], [-0.3, to, 0], to === 0 ? cutAt(p.yard, soil) : soil),
   );
-  earth.box([-0.3, CELLAR_BOTTOM, FAR], [layout.width + 0.3, 0, back], cutAt(p.yard, p.soil));
+  earth.box([-0.3, CELLAR_BOTTOM, BACK], [layout.width + 0.3, 0, back], cutAt(p.yard, p.soil));
   if (cutR > layout.width + 0.3) {
-    earth.box([layout.width + 0.3, CELLAR_BOTTOM, FAR], [cutR, 0, 0], cutAt(p.yard, p.soil));
+    earth.box([layout.width + 0.3, CELLAR_BOTTOM, BACK], [cutR, 0, 0], cutAt(p.yard, p.soil));
   }
   const pavement = new Batch();
   const road = new Batch();
@@ -333,7 +353,7 @@ function ground(layout: SceneLayout, p: Palette): Group[] {
   const zFar = zFarKerb + K;
   for (const side of [0, 1] as const) {
     const [x0, x1] = side === 0 ? [-SIDE, cutL] : [cutR, SIDE];
-    earth.box([x0, DEEP, FAR], [x1, 0, 0], cutAt(p.yard, p.soil));
+    earth.box([x0, DEEP, BACK], [x1, 0, 0], cutAt(p.yard, p.soil));
     // Under the street: soil in strata, then the sand bed the paving lies in.
     strata(DEEP, -BED, (from, to, soil) => earth.add(strip(side, 0, close, from, to), soil));
     pavement.add(strip(side, 0, zKerb, -BED, 0), [p.cobbles, p.sand]);
@@ -348,8 +368,8 @@ function ground(layout: SceneLayout, p: Palette): Group[] {
   return [piece("ground", ...earth.meshes()), piece("pavement", ...pavement.meshes()), piece("road", ...road.meshes())];
 }
 
-/** Storey lines shared with the house, so the row reads as one street. */
-const FLOORS = [0, 2.9, 5.8] as const;
+/** Storey lines shared with the house, so the row reads as one street: two, under the cornice. */
+const FLOORS = [0, 2.9] as const;
 
 /**
  * Glass with a lit room behind it (brightest under the lamp, in shade toward sill and sides), and
@@ -408,8 +428,10 @@ function shopfront(b: Batch, sx0: number, sx1: number, p: Palette) {
 }
 
 /**
- * A Gründerzeit neighbour: plastered facade over a sandstone plinth, storey bands and a deep
- * cornice, three window axes with stone surrounds and white frames, a slate mansard. `warm`
+ * A Gründerzeit neighbour of two storeys: plastered facade over a sandstone plinth, a storey
+ * band and a deep cornice, three window axes with stone surrounds and white frames, and a flat
+ * roof behind the cornice, so it stays below the house's eaves and the view across the river
+ * stays open. `warm`
  * names the windows with a lit room behind them (storey, axis); the ground floor's middle axis
  * is the door; `shop` gives that floor's axis a café's shopfront instead of a window.
  */
@@ -496,86 +518,28 @@ function neighbour(
       b.box([cx - w / 2 - 0.16, y0 - 0.1, 0], [cx + w / 2 + 0.16, y0, 0.14], p.stone);
     }
   }
-  // Mansard: a steep slate face rising back from the cornice, then a low flat top.
-  const rise = 1.5;
-  const run = 1.3;
-  const slope = new BoxGeometry(x1 - x0 - 0.2, 0.12, Math.hypot(rise, run));
-  slope.rotateX(Math.atan2(rise, run));
-  slope.translate((x0 + x1) / 2, H + rise / 2 + 0.05, -run / 2 - 0.05);
-  b.add(slope, p.slate);
-  b.box([x0 + 0.1, H, -depth + 0.4], [x1 - 0.1, H + rise, -run - 0.05], p.slate);
   return piece(name, ...b.meshes());
 }
 
-/** A dark row of houses behind the street: blocks of varying height, some gabled, some with a flat roof storey. */
-function silhouettes(p: Palette): Group {
-  const b = new Batch();
-  let x = -SIDE;
-  for (let i = 0; x < SIDE; i++) {
-    const w = 6 + 4 * Math.abs(wobble(i));
-    const h = 9 + 2.5 * Math.abs(wobble(i + 50));
-    const z0 = -24 - 2 * Math.abs(wobble(i + 90));
-    b.box([x, 0, z0], [x + w, h, -17], p.row);
-    const roof = wobble(i + 7);
-    if (roof > 0.2) {
-      // A gable toward the street.
-      const gable = new Shape();
-      gable.moveTo(x, h);
-      gable.lineTo(x + w, h);
-      gable.lineTo(x + w / 2, h + w * 0.42);
-      gable.closePath();
-      b.add(new ExtrudeGeometry(gable, { depth: -17 - z0, bevelEnabled: false }).translate(0, 0, z0), p.row);
-    } else if (roof < -0.3) {
-      b.box([x + 0.6, h, z0 + 1], [x + w - 0.6, h + 1.3, -18.2], p.row);
-    }
-    x += w;
-  }
-  return piece("silhouettes", ...b.meshes());
-}
-
 /**
- * A generic skyline far behind: a low band of city with a few towers, flat and hazy, standing
- * on the ground. No real building: plain stepped blocks.
+ * The riverside behind the yards: our quay's sandstone coping, the Main as one calm sheet of the
+ * flood's water colour (opaque, no reflection pass, nothing moves), and the far bank's quay wall
+ * with flat land behind it out to the world's end.
  */
-function skyline(p: Palette): Group {
-  const towers: readonly (readonly [number, number, number])[] = [
-    [-74, 6, 18],
-    [-58, 8, 21],
-    [-44, 5, 17],
-    [-27, 7, 20],
-    [-6, 6, 19],
-    [9, 5, 22],
-    [17, 8, 18],
-    [36, 6, 21],
-    [52, 9, 17.5],
-    [71, 5, 20],
-    [88, 7, 18],
-    [104, 6, 21],
-  ];
-  const base = 14;
-  const shape = new Shape();
-  shape.moveTo(-2 * SIDE, -1);
-  shape.lineTo(-2 * SIDE, base);
-  for (const [x, w, h] of towers) {
-    shape.lineTo(x, base);
-    shape.lineTo(x, h);
-    // A setback near the top of every other tower.
-    if (h > 19.5) {
-      shape.lineTo(x + w * 0.2, h);
-      shape.lineTo(x + w * 0.2, h + 1.6);
-      shape.lineTo(x + w * 0.8, h + 1.6);
-      shape.lineTo(x + w * 0.8, h);
-    }
-    shape.lineTo(x + w, h);
-    shape.lineTo(x + w, base);
-  }
-  shape.lineTo(2 * SIDE, base);
-  shape.lineTo(2 * SIDE, -1);
-  shape.closePath();
-  const geometry = new ShapeGeometry(shape);
-  geometry.translate(0, 0, SKYLINE_Z);
-  const mesh = new Mesh(geometry, p.skyline);
-  return piece("skyline", mesh);
+function riverside(p: Palette, quality: Quality): Group[] {
+  const w = waterLook(quality);
+  // The flood's water colour, dimmed to the dusk and matte: seen this low, a glossy sheet would
+  // give back the whole bright sky at the grazing angle and outshine the house.
+  const water = new MeshLambertMaterial({ color: new Color(w.color).multiplyScalar(RIVER_DUSK) });
+  water.name = "river";
+  const bed = RIVER.y - 2;
+  const quay = new Batch().box([-SIDE, bed, RIVER.zNear], [SIDE, COPING.rise, BACK], p.quay);
+  const river = new Batch().box([-SIDE, bed, FAR_BANK_Z], [SIDE, RIVER.y, RIVER.zNear], water);
+  const wall = 1.2;
+  const far = new Batch()
+    .box([-SIDE, bed, FAR_BANK_Z - wall], [SIDE, HORIZON_Y, FAR_BANK_Z], p.quay)
+    .box([-SIDE, HORIZON_Y - 1, WORLD_END], [SIDE, HORIZON_Y, FAR_BANK_Z - wall], p.land);
+  return [piece("quay", ...quay.meshes()), piece("river", ...river.meshes()), piece("far-bank", ...far.meshes())];
 }
 
 /** A soft warm pool of lamplight on the pavement, kept to the pavement's own rectangle. */
@@ -684,7 +648,7 @@ export default function buildStreet(layout: SceneLayout, textures: HouseTextures
       [
         [0, 0],
         [1, 1],
-        [2, 2],
+        [1, 2],
       ],
       null,
       p,
@@ -695,16 +659,15 @@ export default function buildStreet(layout: SceneLayout, textures: HouseTextures
       depth,
       "#4c5251",
       [
-        [1, 2],
-        [2, 0],
-        [2, 1],
+        [0, 2],
+        [1, 0],
+        [1, 1],
       ],
       // The café's shopfront, behind its table on the pavement.
       0,
       p,
     ),
-    silhouettes(p),
-    skyline(p),
+    ...riverside(p, quality),
     lamp(layout, left.x1 - 1.6, pavement - 0.45, p),
     tree("tree-left", left.x1 - 4.3, pavement - 0.6, 1, p),
     tree("tree-right", right.x1 - 2.3, pavement - 0.6, 2, p),
