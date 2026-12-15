@@ -37,6 +37,8 @@ export type HouseSceneProps = {
    * or limited room, 0 otherwise. The tone still picks colour and hazard.
    */
   levels?: Readonly<Record<string, number>>;
+  /** Rooms the household does not have: quiet, without their bike or laptop. */
+  unused?: readonly string[];
   labels: Readonly<Record<string, string>>;
   /** The verdict in a word per room, shown in the label from the small breakpoint up. */
   verdicts?: Readonly<Record<string, string>>;
@@ -58,15 +60,25 @@ export type HouseSceneProps = {
   quality?: Quality;
 };
 
-/** In percent of the canvas: a CSS polygon per room, the top-left of each label, and each note's anchor. */
+/** In percent of the canvas: a CSS polygon per room, the bottom centre of each label, and each note's anchor. */
 export type HouseOutline = {
   polygons: Record<string, string>;
   labels: Record<string, [number, number]>;
   notes: Record<string, [number, number]>;
+  /** The thing at risk per room, as x, y, w, h in percent: notes never cover it. */
+  objects: Record<string, [number, number, number, number]>;
 };
 export type NoteBox = { x: number; y: number; w: number; h: number };
 /** In pixels of the scene box: each room's note anchor (projected `Room.note`) and the room labels. */
-export type NoteAnchors = { box: { w: number; h: number }; notes: Record<string, [number, number]>; labels: NoteBox[] };
+export type NoteAnchors = {
+  box: { w: number; h: number };
+  notes: Record<string, [number, number]>;
+  labels: NoteBox[];
+  /** Each room's screen rectangle: a note stays in its own room where it can. */
+  rooms: Record<string, NoteBox>;
+  /** The thing at risk per room, on screen: no note covers it. */
+  objects: Record<string, NoteBox>;
+};
 
 const DOT: Readonly<Record<RoomTone, string>> = { good: "bg-good", wait: "bg-wait", bad: "bg-bad", none: "bg-muted" };
 const YAW = VIEW.yaw;
@@ -80,7 +92,16 @@ const ROOF_DEPTH = 0.55;
 
 type Pose = { target: Vector3; distance: number };
 type Lit = { power: number; fill: number; glow: number; shade: number; color: Color };
-type RoomState = { rig: RoomRig; actor: Actor; from: Lit; to: Lit; start: number; duration: number };
+type RoomState = {
+  rig: RoomRig;
+  actor: Actor;
+  from: Lit;
+  to: Lit;
+  start: number;
+  duration: number;
+  /** The household does not have this room's thing (bike, laptop). */
+  absent: boolean;
+};
 type World = {
   stage: Stage;
   rooms: Map<string, RoomState>;
@@ -201,13 +222,9 @@ export default function HouseScene(props: HouseSceneProps) {
     const labelAt = new Map<string, { x: number; y: number }>();
     const pitch = (layout.roofPitchDeg * Math.PI) / 180;
     let reportOutline = false;
-    const outlineNow = (): HouseOutline => {
-      const width = box.clientWidth;
-      const height = box.clientHeight;
-      const polygons: Record<string, string> = {};
-      const labelSpots: Record<string, [number, number]> = {};
-      for (const [place, room] of state.rooms) {
-        const r = room.rig.room;
+    /** A room's outline corners in pixels of the box. */
+    const cornersOf = (r: RoomRig["room"], width: number, height: number) => {
+      {
         // Under the gable a room ends at the roof line, not at its box: its outline follows the slopes.
         const inside = r.min[0] >= 0 && r.max[0] <= layout.width;
         const roofAt = (x: number) => building.ridge - Math.abs(x - layout.width / 2) * Math.tan(pitch);
@@ -237,17 +254,62 @@ export default function HouseScene(props: HouseSceneProps) {
             corners.push([((projected.x + 1) / 2) * width, ((1 - projected.y) / 2) * height]);
           }
         }
-        polygons[place] = outline(corners, width, height);
+        return corners;
+      }
+    };
+    const outlineNow = (): HouseOutline => {
+      const width = box.clientWidth;
+      const height = box.clientHeight;
+      const polygons: Record<string, string> = {};
+      const labelSpots: Record<string, [number, number]> = {};
+      for (const [place, room] of state.rooms) {
+        polygons[place] = outline(cornersOf(room.rig.room, width, height), width, height);
         const at = labelAt.get(place);
-        if (at !== undefined) {
-          labelSpots[place] = [Number(((at.x / width) * 100).toFixed(1)), Number(((at.y / height) * 100).toFixed(1))];
+        const el = labelRefs.current.get(place);
+        if (at !== undefined && el !== undefined) {
+          // The label's bottom centre: at another size the label keeps its pixels, so its middle
+          // and its foot are what the stills place it by, not its corner.
+          labelSpots[place] = [
+            Number((((at.x + el.offsetWidth / 2) / width) * 100).toFixed(1)),
+            Number((((at.y + el.offsetHeight) / height) * 100).toFixed(1)),
+          ];
         }
       }
       const notes: Record<string, [number, number]> = {};
       for (const [place, [x, y]] of Object.entries(noteSpots(width, height))) {
         notes[place] = [Number(((x / width) * 100).toFixed(1)), Number(((y / height) * 100).toFixed(1))];
       }
-      return { polygons, labels: labelSpots, notes };
+      const pct = (v: number, of: number) => Number(((v / of) * 100).toFixed(1));
+      const objects: Record<string, [number, number, number, number]> = {};
+      for (const [place, r] of Object.entries(objectRects(width, height))) {
+        objects[place] = [pct(r.x, width), pct(r.y, height), pct(r.w, width), pct(r.h, height)];
+      }
+      return { polygons, labels: labelSpots, notes, objects };
+    };
+    /** Each room's thing at risk, projected to a pixel rectangle of the box. */
+    const objectRects = (width: number, height: number) => {
+      const rects: Record<string, NoteBox> = {};
+      for (const [place, room] of state.rooms) {
+        const o = room.rig.room.object;
+        if (o === undefined) {
+          continue;
+        }
+        const xs: number[] = [];
+        const ys: number[] = [];
+        for (const x of [o.min[0], o.max[0]]) {
+          for (const y of [o.min[1], o.max[1]]) {
+            for (const z of [o.min[2], o.max[2]]) {
+              projected.set(x, y, z).project(stage.camera);
+              xs.push(((projected.x + 1) / 2) * width);
+              ys.push(((1 - projected.y) / 2) * height);
+            }
+          }
+        }
+        const x = Math.min(...xs);
+        const y = Math.min(...ys);
+        rects[place] = { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+      }
+      return rects;
     };
     /** Each room's note anchor, projected to pixels of the box. */
     const noteSpots = (width: number, height: number) => {
@@ -270,7 +332,22 @@ export default function HouseScene(props: HouseSceneProps) {
           labels.push({ x: at.x, y: at.y, w: el.offsetWidth, h: el.offsetHeight });
         }
       }
-      return { box: { w: width, h: height }, notes: noteSpots(width, height), labels };
+      const rooms: Record<string, NoteBox> = {};
+      for (const [place, room] of state.rooms) {
+        const corners = cornersOf(room.rig.room, width, height);
+        const xs = corners.map(([x]) => x);
+        const ys = corners.map(([, y]) => y);
+        const x = Math.min(...xs);
+        const y = Math.min(...ys);
+        rooms[place] = { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+      }
+      return {
+        box: { w: width, h: height },
+        notes: noteSpots(width, height),
+        labels,
+        rooms,
+        objects: objectRects(width, height),
+      };
     };
     const placeLabelsNow = () => {
       const width = box.clientWidth;
@@ -447,9 +524,10 @@ export default function HouseScene(props: HouseSceneProps) {
           const placed = furnish(rig, models);
           const actor = actorFor(rig, { layout, ridge: building.ridge, placed, quality: stage.quality });
           const tone = latest.current.tones[place] ?? "none";
-          actor.show(tone === "bad");
+          const absent = latest.current.unused?.includes(place) === true;
+          actor.show(tone === "bad", absent);
           const now = lit(tone, levelOf(tone, latest.current.levels?.[place]));
-          state.rooms.set(place, { rig, actor, from: now, to: now, start: 0, duration: 0 });
+          state.rooms.set(place, { rig, actor, from: now, to: now, start: 0, duration: 0, absent });
         }
         stage.onQuality((q) => {
           showNormals(building.root, textures, q !== "low");
@@ -495,7 +573,7 @@ export default function HouseScene(props: HouseSceneProps) {
   const lighting = order
     .map((place) => {
       const tone = tones[place] ?? "none";
-      return `${place}:${tone}:${levelOf(tone, props.levels?.[place])}`;
+      return `${place}:${tone}:${levelOf(tone, props.levels?.[place])}:${props.unused?.includes(place) === true ? 1 : 0}`;
     })
     .join(" ");
   useEffect(() => {
@@ -506,14 +584,22 @@ export default function HouseScene(props: HouseSceneProps) {
     const now = performance.now();
     let i = 0;
     let last = now;
+    let quiet = false;
     for (const entry of lighting.split(" ")) {
-      const [place = "", toneText, levelText] = entry.split(":");
+      const [place = "", toneText, levelText, unusedText] = entry.split(":");
       const room = state.rooms.get(place);
       if (room === undefined) {
         continue;
       }
       const tone = toneText as RoomTone;
       const target = lit(tone, Number(levelText));
+      const absent = unusedText === "1";
+      if (room.absent !== absent) {
+        // Switched off or on again: the bike or laptop leaves or returns at once, no fade.
+        room.absent = absent;
+        room.actor.show(tone === "bad", absent);
+        quiet = true;
+      }
       if (
         target.power === room.to.power &&
         target.shade === room.to.shade &&
@@ -525,14 +611,27 @@ export default function HouseScene(props: HouseSceneProps) {
       const start = calm ? now : now + i * STAGGER_MS;
       const current = blend(room.from, room.to, tweenValue(0, 1, room.start, room.duration, now));
       Object.assign(room, { from: current, to: target, start, duration: calm ? 0 : LIGHT_MS });
-      room.actor.show(tone === "bad");
+      room.actor.show(tone === "bad", absent);
       last = Math.max(last, start + (calm ? 0 : LIGHT_MS));
       i += 1;
     }
     if (i > 0) {
       state.stage.animate(last + 16);
+    } else if (quiet) {
+      state.stage.requestFrame();
     }
   }, [lighting, ready, calm]);
+
+  // Tones and verdict words change the labels' widths: the notes are placed again around them.
+  const wording = order.map((p) => `${tones[p] ?? "none"}:${props.verdicts?.[p] ?? ""}`).join(" ");
+  useEffect(() => {
+    const state = world.current;
+    if (state === null || !ready || wording === "") {
+      return;
+    }
+    state.anchorsDue = true;
+    state.stage.requestFrame();
+  }, [wording, ready]);
 
   // The camera: whole house, or into one room.
   useEffect(() => {
@@ -612,10 +711,13 @@ export default function HouseScene(props: HouseSceneProps) {
             style={{ visibility: ready ? "visible" : "hidden" }}
           >
             <span className={`size-1.5 rounded-full ${DOT[tones[place] ?? "none"]}`} />
-            {labels[place] ?? place}
-            {props.verdicts?.[place] === undefined ? null : (
-              <span className="max-sm:hidden"> · {props.verdicts[place]}</span>
-            )}
+            {/* Name and verdict are one run of text: the flex gap is only after the dot. */}
+            <span>
+              {labels[place] ?? place}
+              {props.verdicts?.[place] === undefined ? null : (
+                <span className="max-sm:hidden"> · {props.verdicts[place]}</span>
+              )}
+            </span>
           </div>
         ))}
       </div>

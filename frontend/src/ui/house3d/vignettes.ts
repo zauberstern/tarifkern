@@ -39,8 +39,11 @@ import type { SceneLayout } from "./types";
 export const VIGNETTE_MS = 2400;
 
 export type Actor = {
-  /** The still state: the danger visible (not insured) or not. */
-  show(danger: boolean): void;
+  /**
+   * The still state: the danger visible (not insured) or not. `absent`: the household does
+   * not have this (no bike in the hall, no laptop on the café table); the room stays quiet.
+   */
+  show(danger: boolean, absent?: boolean): void;
   /** The scene at progress 0..1. */
   play(progress: number): void;
   /** Back to the still state after a scene. */
@@ -327,21 +330,23 @@ function bikeActor(rig: RoomRig): Actor {
   bike.rotation.x = -0.06;
   rig.group.add(bike);
   let danger = false;
+  let gone = false;
   return {
-    show(on) {
+    show(on, absent = false) {
       danger = on;
-      bike.visible = !on;
+      gone = absent;
+      bike.visible = !on && !absent;
       bike.position.x = ax;
       bike.scale.setScalar(1);
     },
     play(p) {
-      bike.visible = p < 0.82;
+      bike.visible = !gone && p < 0.82;
       const move = ease(window01(p, 0.15, 0.8));
       bike.position.x = ax + move * 1.15;
       bike.scale.setScalar(1 - window01(p, 0.6, 0.82) * 0.9);
     },
     end() {
-      this.show(danger);
+      this.show(danger, gone);
     },
   };
 }
@@ -502,10 +507,11 @@ function snatchActor(ctx: Context): Actor {
   // The chair tips over its front edge (toward the viewer), so it never sinks into the ground.
   const edge = chair === undefined ? 0 : new Box3().setFromObject(chair).max.z - (chairHome?.z ?? 0);
   let danger = false;
+  let gone = false;
   const place = (out: number, tip: number) => {
     if (laptop !== undefined && home !== undefined) {
       laptop.position.set(home.x + out * 2.4, home.y + Math.sin(out * Math.PI) * 0.3, home.z + out * 0.8);
-      laptop.visible = out < 0.95;
+      laptop.visible = !gone && out < 0.95;
     }
     if (chair !== undefined && chairHome !== undefined) {
       const a = tip * 1.25;
@@ -514,15 +520,16 @@ function snatchActor(ctx: Context): Actor {
     }
   };
   return {
-    show(on) {
+    show(on, absent = false) {
       danger = on;
+      gone = absent;
       place(on ? 1 : 0, on ? 1 : 0);
     },
     play(p) {
       place(ease(window01(p, 0.15, 0.7)), ease(window01(p, 0.1, 0.35)));
     },
     end() {
-      this.show(danger);
+      this.show(danger, gone);
     },
   };
 }

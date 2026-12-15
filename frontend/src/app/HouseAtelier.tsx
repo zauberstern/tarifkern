@@ -6,7 +6,7 @@ import type { RoomTone } from "../ui/house3d/looks";
 
 /**
  * Development only: the house alone, full screen, for looking at it and for rendering the
- * stills. `?tones=dach:good,keller:bad` (or `all-good`), `&levels=terrasse:0.6`, `&focus=kueche`,
+ * stills. `?tones=dach:good,keller:bad` (or `all-good`), `&levels=terrasse:0.6`, `&unused=flur,cafe`, `&focus=kueche`,
  * `&calm=1`, `&quality=high`.
  * When drawn, the room outlines are on `body[data-outline]` (JSON), for scripts/house-stills.mjs.
  */
@@ -43,6 +43,7 @@ export default function HouseAtelier() {
         order={PLACES.map((p) => p.id)}
         tones={tonesFrom(params.get("tones"))}
         levels={levelsFrom(params.get("levels"))}
+        unused={params.get("unused")?.split(",") ?? []}
         labels={Object.fromEntries(PLACES.map((p) => [p.id, p.label]))}
         focus={focus}
         play={play === null ? null : { place: play, at: 1 }}

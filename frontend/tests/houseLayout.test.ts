@@ -26,6 +26,10 @@ describe("The Altbau", () => {
       expect(inside(room.light, room.min, room.max), `${room.place} light`).toBe(true);
       expect(inside(room.anchor, room.min, room.max), `${room.place} anchor`).toBe(true);
       expect(inside(room.note, room.min, room.max), `${room.place} note`).toBe(true);
+      if (room.object !== undefined) {
+        expect(inside(room.object.min, room.min, room.max), `${room.place} object`).toBe(true);
+        expect(inside(room.object.max, room.min, room.max), `${room.place} object`).toBe(true);
+      }
       for (const f of room.furniture) {
         expect(inside(f.at, room.min, room.max), `${room.place} ${f.model}`).toBe(true);
       }

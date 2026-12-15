@@ -7,29 +7,41 @@ export type HouseNote = {
   /** The point the note talks about, in pixels of the scene box. */
   at: [number, number];
 };
-/** Top-left of each note that fits, given the anchors, the measured note sizes and the room labels. */
+/** Top-left of each note that fits, given the anchors, the measured note sizes, the room labels and rooms. */
 export type ArrangeNotes = (
   anchors: Readonly<Record<string, readonly [number, number]>>,
   ids: readonly string[],
   box: { w: number; h: number },
   sizes: Readonly<Record<string, { w: number; h: number }>>,
   labels: readonly NoteRect[],
+  rooms: Readonly<Record<string, NoteRect>>,
+  objects: Readonly<Record<string, NoteRect>>,
 ) => Record<string, [number, number]>;
 
 type Props = {
   notes: readonly HouseNote[];
   box: { w: number; h: number };
   labels: readonly NoteRect[];
+  /** Each room's screen rectangle: a note stays in its own room where it can. */
+  rooms: Readonly<Record<string, NoteRect>>;
+  /** The thing at risk per room: never covered by a note. */
+  objects: Readonly<Record<string, NoteRect>>;
   /** The placement rule (kernel/houseNotes `placeNotes`), handed in by the page. */
   arrange: ArrangeNotes;
 };
+
+/**
+ * "zahlt", "bis" and "nach" never end a row: the amount they name stays beside them; each part
+ * between "·" gets its own row, so a note stays narrow enough to stand in its room.
+ */
+const keepTogether = (text: string) => text.replace(/\b(zahlt|bis|nach) /g, "$1\u00a0");
 
 /**
  * Short notes drawn into the picture at the thing at risk, like an architect's annotation:
  * a hairline down to a dot on the object, the text above it, clear of the room labels.
  * Decoration only (aria-hidden): each room's button carries the same lines.
  */
-export function HouseNotes({ notes, box, labels, arrange }: Props) {
+export function HouseNotes({ notes, box, labels, rooms, objects, arrange }: Props) {
   const refs = useRef(new Map<string, HTMLDivElement>());
   const [placed, setPlaced] = useState<Record<string, { x: number; y: number; w: number; h: number }>>({});
   useLayoutEffect(() => {
@@ -47,6 +59,8 @@ export function HouseNotes({ notes, box, labels, arrange }: Props) {
       box,
       sizes,
       labels,
+      rooms,
+      objects,
     );
     const next = Object.fromEntries(
       Object.entries(spots).map(([id, [x, y]]) => [
@@ -56,7 +70,7 @@ export function HouseNotes({ notes, box, labels, arrange }: Props) {
     );
     // A parent re-render with the same notes changes nothing.
     setPlaced((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
-  }, [notes, box, labels, arrange]);
+  }, [notes, box, labels, rooms, objects, arrange]);
 
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0" data-testid="house-notes">
@@ -91,15 +105,21 @@ export function HouseNotes({ notes, box, labels, arrange }: Props) {
               }
             }}
             {...(spot === undefined ? {} : { "data-note": note.place })}
-            className="absolute top-0 left-0 w-max max-w-[12.5rem] rounded-[3px] bg-[#141c2c]/72 px-1 py-px text-[10px] text-[#f3e7cf] leading-tight"
+            className="absolute top-0 left-0 w-max max-w-[9rem] rounded-[3px] bg-[#141c2c]/72 px-1 py-px text-[10px] text-[#f3e7cf] leading-tight"
             style={{
               transform: spot === undefined ? undefined : `translate(${spot.x}px, ${spot.y}px)`,
               visibility: spot === undefined ? "hidden" : "visible",
             }}
           >
             {note.lines.map((line, i) => (
-              <p key={line} className={i === 0 ? "" : "mt-px text-[#f3e7cf]/75"}>
-                {line}
+              <p key={line} className={i === 0 ? "" : "mt-0.5 text-[#f3e7cf]/75"}>
+                {line.split(" · ").map((part, j) => (
+                  <span key={part} className={i === 0 && j === 0 ? "block text-[#f3e7cf]/75" : "block"}>
+                    {/* One row per part keeps the note narrow; the separator stays in the text. */}
+                    {j === 0 ? null : <span className="sr-only"> · </span>}
+                    {keepTogether(part)}
+                  </span>
+                ))}
               </p>
             ))}
           </div>

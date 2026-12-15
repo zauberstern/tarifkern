@@ -70,7 +70,8 @@ describe("placeNotes", () => {
       ["keller", "bad"],
       box,
       { keller: size, bad: size },
-      [],
+      // Below both, so no note may step down.
+      [{ x: 0, y: 204, w: 400, h: 96 }],
     );
     expect(at.keller).toEqual([150, 170]);
     // Above (165), right and left all overlap 170..190; 8 px up they still do; 16 px up, above is clear.
@@ -102,14 +103,14 @@ describe("placeNotes", () => {
       ["keller", "bad"],
       { w: 220, h: 300 },
       { keller: { w: 220, h: 20 }, bad: { w: 220, h: 20 } },
-      [],
+      [{ x: 0, y: 56, w: 220, h: 244 }],
     );
     expect(at.keller).toBeDefined();
     expect(at.bad).toBeUndefined();
   });
 
   it("drops a note that would have to rise far from its object", () => {
-    const wall = { x: 0, y: 100, w: 400, h: 125 };
+    const wall = { x: 0, y: 100, w: 400, h: 160 };
     expect(placeNotes({ keller: [200, 210] }, ["keller"], box, { keller: size }, [wall])).toEqual({});
   });
 
@@ -195,5 +196,78 @@ describe("placeNoteLines", () => {
     const s = { amountCents: 150_000, payoutCents: 0, deductibleCents: 0, kind: "none" as const };
     expect(placeNoteLines("cafe", "einbruchdiebstahl", s)).toEqual(["Laptop 1.500 € · zahlt 0 €"]);
     expect(placeNoteLines("terrasse", "einbruchdiebstahl", s)).toEqual(["Einbruch 1.500 € · zahlt 0 €"]);
+  });
+});
+
+describe("fix round 1", () => {
+  const diff = (deltaCents: number, gap: { place: string; amountCents: number } | null) => ({
+    deltaCents,
+    gapClosed: gap,
+  });
+
+  it("no caption when the dearer tariff closes no gap in euros (better by score alone)", () => {
+    expect(captionText(diff(3_100, { place: "kueche", amountCents: 0 }), "Komfort")).toBeNull();
+  });
+
+  it("a cheaper tariff still says what it saves when it is better by score alone", () => {
+    expect(captionText(diff(-1_000, { place: "kueche", amountCents: 0 }), "Elbkiesel Basis")).toBe(
+      "Elbkiesel Basis spart in zehn Jahren 100 €.",
+    );
+  });
+
+  it("a possible cut without a figure is lit in full", () => {
+    const s = stake(
+      { peril: "brand", amountCents: 600_000 },
+      { tone: "wait", outcome: "REDUCTION_POSSIBLE", payoutCents: null },
+      0,
+    );
+    expect(sceneLevel(s)).toBe(1);
+  });
+});
+
+describe("placeNotes, fix round 1: rooms, below, bottom", () => {
+  const box = { w: 400, h: 300 };
+  const size = { w: 100, h: 20 };
+
+  it("prefers a spot inside the anchor's own room", () => {
+    const rooms = { keller: { x: 100, y: 190, w: 300, h: 60 } };
+    expect(placeNotes({ keller: [200, 210] }, ["keller"], box, { keller: size }, [], rooms).keller).toEqual([210, 200]);
+    // Without rooms it would stand above.
+    expect(placeNotes({ keller: [200, 210] }, ["keller"], box, { keller: size }, []).keller).toEqual([150, 180]);
+  });
+
+  it("never crosses into another room, even when it cannot stay in its own", () => {
+    const rooms = { terrasse: { x: 190, y: 195, w: 20, h: 20 }, flur: { x: 0, y: 0, w: 400, h: 185 } };
+    expect(placeNotes({ terrasse: [200, 200] }, ["terrasse"], box, { terrasse: size }, [], rooms).terrasse).toEqual([
+      210, 190,
+    ]);
+  });
+
+  it("stands below its anchor when nothing above or beside is free", () => {
+    const label = { x: 0, y: 0, w: 400, h: 40 };
+    expect(placeNotes({ keller: [200, 30] }, ["keller"], box, { keller: size }, [label]).keller).toEqual([150, 40]);
+  });
+
+  it("never leaves the box at the bottom", () => {
+    const label = { x: 0, y: 200, w: 400, h: 92 };
+    expect(placeNotes({ keller: [200, 295] }, ["keller"], box, { keller: size }, [label])).toEqual({});
+  });
+});
+
+describe("placeNotes keeps the object at risk clear", () => {
+  it("never covers the thing a note talks about", () => {
+    const bike = { x: 160, y: 175, w: 120, h: 40 };
+    const at = placeNotes(
+      { flur: [200, 200] },
+      ["flur"],
+      { w: 400, h: 300 },
+      { flur: { w: 100, h: 20 } },
+      [],
+      {},
+      { flur: bike },
+    );
+    const [x, y] = at.flur ?? [0, 0];
+    expect(x < bike.x + bike.w && bike.x < x + 100 && y < bike.y + bike.h && bike.y < y + 20).toBe(false);
+    expect(at.flur).toEqual([150, 154]);
   });
 });

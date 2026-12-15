@@ -66,6 +66,10 @@ export function captionText(diff: CaptionDiff | null | "off", rival: string): st
     return null;
   }
   const { place, amountCents } = diff.gapClosed;
+  if (diff.deltaCents > 0 && amountCents <= 0) {
+    // Better by score alone (a possible cut waived at the same figure): no gap in euros to weigh.
+    return null;
+  }
   return diff.deltaCents > 0
     ? `Zehn Jahre Aufpreis (${formatEuros(10 * diff.deltaCents)}) gegen einen ${PLACE_DAMAGE[place] ?? "Schaden"} (${formatEuros(amountCents)}).`
     : `${rival} spart in zehn Jahren ${formatEuros(-10 * diff.deltaCents)}.`;

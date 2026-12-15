@@ -21,6 +21,8 @@ export type Room = {
   anchor: Vec3;
   /** Where the room's note is pinned: at the thing at risk. */
   note: Vec3;
+  /** The thing at risk itself, as a box: no note is ever drawn over it. */
+  object?: { min: Vec3; max: Vec3 };
   furniture: readonly Furniture[];
   /** Model pairs allowed to overlap, e.g. a parasol pole through a table. */
   nested?: readonly (readonly [string, string])[];
@@ -108,7 +110,9 @@ export const ALTBAU: HouseLayout = {
       window: "back",
       hazard: "fire",
       anchor: [2.6, UPPER + 0.85, -3.8],
-      note: [2.6, UPPER + 0.55, -3.6],
+      // At the stove's top right corner: the note stands beside it, never over it.
+      note: [2.95, UPPER + 0.95, -3.5],
+      object: { min: [2.25, UPPER, -4.15], max: [2.95, UPPER + 0.95, -3.45] },
       furniture: [
         f("kitchenFridgeLarge", 0.75, UPPER, -3.82),
         f("kitchenCabinet", 1.7, UPPER, -3.8),
@@ -131,7 +135,8 @@ export const ALTBAU: HouseLayout = {
       hazard: "pipe",
       anchor: [6.25, 3.3, -4.15],
       // At the sink, where the pipe bursts: the object at risk for this claim, not the tub.
-      note: [6.25, UPPER + 0.85, -3.85],
+      note: [6.25, UPPER + 0.95, -3.85],
+      object: { min: [5.95, UPPER, -4.2], max: [6.55, UPPER + 0.95, -3.7] },
       furniture: [
         f("bathtub", 7.15, UPPER, -2.6, QUARTER),
         // Clear of the partition: from the resting camera, the left wall's cut hides the back left.
@@ -150,7 +155,9 @@ export const ALTBAU: HouseLayout = {
       window: "back",
       hazard: "door",
       anchor: [3.9, 1.1, -4.2],
-      note: [3.9, 1.4, -3.9],
+      // At the door's left jamb: the note stands beside the door, over the wall, never over the door.
+      note: [3.45, 1.3, -4.1],
+      object: { min: [3.45, GROUND, -4.25], max: [4.35, 2.1, -4.05] },
       furniture: [
         f("loungeSofa", 1.7, GROUND, -3.8),
         f("rugRectangle", 1.9, GROUND, -2.5),
@@ -171,7 +178,8 @@ export const ALTBAU: HouseLayout = {
       hazard: "bike",
       // The bike stands in the hall on its stand, clear of the left wall's cut.
       anchor: [6.45, GROUND, -2.3],
-      note: [6.45, 0.6, -2.3],
+      note: [6.45, 1.0, -2.3],
+      object: { min: [5.55, GROUND, -2.4], max: [7.35, 1.0, -2.2] },
       furniture: [
         f("coatRackStanding", 7.4, GROUND, -1.2),
         f("rugDoormat", 7.25, GROUND, -3.75),
@@ -207,6 +215,7 @@ export const ALTBAU: HouseLayout = {
       hazard: "snatch",
       anchor: [11.0, 0.7, 1.55],
       note: [10.7, 1.0, 1.45],
+      object: { min: [10.45, 0.7, 1.2], max: [10.85, 0.95, 1.6] },
       furniture: [
         f("tableRound", 11.0, GROUND, 1.55),
         f("chairRounded", 10.1, GROUND, 1.55, QUARTER),

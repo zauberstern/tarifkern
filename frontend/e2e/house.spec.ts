@@ -238,6 +238,35 @@ test("a note says what the room pays", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+test("after a switch to the rival, no note covers a room label", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop-1440", "notes stand in the picture from 1024 px");
+  const { errors } = await watch(page);
+  await compare(page);
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  await page.locator("#house-rival").selectOption("nordlicht-hausrat-komfort");
+  const scene = page.getByTestId("house-scene");
+  await expect(scene).toHaveAttribute("data-ready", "true");
+  await scene.scrollIntoViewIfNeeded();
+  await expect(page.locator("[data-note]").first()).toBeVisible();
+  // The labels change their words (and widths) with the tariff shown.
+  await page.getByTestId("compare-toggle").click();
+  await expect(scene.locator("[data-label=keller]")).toContainText("bezahlt");
+  await framesAtRest(page);
+  await expect(page.locator("[data-note=keller]")).toContainText("zahlt 5.000\u00a0€");
+  const notes = await page.locator("[data-note]").all();
+  const labels = await scene.locator("[data-label]").all();
+  for (const note of notes) {
+    const a = await note.boundingBox();
+    for (const label of labels) {
+      const b = await label.boundingBox();
+      if (a !== null && b !== null) {
+        expect(overlap(a, b), `${await note.getAttribute("data-note")} covers a label`).toBe(false);
+      }
+    }
+  }
+  expect(errors).toEqual([]);
+});
+
 test("at 390 only the focused room has a note", async ({ page }, info) => {
   test.skip(info.project.name !== "phone-390", "phone only");
   const { errors } = await watch(page);
@@ -530,6 +559,18 @@ test("without WebGL the house is painted stills, and every room still proves its
   await expect(stills).toBeVisible();
   await expect(page.getByTestId("house-scene")).toHaveCount(0);
   await expect(stills.locator("[data-place=keller]")).toHaveAttribute("data-tone", /good|wait|bad/);
+  // The labels are placed again at this size: none covers another.
+  const spots = await stills.locator("[data-place]").evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { id: el.getAttribute("data-place"), x: r.x, y: r.y, width: r.width, height: r.height };
+    }),
+  );
+  for (const [i, a] of spots.entries()) {
+    for (const b of spots.slice(i + 1)) {
+      expect(overlap(a, b), `stills labels ${a.id} and ${b.id} overlap`).toBe(false);
+    }
+  }
   await place(page, "keller").click();
   await expect(page.getByTestId("house-proof").getByTestId("verdict")).toHaveAttribute("data-outcome", /.+/);
   await expectSound(page, "house-stills");

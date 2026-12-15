@@ -68,6 +68,9 @@ export function sceneLevel(s: Stake): number {
   if (s.kind !== "cut") {
     return lightLevel(s);
   }
+  if (s.payoutCents === null) {
+    return 1;
+  }
   return lightLevel({
     ...s,
     kind: (s.payoutCents ?? 0) >= bound(s.amountCents, s.deductibleCents) ? "paid" : "partial",

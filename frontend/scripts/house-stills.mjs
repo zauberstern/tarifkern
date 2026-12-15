@@ -25,7 +25,8 @@ const TONES = [
   { name: "good", tones: "all-good" },
   { name: "wait", tones: "all-wait" },
   // Open or not used: dark grey, no damage in sight (the base would paint it "not insured").
-  { name: "none", tones: "all-none" },
+  // No bike in the hall, no laptop on the café table: the quiet still is also the unused one.
+  { name: "none", tones: "all-none&unused=flur,cafe" },
 ];
 const QUALITY = 0.76;
 

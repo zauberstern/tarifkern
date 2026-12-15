@@ -161,7 +161,14 @@ export default function HousePage({
         });
   const notesLayer =
     anchors === null || shownNotes.length === 0 ? null : (
-      <HouseNotes notes={shownNotes} box={anchors.box} labels={anchors.labels} arrange={placeNotes} />
+      <HouseNotes
+        notes={shownNotes}
+        box={anchors.box}
+        labels={anchors.labels}
+        rooms={anchors.rooms}
+        objects={anchors.objects}
+        arrange={placeNotes}
+      />
     );
   const caption = house.ready ? captionText(house.compare, tariffName(house.rival ?? "")) : null;
   const trap = shownQuote?.warnings.find((w) => w.code === "UNDERINSURANCE");
@@ -206,8 +213,11 @@ export default function HousePage({
     const place = PLACES.find((p) => p.id === id);
     if (place !== undefined) {
       house.open(place.id);
-      cues.current += 1;
-      setCue({ place: place.id, at: cues.current });
+      // A room the household does not have plays no scene: there is nothing of theirs to lose.
+      if (owned.has(place.id)) {
+        cues.current += 1;
+        setCue({ place: place.id, at: cues.current });
+      }
     }
   };
 
@@ -306,6 +316,7 @@ export default function HousePage({
                   order={PLACES.map((p) => p.id)}
                   tones={tones}
                   levels={levels}
+                  unused={PLACES.filter((p) => !owned.has(p.id)).map((p) => p.id)}
                   labels={labels}
                   verdicts={words}
                   focus={house.place}

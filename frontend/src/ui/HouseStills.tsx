@@ -1,5 +1,6 @@
 import { type CSSProperties, useEffect, useRef } from "react";
-import type { NoteAnchors } from "./HouseScene";
+import type { NoteAnchors, NoteBox } from "./HouseScene";
+import { placeLabels } from "./house3d/fit";
 import type { RoomTone } from "./house3d/looks";
 
 type Size = "1600" | "800";
@@ -9,6 +10,7 @@ export type StillsOutline = Record<
     polygons: Record<string, string>;
     labels: Record<string, readonly number[]>;
     notes?: Record<string, readonly number[]>;
+    objects?: Record<string, readonly number[]>;
   }
 >;
 
@@ -53,9 +55,14 @@ export function HouseStills({ outline, tones, names, verdicts, base = "/house/",
   const host = useRef<HTMLDivElement>(null);
   const report = useRef(onAnchors);
   report.current = onAnchors;
+  // Tones and verdict words change the labels' widths: measured and placed again.
+  const wording = Object.entries(tones)
+    .map(([place, tone]) => `${place}:${tone}:${verdicts?.[place] ?? ""}`)
+    .join(" ");
   useEffect(() => {
     const box = host.current;
-    if (box === null) {
+    // Nothing to place before the rooms have their tones.
+    if (box === null || wording === "") {
       return;
     }
     const measure = () => {
@@ -72,18 +79,56 @@ export function HouseStills({ outline, tones, names, verdicts, base = "/house/",
           notes[place] = [(x / 100) * w, (y / 100) * h];
         }
       }
-      const labels = [...box.querySelectorAll<HTMLElement>("[data-place]")].map((el) => ({
-        x: el.offsetLeft,
-        y: el.offsetTop,
-        w: el.offsetWidth,
-        h: el.offsetHeight,
-      }));
-      report.current?.({ box: { w, h }, notes, labels });
+      const size = outline[wide ? "1600" : "800"];
+      // The spots are each label's bottom centre at the stills' own scale; here the labels may be
+      // wider than there, so they are placed again as the scene places them: moved up until none overlaps.
+      const spans = [...box.querySelectorAll<HTMLElement>("[data-place]")];
+      const boxes = spans.flatMap((el) => {
+        const [x, y] = size.labels[el.dataset.place ?? ""] ?? [];
+        return x === undefined || y === undefined
+          ? []
+          : [
+              {
+                id: el.dataset.place ?? "",
+                x: (x / 100) * w,
+                y: (y / 100) * h,
+                w: el.offsetWidth,
+                h: el.offsetHeight,
+              },
+            ];
+      });
+      boxes.sort((a, b) => a.y - b.y);
+      const placed = placeLabels(boxes, w);
+      const labels: NoteBox[] = [];
+      for (const el of spans) {
+        const at = placed[el.dataset.place ?? ""];
+        if (at !== undefined) {
+          el.style.left = `${Math.round(at.x)}px`;
+          el.style.top = `${Math.round(at.y)}px`;
+          el.style.translate = "none";
+          labels.push({ x: at.x, y: at.y, w: el.offsetWidth, h: el.offsetHeight });
+        }
+      }
+      const rooms: Record<string, NoteBox> = {};
+      for (const [place, polygon] of Object.entries(size.polygons)) {
+        const points = polygon.split(",").map((pair) => pair.trim().split(" ").map(Number.parseFloat));
+        const xs = points.map(([x = 0]) => (x / 100) * w);
+        const ys = points.map(([, y = 0]) => (y / 100) * h);
+        const x = Math.min(...xs);
+        const y = Math.min(...ys);
+        rooms[place] = { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+      }
+      const objects: Record<string, NoteBox> = {};
+      for (const [place, [x = 0, y = 0, ow = 0, oh = 0]] of Object.entries(size.objects ?? {})) {
+        objects[place] = { x: (x / 100) * w, y: (y / 100) * h, w: (ow / 100) * w, h: (oh / 100) * h };
+      }
+      report.current?.({ box: { w, h }, notes, labels, rooms, objects });
     };
+    measure();
     const resize = new ResizeObserver(measure);
     resize.observe(box);
     return () => resize.disconnect();
-  }, [outline]);
+  }, [outline, wording]);
   return (
     <div ref={host} data-testid="house-stills" aria-hidden="true" className="absolute inset-0">
       <Still name="base" base={base} />
@@ -112,7 +157,7 @@ export function HouseStills({ outline, tones, names, verdicts, base = "/house/",
             key={place}
             data-place={place}
             data-tone={tone}
-            className="absolute top-(--y) left-(--x) flex items-center gap-1.5 whitespace-nowrap rounded-full bg-card/90 px-2 py-0.5 font-medium text-[11px] text-ink leading-tight shadow-sm ring-1 ring-line sm:top-(--y-wide) sm:left-(--x-wide)"
+            className="-translate-x-1/2 -translate-y-full absolute top-(--y) left-(--x) flex items-center gap-1.5 whitespace-nowrap rounded-full bg-card/90 px-2 py-0.5 font-medium text-[11px] text-ink leading-tight shadow-sm ring-1 ring-line sm:top-(--y-wide) sm:left-(--x-wide)"
             style={
               {
                 "--x": `${x}%`,
@@ -123,8 +168,10 @@ export function HouseStills({ outline, tones, names, verdicts, base = "/house/",
             }
           >
             <span className={`size-1.5 rounded-full ${DOT[tone]}`} />
-            {names[place] ?? place}
-            {verdicts?.[place] === undefined ? null : <span className="max-sm:hidden"> · {verdicts[place]}</span>}
+            <span>
+              {names[place] ?? place}
+              {verdicts?.[place] === undefined ? null : <span className="max-sm:hidden"> · {verdicts[place]}</span>}
+            </span>
           </span>
         );
       })}

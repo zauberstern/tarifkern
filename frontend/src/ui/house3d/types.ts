@@ -14,6 +14,8 @@ export type SceneRoom = {
   anchor: Vec3;
   /** Where the room's note is pinned. */
   note: Vec3;
+  /** The thing at risk, kept clear of notes. */
+  object?: { min: Vec3; max: Vec3 };
   furniture: readonly SceneFurniture[];
   /** Model pairs allowed to overlap. */
   nested?: readonly (readonly [string, string])[];
