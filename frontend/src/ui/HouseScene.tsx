@@ -18,7 +18,7 @@ import { roomLightParams } from "./house3d/roomLight";
 import { Stage } from "./house3d/stage";
 import { disposeTextures, dressHouse, type HouseTextures, loadTextures, showNormals } from "./house3d/textures";
 import { tweenValue } from "./house3d/tween";
-import type { SceneLayout } from "./house3d/types";
+import type { DrainPath, SceneLayout } from "./house3d/types";
 import { type Actor, actorFor, VIGNETTE_MS } from "./house3d/vignettes";
 
 /**
@@ -490,6 +490,8 @@ export default function HouseScene(props: HouseSceneProps) {
     // Textures never reject: one that fails to load leaves its surfaces in their flat colour.
     let textures: HouseTextures = {};
     let street: Group | null = null;
+    /** The street's drain, for the cellar's flood to come up; none until the street is in. */
+    let drain: DrainPath | undefined;
     // The street comes after the house, as its own chunk; if it cannot load, the house keeps its ground.
     const addStreet = () =>
       import("./house3d/street")
@@ -498,6 +500,7 @@ export default function HouseScene(props: HouseSceneProps) {
             return;
           }
           street = buildStreet(layout, textures, stage.quality);
+          drain = street.userData.drain as DrainPath | undefined;
           building.ground.visible = false;
           stage.scene.add(street);
           box.dataset.street = "true";
@@ -522,7 +525,15 @@ export default function HouseScene(props: HouseSceneProps) {
         dressHouse(building.root, textures, stage.quality);
         for (const [place, rig] of building.rigs) {
           const placed = furnish(rig, models);
-          const actor = actorFor(rig, { layout, ridge: building.ridge, placed, quality: stage.quality });
+          const actor = actorFor(rig, {
+            layout,
+            ridge: building.ridge,
+            placed,
+            quality: stage.quality,
+            get drain() {
+              return drain;
+            },
+          });
           const tone = latest.current.tones[place] ?? "none";
           const absent = latest.current.unused?.includes(place) === true;
           actor.show(tone === "bad", absent);

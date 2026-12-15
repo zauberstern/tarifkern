@@ -12,6 +12,7 @@ import {
   CircleGeometry,
   Color,
   ConeGeometry,
+  CylinderGeometry,
   DoubleSide,
   Float32BufferAttribute,
   Group,
@@ -34,7 +35,7 @@ import { bicycle } from "./furnish";
 import { waterLook } from "./looks";
 import type { Quality } from "./quality";
 import { ease } from "./tween";
-import type { SceneLayout } from "./types";
+import type { DrainPath, SceneLayout } from "./types";
 
 export const VIGNETTE_MS = 2400;
 
@@ -58,6 +59,11 @@ type Context = {
   placed: ReadonlyMap<string, Object3D>;
   /** The tier at build time; later changes come through `Actor.quality`. Default high. */
   quality?: Quality;
+  /**
+   * The street's drain, once the street is in: read as a scene starts, so it may arrive after
+   * the cellar was built. Without it the flood plays as it always has.
+   */
+  readonly drain?: DrainPath | undefined;
 };
 
 /** A small fixed-seed generator, so particles look the same every time. */
@@ -402,6 +408,59 @@ const DRAFT = 0.07;
 /** The swell of standing water, in metres: enough for its facets to catch the light. */
 const STILL_SWELL = 0.012;
 
+/** The pipe water's radius: just over the house connection and its ink, so it shows on the pipe. */
+const PIPE_WATER = 0.1;
+
+/** How far the water wells up out of the floor drain before it spreads: under the flood's surface. */
+const WELL = 0.1;
+
+/**
+ * Sewer water backing up the drain: one tube per straight run of the path, filled from the sewer
+ * end, in the puddle's plain water (small, so no refraction pass). `fill(m)` stands it `m` metres
+ * up the path (0: dry, hidden); `length` is the whole way, out of the floor drain, and `valve` the
+ * distance at which the backflow valve stands.
+ */
+function backflow(drain: DrainPath) {
+  const group = new Group();
+  const material = water();
+  const tube = new CylinderGeometry(PIPE_WATER, PIPE_WATER, 1, 12).translate(0, 0.5, 0);
+  const up = new Vector3(0, 1, 0);
+  const runs: { mesh: Mesh; from: number; length: number }[] = [];
+  let length = 0;
+  let valve = 0;
+  // From the sewer back to the floor drain and a little out of it: the way the water rises.
+  const path = [...drain.points].reverse();
+  const out = path[path.length - 1] as Vector3;
+  path.push(out.clone().setY(out.y + WELL));
+  path.slice(1).forEach((to, i) => {
+    const at = path[i] as Vector3;
+    const span = to.distanceTo(at);
+    const way = to.clone().sub(at).normalize();
+    const mesh = new Mesh(tube, material);
+    mesh.name = "drain-water";
+    mesh.position.copy(at);
+    mesh.quaternion.setFromUnitVectors(up, way);
+    group.add(mesh);
+    runs.push({ mesh, from: length, length: span });
+    // The valve lies on this run: how far along the whole path it stands.
+    const off = drain.valve.clone().sub(at);
+    if (off.clone().cross(way).lengthSq() < 1e-6 && off.dot(way) >= 0 && off.dot(way) <= span) {
+      valve = length + off.dot(way);
+    }
+    length += span;
+  });
+  const fill = (m: number) => {
+    group.visible = m > 0.001;
+    for (const { mesh, from, length: span } of runs) {
+      const k = Math.min(span, Math.max(0, m - from));
+      mesh.visible = k > 0.001;
+      mesh.scale.y = Math.max(k, 0.001);
+    }
+  };
+  fill(0);
+  return { group, fill, length, valve };
+}
+
 function floodActor(rig: RoomRig, ctx: Context): Actor {
   const { min, max } = rig.room;
   const full = waterLook("high").height;
@@ -473,9 +532,16 @@ function floodActor(rig: RoomRig, ctx: Context): Actor {
   };
   rig.group.add(flood);
   let danger = false;
+  // Built the first time a scene plays with the street's drain in.
+  let pipe: ReturnType<typeof backflow> | null = null;
+  // The drain as this scene started: a street arriving mid-scene waits for the next one.
+  let started = false;
+  let drain: DrainPath | undefined;
   return {
     show(on) {
       danger = on;
+      started = false;
+      pipe?.fill(0);
       // Standing water is never quite flat: a frozen swell catches the light (no frames at rest).
       ripple(STILL_SWELL, 0);
       level(on ? full : 0, 0, 0);
@@ -485,9 +551,30 @@ function floodActor(rig: RoomRig, ctx: Context): Actor {
       const t = p * 16;
       const calm = Math.sin(Math.PI * p);
       ripple(STILL_SWELL + 0.03 * calm, t);
-      // In an insured cellar the water drains again before the scene ends.
-      const rise = ease(window01(p, 0, 0.6)) - (danger ? 0 : ease(window01(p, 0.75, 1)));
-      level(rise * full, t, calm);
+      if (!started) {
+        started = true;
+        drain = ctx.drain;
+      }
+      if (drain === undefined) {
+        // In an insured cellar the water drains again before the scene ends.
+        const rise = ease(window01(p, 0, 0.6)) - (danger ? 0 : ease(window01(p, 0.75, 1)));
+        level(rise * full, t, calm);
+        return;
+      }
+      if (pipe === null) {
+        pipe = backflow(drain);
+        rig.group.add(pipe.group);
+      }
+      // The sewer backs up the house connection; the valve holds in an insured cellar, and the
+      // water sinks back. Uninsured, it comes out of the floor drain and the floor floods.
+      const up = ease(window01(p, 0, 0.3));
+      if (danger) {
+        pipe.fill(up * pipe.length);
+        level(ease(window01(p, 0.3, 0.8)) * full, t, calm);
+      } else {
+        pipe.fill((up - ease(window01(p, 0.75, 1))) * pipe.valve);
+        level(0, t, 0);
+      }
     },
     end() {
       this.show(danger);
