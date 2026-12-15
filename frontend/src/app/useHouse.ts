@@ -45,6 +45,8 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
   const [problem, setProblem] = useState<string | null>(null);
   /** Only the newest verdict request may answer (tariff toggled, room changed meanwhile). */
   const asked = useRef(latestOnly()).current;
+  /** The tariff the open room's verdict was last asked for. */
+  const askedFor = useRef<string | null>(null);
   const household = householdValueCents(risk.area);
   const contract = { sumInsuredCents: risk.sum, livingAreaSqm: risk.area, deductibleCents: risk.deductible };
   const tariffKey = enabled ? tariffIds.join(",") : "";
@@ -109,12 +111,6 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
   const compare: CoverDiff | null =
     baseCover === undefined || rivalCover === undefined ? null : diff(baseCover, rivalCover, owned);
 
-  // The rival can vanish without the person choosing (rooms switched off, another base): the
-  // house returns to your tariff, and a rival that appears later starts from there.
-  if (showing === "rival" && rival === null) {
-    setShowing("base");
-  }
-
   const open = (next: PlaceId, forTariff: string | null = shown) => {
     // Another tariff for the same room keeps the old answer up until the new one is in,
     // so the page does not collapse and regrow under the reader.
@@ -123,6 +119,7 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
     }
     setPlace(next);
     setProblem(null);
+    askedFor.current = forTariff;
     if (forTariff === null) {
       asked.reset();
       return;
@@ -178,6 +175,22 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
     setShowing(next);
     reask(next === "rival" ? rival : base);
   };
+  // The rival can vanish without the person choosing (rooms switched off, another base): the
+  // house returns to your tariff, and a rival that appears later starts from there.
+  const rivalGone = showing === "rival" && rival === null;
+  useEffect(() => {
+    if (rivalGone) {
+      setShowing("base");
+    }
+  }, [rivalGone]);
+  // The open room's proof is always for the tariff the house shows. The choices above ask again
+  // themselves; this catches the tariff changing under the reader (the rival gone, or replaced,
+  // after a room was switched off), so the panel never keeps the other tariff's verdict.
+  useEffect(() => {
+    if (place !== null && askedFor.current !== shown) {
+      open(place, shown);
+    }
+  });
   const clear = useCallback(() => {
     asked.reset();
     setAsking(false);

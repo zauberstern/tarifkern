@@ -304,6 +304,103 @@ test("at 390 only the focused room has a note", async ({ page }, info) => {
   expect(errors).toEqual([]);
 });
 
+/** Every shown note's box, and that none covers a room label or another note. */
+async function notesClear(page: Page): Promise<number> {
+  const scene = page.getByTestId("house-scene");
+  const notes = await page.locator("[data-note]").all();
+  const labels = await scene.locator("[data-label]").all();
+  const boxes: { id: string | null; box: { x: number; y: number; width: number; height: number } }[] = [];
+  for (const note of notes) {
+    const box = await note.boundingBox();
+    if (box !== null) {
+      boxes.push({ id: await note.getAttribute("data-note"), box });
+    }
+  }
+  for (const { id, box } of boxes) {
+    for (const label of labels) {
+      const b = await label.boundingBox();
+      if (b !== null) {
+        expect(overlap(box, b), `${id} covers a label`).toBe(false);
+      }
+    }
+    for (const other of boxes) {
+      if (other.id !== id) {
+        expect(overlap(box, other.box), `${id} covers ${other.id}`).toBe(false);
+      }
+    }
+  }
+  return boxes.length;
+}
+
+test("on a phone, each owned room tapped shows its one note, in the picture, off its label", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone-390", "phone only");
+  const { errors } = await watch(page);
+  await compare(page);
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  const scene = page.getByTestId("house-scene");
+  await expect(scene).toHaveAttribute("data-ready", "true");
+  for (const id of ["keller", "flur", "kueche", "cafe"]) {
+    await place(page, id).tap();
+    await expect(place(page, id)).toHaveAttribute("aria-pressed", "true");
+    await scene.scrollIntoViewIfNeeded();
+    await framesAtRest(page);
+    const note = page.locator("[data-note]");
+    await expect(note).toHaveCount(1);
+    await expect(note).toHaveAttribute("data-note", id);
+    const box = await scene.boundingBox();
+    const at = await note.boundingBox();
+    const label = await scene.locator(`[data-label=${id}]`).boundingBox();
+    if (box === null || at === null || label === null) {
+      throw new Error(`no box for ${id}`);
+    }
+    expect(at.x).toBeGreaterThanOrEqual(box.x);
+    expect(at.y).toBeGreaterThanOrEqual(box.y);
+    expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(at.y + at.height).toBeLessThanOrEqual(box.y + box.height);
+    expect(overlap(at, label), `the ${id} note covers its label`).toBe(false);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("when the compared tariff goes away, the open room's proof follows the tariff shown", async ({ page }) => {
+  const { errors } = await watch(page);
+  // Among the dearer tariffs only Kranichfeld Komfort leaves the laptop unpaid, so the cheapest one
+  // above it differs from it only there: switching the laptop off leaves nothing better to compare.
+  await page.route("**/verdicts:batch", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { verdicts: Record<string, Record<string, unknown>> };
+    const mine = body.verdicts["kranichfeld-hausrat-komfort"];
+    if (mine !== undefined) {
+      for (const id of Object.keys(body.verdicts)) {
+        if (id !== "kranichfeld-hausrat-komfort" && !id.endsWith("-basis")) {
+          body.verdicts[id] = structuredClone(mine);
+        }
+      }
+      body.verdicts["kranichfeld-hausrat-komfort"] = {
+        ...mine,
+        cafe: { ...(mine.cafe as object), outcome: "NOT_COVERED", payoutCents: 0 },
+      };
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await compare(page, { sum: 80_000 });
+  await page.locator("#house-base").selectOption("kranichfeld-hausrat-komfort");
+  await expect(page.locator("#house-rival")).toHaveValue("elbkiesel-hausrat-komfort");
+  const toggle = page.getByTestId("compare-toggle");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  // The kitchen: Elbkiesel Komfort pays it in full, Kranichfeld Komfort may cut.
+  await place(page, "kueche").click();
+  const proof = page.getByTestId("house-proof").getByTestId("verdict");
+  await expect(proof).toHaveAttribute("data-outcome", "COVERED");
+  await page.getByTestId("house-owned").getByLabel("Laptop unterwegs").uncheck();
+  await expect(page.locator("#house-rival")).toHaveValue("");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(place(page, "kueche")).toHaveAttribute("data-tone", "wait");
+  await expect(proof).toHaveAttribute("data-outcome", "REDUCTION_POSSIBLE");
+  expect(errors).toEqual([]);
+});
+
 test("underinsurance dims the rooms", async ({ page }) => {
   const { errors } = await watch(page);
   // 20 000 € for 60 m², far below the 39 000 € from which tariffs waive the deduction.
@@ -326,6 +423,8 @@ test("a deductible does not dim", async ({ page }) => {
   await expect(place(page, "dach")).toHaveAttribute("data-tone", "good");
   await expect.poll(async () => (await levels(page)).dach).toBe(1);
   await expect(place(page, "dach")).toContainText("nach 150\u00a0€ Selbstbeteiligung");
+  // The payout is said once, in the note line, not again in another format before it.
+  await expect(place(page, "dach").locator("span.text-muted").first()).toHaveText(": Versichert");
   await expect(page.getByText("Gedämpftes Licht")).toHaveCount(0);
   await place(page, "dach").click();
   await scene.scrollIntoViewIfNeeded();
@@ -438,10 +537,17 @@ const centsOfLabel = (label: string) => Number(label.split("·")[1]?.replace(/[^
 const euros = (cents: number) => `${Math.round(cents / 100).toLocaleString("de-DE")} €`;
 const plain = (text: string | null) => (text ?? "").replaceAll("\u00a0", " ").trim();
 
+/** "… Versicherer 4.846,25 €, Sie selbst 150,00 €" → [484625, 15000] */
+const settledCents = (text: string): [number, number] => {
+  const cents = (label: string) => Number(new RegExp(`${label} ([\\d.,]+)`).exec(text)?.[1]?.replace(/[.,]/g, ""));
+  return [cents("Versicherer"), cents("Sie selbst")];
+};
+
 test("the ledger adds up", async ({ page }) => {
   const { errors } = await watch(page);
-  await compare(page);
-  await page.goto("/vergleich?jahre=5&ansicht=haus");
+  // Seed 129896 brings eight claims in ten years for this household; the deductible makes each its own share.
+  await compare(page, { sum: 80_000, deductible: 15_000 });
+  await page.goto("/vergleich?jahre=129896&ansicht=haus");
   await expect(page.getByTestId("house-tally")).toContainText("von 7 Schäden bezahlt");
   await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
   await page.locator("#house-rival").selectOption("nordlicht-hausrat-komfort");
@@ -462,6 +568,21 @@ test("the ledger adds up", async ({ page }) => {
   expect(plain(await premiums.nth(1).textContent())).toBe(euros(rival * 5));
   await expect(ledger.getByTestId("ledger-line")).toContainText("Über 5 Jahre");
   await expect(ledger.getByRole("link", { name: "Modellannahmen" })).toBeVisible();
+
+  // All ten years: the ledger's money for the tariff shown is the sum of what the timeline settled.
+  await page.locator("#years-scrub").fill("10");
+  await expect(page.getByTestId("years-progress")).toContainText("Jahr 10 von 10: 8 Schäden.");
+  const events = await page.getByTestId("years-events").locator("li").allInnerTexts();
+  expect(events.length).toBeGreaterThan(7);
+  const [insurer, household] = events
+    .map((e) => settledCents(e.replaceAll("\u00a0", " ")))
+    .reduce(([a, b], [x, y]) => [a + x, b + y], [0, 0]);
+  expect(household).toBeGreaterThan(0);
+  await expect.poll(async () => plain(await premiums.nth(0).textContent())).toBe(euros(base * 10));
+  expect(plain(await ledger.getByTestId("ledger-Von der Versicherung bezahlt").nth(0).textContent())).toBe(
+    euros(insurer),
+  );
+  expect(plain(await ledger.getByTestId("ledger-Selbst getragen").nth(0).textContent())).toBe(euros(household));
   expect(errors).toEqual([]);
 });
 
@@ -609,6 +730,17 @@ test("a missing texture leaves the house standing", async ({ page }) => {
   await expect(page.getByTestId("house-scene")).toHaveAttribute("data-ready", "true");
   await expect(page.getByTestId("house-stills")).toHaveCount(0);
   // The browser itself reports the 404; nothing else may reach the console.
+  expect(errors.filter((e) => !e.includes("Failed to load resource"))).toEqual([]);
+});
+
+test("without any texture the house still stands, drawn, not as stills", async ({ page }) => {
+  const { errors } = await watch(page);
+  await page.route("**/house/tex/**", (route) => route.fulfill({ status: 404 }));
+  await compare(page);
+  await expect(page.getByTestId("house-scene")).toHaveAttribute("data-ready", "true");
+  await framesAtRest(page);
+  await expect(page.getByTestId("house-stills")).toHaveCount(0);
+  // The browser itself reports the 404s; nothing else may reach the console.
   expect(errors.filter((e) => !e.includes("Failed to load resource"))).toEqual([]);
 });
 

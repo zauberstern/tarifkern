@@ -178,15 +178,12 @@ export default function HousePage({
     if (!owned.has(place.id)) {
       return { ...place, tone: painted.tone, verdictText: "nicht genutzt", unused: true };
     }
+    // The verdict in a word; what it pays is said once, in the note line below it.
     const title = painted.outcome === null ? null : (OUTCOME[painted.outcome]?.title ?? painted.outcome);
-    const paid =
-      painted.payoutCents !== null && (painted.tone === "good" || painted.tone === "wait")
-        ? `, ${painted.outcome === "REDUCTION_POSSIBLE" ? "höchstens " : ""}${formatCents(painted.payoutCents)}`
-        : "";
     return {
       ...place,
       tone: painted.tone,
-      verdictText: title === null ? null : `${title}${paid}`,
+      verdictText: title,
       ...(painted.outcome === null ? {} : { note: noteOf(place.id) }),
     };
   });
