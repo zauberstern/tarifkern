@@ -85,7 +85,9 @@ describe("the evening sky", () => {
     expect(ground.luminance).toBeLessThan(glow.luminance / 3);
     // The dome carries it and blends to it below elevation 0.
     const material = (eveningSky() as Mesh).material as ShaderMaterial;
-    expect((material.uniforms.uSkyGround?.value as Color).getHex()).toBe(new Color(DUSK_GROUND).getHex());
+    const uniform = material.uniforms.uSkyGround;
+    expect(uniform).toBeDefined();
+    expect((uniform?.value as Color | undefined)?.getHex()).toBe(new Color(DUSK_GROUND).getHex());
     expect(material.fragmentShader).toMatch(/uSkyGround/);
   });
 });
