@@ -198,7 +198,7 @@ describe("The street", () => {
     for (const mesh of meshes) {
       // The Bembel and its glass stand on the café's own table, inside its plot by design;
       // houseFrankfurt checks them on the tabletop and clear of the laptop.
-      const onTable = mesh.parent?.userData.onTable === "cafe";
+      const onTable = ["bembel", "glass"].includes(mesh.parent?.name ?? "");
       for (const solid of solids(mesh)) {
         for (const [name, box] of keep) {
           if (onTable && name === "café") {

@@ -26,7 +26,7 @@ import {
   SRGBColorSpace,
   TorusGeometry,
 } from "three";
-import { Batch, piece, standard } from "./batch";
+import { Batch, facadeAxes, piece, standard } from "./batch";
 import type { Quality } from "./quality";
 import { SIDE } from "./river";
 import { roomLightParams } from "./roomLight";
@@ -88,8 +88,24 @@ class Pixels {
     this.data = new Uint8Array(w * h * 4);
   }
 
-  set(x: number, y: number, [r, g, b]: Rgb): void {
-    this.data.set([r, g, b, 255], ((this.h - 1 - y) * this.w + x) * 4);
+  /** One texel, written in place (no allocation: these run tens of thousands of times). */
+  set(x: number, y: number, c: Rgb): void {
+    const i = ((this.h - 1 - y) * this.w + x) * 4;
+    const d = this.data;
+    d[i] = c[0];
+    d[i + 1] = c[1];
+    d[i + 2] = c[2];
+    d[i + 3] = 255;
+  }
+
+  /** One texel mixed from `a` toward `b` by `k` (0..1). */
+  mix(x: number, y: number, a: Rgb, b: Rgb, k: number): void {
+    const i = ((this.h - 1 - y) * this.w + x) * 4;
+    const d = this.data;
+    d[i] = Math.round(a[0] + (b[0] - a[0]) * k);
+    d[i + 1] = Math.round(a[1] + (b[1] - a[1]) * k);
+    d[i + 2] = Math.round(a[2] + (b[2] - a[2]) * k);
+    d[i + 3] = 255;
   }
 
   rect(x0: number, y0: number, x1: number, y1: number, c: Rgb): void {
@@ -147,10 +163,14 @@ function plate(text: string, ink: Rgb, ground: Rgb): { map: DataTexture; aspect:
 
 /**
  * The tram stop's disc, as a cylinder cap sees it (the unit square around the circle): yellow,
- * a green ring inside the rim, and a broad green H; edges smoothed by 4x4 samples per texel.
+ * a green ring inside the rim, and a broad green H; edges smoothed by 2x2 samples per texel.
+ * Small: on screen the disc is a few dozen pixels across.
  */
+/** The two sample offsets per texel axis (2x2 samples). */
+const HALF = [0.25, 0.75] as const;
+
 function stopDisc(): DataTexture {
-  const n = 128;
+  const n = 64;
   const px = new Pixels(n, n);
   const inkAt = (u: number, v: number) => {
     const r = Math.hypot(u, v);
@@ -162,13 +182,12 @@ function stopDisc(): DataTexture {
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       let ink = 0;
-      for (let s = 0; s < 16; s++) {
-        const u = ((x + ((s % 4) + 0.5) / 4) / n) * 2 - 1;
-        const v = ((y + (Math.floor(s / 4) + 0.5) / 4) / n) * 2 - 1;
-        ink += inkAt(u, v) ? 1 : 0;
+      for (const sy of HALF) {
+        for (const sx of HALF) {
+          ink += inkAt(((x + sx) / n) * 2 - 1, ((y + sy) / n) * 2 - 1) ? 1 : 0;
+        }
       }
-      const k = ink / 16;
-      px.set(x, y, STOP_YELLOW.map((c, i) => Math.round(c + ((STOP_GREEN[i] as number) - c) * k)) as unknown as Rgb);
+      px.mix(x, y, STOP_YELLOW, STOP_GREEN, ink / 4);
     }
   }
   return px.texture();
@@ -262,7 +281,6 @@ function palette() {
     kiosk: named("kiosk", standard("#9c9a86", 0.9, 0, "plaster")),
     kioskTrim: named("kiosk-trim", standard("#2d4639", 0.7)),
     kioskRoof: named("kiosk-roof", standard("#3a3b3d", 0.6, 0.3)),
-    plinth: named("kiosk-plinth", standard("#6e382d", 0.85, 0, "sandstone")),
     iron: named("iron", standard("#2c3034", 0.5, 0.6)),
     steel: named("pole", standard("#8a9094", 0.45, 0.5)),
     rail: named("rail", standard("#9aa1a6", 0.3, 0.8)),
@@ -275,22 +293,17 @@ function palette() {
 }
 type Palette = ReturnType<typeof palette>;
 
-/** Frankfurt's blue street sign, on two short brackets on the corner of the left neighbour. */
-function streetSign(layout: SceneLayout, p: Palette): Group {
+/** Frankfurt's blue street sign, on the corner of the left neighbour. */
+function streetSign(layout: SceneLayout): Group {
   const { map, aspect } = plate(STREET_NAME, WHITE, FRANKFURT_BLUE);
   const face = drawn("sign-face", map, 0.5);
-  const edge = p.iron;
   const height = 0.16;
   const width = height * aspect;
-  // On the corner nearest the house, in the plain band between the ground floor's lintels and
-  // the upper sills; standing a hand off the wall on two brackets.
+  // On the corner nearest the house, flat on the wall in the plain band between the ground
+  // floor's lintels and the upper sills. One mesh: its thin edges take the plate's own blue.
   const x1 = layout.street.left.x1 - 0.12;
-  const [y0, z0] = [3.22, 0.05];
-  const b = new Batch();
-  b.box([x1 - width, y0, z0], [x1, y0 + height, z0 + 0.02], [edge, edge, edge, edge, face, edge], true);
-  for (const x of [x1 - width * 0.2, x1 - width * 0.8]) {
-    b.box([x - 0.015, y0 + height / 2 - 0.015, 0], [x + 0.015, y0 + height / 2 + 0.015, z0], p.iron);
-  }
+  const [y0, z0] = [3.22, 0.012];
+  const b = new Batch().box([x1 - width, y0, z0], [x1, y0 + height, z0 + 0.02], face, true);
   const g = piece("sign-strasse", ...b.meshes());
   g.userData.text = STREET_NAME;
   return g;
@@ -301,14 +314,14 @@ function streetSign(layout: SceneLayout, p: Palette): Group {
  * flat, overhanging roof with a shallow hipped cap; a lit sales hatch with a counter toward the
  * street and a small lit side window. No lettering, no brands.
  */
-function kiosk(layout: SceneLayout, p: Palette): Group {
+function kiosk(layout: SceneLayout, p: Palette, quality: Quality): Group {
   // Right of the lamp as the resting camera sees it, so the lamp stands beside it, not before
   // its hatch; clear of the passage to the house.
   const x1 = layout.street.left.x1 - 0.25;
   const [x0, z0, z1] = [x1 - 1.55, 0.35, 1.6];
   const [plinth, eave] = [0.2, 2.3];
   const b = new Batch();
-  b.box([x0, 0, z0], [x1, plinth, z1], p.plinth);
+  b.box([x0, 0, z0], [x1, plinth, z1], p.kioskTrim);
   b.box([x0 + 0.03, plinth, z0 + 0.03], [x1 - 0.03, eave, z1 - 0.03], p.kiosk);
   // Slim corner posts and a fascia under the roof, in the dark green trim.
   const post = 0.07;
@@ -327,7 +340,8 @@ function kiosk(layout: SceneLayout, p: Palette): Group {
   // On the boards' face, a hair proud of it.
   const pane = z1 - 0.03 + 0.008;
   b.box([hx0, hy0, pane - 0.008], [hx1, hy1, pane], p.hatch, true);
-  for (const shelf of [1.3, 1.6]) {
+  // Shelves of bottles against the light: detail the low tier does without.
+  for (const shelf of quality === "low" ? [] : [1.3, 1.6]) {
     b.box([hx0, shelf - 0.015, pane], [hx1, shelf, pane + 0.01], p.kioskRoof);
     for (let i = 0; hx0 + 0.06 + i * 0.075 < hx1 - 0.05; i++) {
       // Bottles of differing heights, some gaps: a stocked shelf, not a pattern.
@@ -370,7 +384,7 @@ function kiosk(layout: SceneLayout, p: Palette): Group {
  * The tram stop at the kerb: a grey pole with the yellow disc and its green H on top, the
  * stop's plate "Haltestelle" under it, and a small timetable case.
  */
-function tramStop(layout: SceneLayout, p: Palette): Group {
+function tramStop(layout: SceneLayout, p: Palette, quality: Quality): Group {
   const { right, pavement } = layout.street;
   const [x, z] = [right.x0 + 4.9, pavement - 0.22];
   const disc = drawn("stop-disc", stopDisc(), 0.45);
@@ -395,8 +409,10 @@ function tramStop(layout: SceneLayout, p: Palette): Group {
     [p.steel, p.steel, p.steel, p.steel, sign, p.steel],
     true,
   );
-  // The timetable case, at eye height.
-  b.box([x - 0.16, 1.25, z + 0.04], [x + 0.16, 1.7, z + 0.09], p.steel);
+  // The timetable case, at eye height (not on the low tier).
+  if (quality !== "low") {
+    b.box([x - 0.16, 1.25, z + 0.04], [x + 0.16, 1.7, z + 0.09], p.steel);
+  }
   const g = piece("haltestelle", ...b.meshes());
   g.userData.text = STOP_NAME;
   return g;
@@ -431,8 +447,9 @@ function rails(layout: SceneLayout, p: Palette): Group {
  */
 function wreath(layout: SceneLayout, p: Palette): Group {
   const { right } = layout.street;
-  const door = right.x0 + (right.x1 - right.x0) / 2;
-  const [y, z] = [3.12, 0.42];
+  const door = facadeAxes(right.x0, right.x1)[1];
+  // High under the upper sills, so on a phone it keeps clear of the café's label.
+  const [y, z] = [3.3, 0.42];
   const b = new Batch();
   // Tufts of pine around the ring, overlapping, each a little different: a bound wreath, not a tyre.
   const tufts = 16;
@@ -461,30 +478,31 @@ function wreath(layout: SceneLayout, p: Palette): Group {
   return piece("wreath", ...b.meshes());
 }
 
+/** The Bembel's profile, (radius, height) in metres from its foot. */
+const PROFILE: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [0.048, 0],
+  [0.052, 0.008],
+  [0.064, 0.035],
+  [0.074, 0.07],
+  [0.078, 0.105],
+  [0.074, 0.14],
+  [0.064, 0.17],
+  [0.05, 0.195],
+  [0.042, 0.212],
+  [0.044, 0.228],
+  [0.047, 0.24],
+  [0.04, 0.24],
+  [0, 0.232],
+];
+
 /**
- * The Bembel: a grey salt-glazed stoneware jug with cobalt painting, about 24 cm tall, its
- * handle on one side and the pinched spout on the other; set on the café's table.
+ * The salt-glazed stoneware's one material, shared by the Bembel and the glass's rim, and a way to
+ * put any geometry into the glaze's unpainted grey (the foot's rows of the map).
  */
-function bembel(at: readonly [number, number, number]): Group {
-  const profile: readonly (readonly [number, number])[] = [
-    [0, 0],
-    [0.048, 0],
-    [0.052, 0.008],
-    [0.064, 0.035],
-    [0.074, 0.07],
-    [0.078, 0.105],
-    [0.074, 0.14],
-    [0.064, 0.17],
-    [0.05, 0.195],
-    [0.042, 0.212],
-    [0.044, 0.228],
-    [0.047, 0.24],
-    [0.04, 0.24],
-    [0, 0.232],
-  ];
-  const rows = profile.length - 1;
+function stoneware() {
+  const rows = PROFILE.length - 1;
   const ware = drawn("bembel", glaze(rows, { lip: 10, belly: [3, 7] }), 0.35);
-  /** Handle, spout and mouth in the glaze's unpainted grey (the foot's rows of the map): one material. */
   const grey = <T extends BufferGeometry>(g: T): T => {
     const uv = g.getAttribute("uv");
     for (let i = 0; i < uv.count; i++) {
@@ -492,6 +510,16 @@ function bembel(at: readonly [number, number, number]): Group {
     }
     return g;
   };
+  return { ware, grey, rows };
+}
+type Stoneware = ReturnType<typeof stoneware>;
+
+/**
+ * The Bembel: a grey salt-glazed stoneware jug with cobalt painting, about 24 cm tall, its
+ * handle on one side and the pinched spout on the other; set on the café's table.
+ */
+function bembel(at: readonly [number, number, number], { ware, grey, rows }: Stoneware): Group {
+  const profile = PROFILE;
   const [x, y, z] = at;
   const b = new Batch();
   // Turned like a lathe would turn it: one open ring per profile step, its map rows in step.
@@ -521,25 +549,19 @@ function bembel(at: readonly [number, number, number]): Group {
   return piece("bembel", ...b.meshes());
 }
 
-/** A Gerippter: the ribbed Apfelwein glass, its lozenge cut read as facets, with cloudy gold wine. */
-function glass(at: readonly [number, number, number]): Group {
+/**
+ * A Gerippter: the ribbed Apfelwein glass, its lozenge cut read as facets. Seen this small, cloudy
+ * gold wine under a pale rim reads as the glass; drawn opaque, so it needs no transparent pass.
+ */
+function glass(at: readonly [number, number, number], { ware, grey }: Stoneware): Group {
   const [x, y, z] = at;
-  const clear = new MeshStandardMaterial({
-    color: new Color("#dfe7e4"),
-    roughness: 0.12,
-    metalness: 0,
-    transparent: true,
-    opacity: 0.15,
-    depthWrite: false,
-    flatShading: true,
-  });
-  clear.name = "glass";
-  const wine = standard("#e3a42e", 0.35);
+  const wine = standard("#e3a42e", 0.3);
   wine.name = "apfelwein";
+  wine.flatShading = true;
   const b = new Batch();
-  const h = 0.12;
-  b.add(new CylinderGeometry(0.039, 0.034, h, 14).translate(x, y + h / 2, z), clear);
-  b.add(new CylinderGeometry(0.034, 0.03, 0.085, 14).translate(x, y + 0.008 + 0.0425, z), wine);
+  b.add(new CylinderGeometry(0.037, 0.033, 0.095, 14).translate(x, y + 0.0475, z), wine);
+  // The rim above the wine, in the pale grey of the glaze (one material with the Bembel).
+  b.add(grey(new CylinderGeometry(0.039, 0.037, 0.025, 14, 1, true).translate(x, y + 0.1075, z)), ware, true);
   return piece("glass", ...b.meshes());
 }
 
@@ -549,16 +571,19 @@ export function buildFrankfurt(layout: SceneLayout, textures: HouseTextures, qua
   const group = new Group();
   group.name = "frankfurt";
   const cafe = layout.rooms.find((r) => r.place === "cafe");
-  group.add(streetSign(layout, p), kiosk(layout, p), tramStop(layout, p), rails(layout, p), wreath(layout, p));
+  group.add(
+    streetSign(layout),
+    kiosk(layout, p, quality),
+    tramStop(layout, p, quality),
+    rails(layout, p),
+    wreath(layout, p),
+  );
   if (cafe !== undefined) {
     // On the table, right of the parasol's pole as the camera sees it: the laptop is on its left.
     const [px, , pz] = cafe.light;
     const top = cafe.furniture.find((f) => f.model === "laptop")?.at[1] ?? 0.7;
-    const tableware = [bembel([px + 0.4, top, pz - 0.1]), glass([px + 0.42, top, pz + 0.3])];
-    for (const thing of tableware) {
-      // Dressing on the café's own table, inside its plot.
-      thing.userData.onTable = "cafe";
-    }
+    const ware = stoneware();
+    const tableware = [bembel([px + 0.4, top, pz - 0.1], ware), glass([px + 0.42, top, pz + 0.3], ware)];
     group.add(...tableware);
   }
   dressHouse(group, textures, quality);

@@ -295,7 +295,6 @@ describe("A Sachsenhausen street", () => {
     const [px, , pz] = cafe.light;
     const tableRadius = (tableBox.max.x - tableBox.min.x) / 2;
     for (const name of TABLEWARE) {
-      expect(pieceOf(group, name).userData.onTable, name).toBe("cafe");
       const box = new Box3().setFromObject(pieceOf(group, name), true);
       // Standing on the top: its foot on the tabletop, every part within the round top's rim.
       expect(Math.abs(box.min.y - tableBox.max.y), `${name} on the tabletop`).toBeLessThan(0.01);

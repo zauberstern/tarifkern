@@ -107,6 +107,16 @@ export class Batch {
   }
 }
 
+/**
+ * The three window axes of a neighbour's facade from x0 to x1, left to right; the middle one is
+ * its front door. Shared, so what hangs over a door finds it.
+ */
+export const facadeAxes = (x0: number, x1: number): readonly [number, number, number] => [
+  x0 + (x1 - x0) / 6,
+  x0 + (x1 - x0) / 2,
+  x0 + ((x1 - x0) * 5) / 6,
+];
+
 /** A named piece of the street (`userData.piece`, as the house's pieces are named). */
 export function piece(name: string, ...children: Mesh[]): Group {
   const g = new Group();

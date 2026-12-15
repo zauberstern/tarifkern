@@ -30,7 +30,7 @@ import {
   PlaneGeometry,
   TorusGeometry,
 } from "three";
-import { Batch, piece, standard } from "./batch";
+import { Batch, facadeAxes, piece, standard } from "./batch";
 import { buildFrankfurt } from "./frankfurt";
 import { waterLook } from "./looks";
 import type { Quality } from "./quality";
@@ -217,7 +217,7 @@ function neighbour(
   // The side walls face the dusk key light; darker, so the gaps beside the house stay quiet.
   const flank = standard(`#${new Color(plaster).multiplyScalar(0.55).getHexString()}`, 0.95, 0, "plaster");
   b.box([x0, 0, -depth], [x1, H, 0], [flank, flank, p.slate, flank, wall, flank]);
-  const axes = [0, 1, 2].map((i) => x0 + ((x1 - x0) * (i + 0.5)) / 3);
+  const axes = facadeAxes(x0, x1);
   const w = 1.1;
   const door = axes[1] as number;
   const shopAt = shop === null ? null : (axes[shop] as number);
