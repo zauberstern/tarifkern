@@ -462,6 +462,31 @@ test("a missing texture leaves the house standing", async ({ page }) => {
   expect(errors.filter((e) => !e.includes("Failed to load resource"))).toEqual([]);
 });
 
+test("the street joins the house once it is drawn, and then the scene rests", async ({ page }) => {
+  const { errors } = await watch(page);
+  await compare(page);
+  const scene = page.getByTestId("house-scene");
+  await expect(scene).toHaveAttribute("data-ready", "true");
+  await expect(scene).toHaveAttribute("data-street", "true");
+  const rest = await framesAtRest(page);
+  await page.waitForTimeout(1000);
+  expect(Number(await scene.getAttribute("data-frames"))).toBe(rest);
+  expect(errors).toEqual([]);
+});
+
+test("a street that cannot load leaves the house standing on its own ground", async ({ page }) => {
+  const { errors } = await watch(page);
+  await page.route("**/assets/street-*.js", (route) => route.fulfill({ status: 404 }));
+  await compare(page);
+  const scene = page.getByTestId("house-scene");
+  await expect(scene).toHaveAttribute("data-ready", "true");
+  await framesAtRest(page);
+  await expect(scene).not.toHaveAttribute("data-street", "true");
+  await expect(page.getByTestId("house-stills")).toHaveCount(0);
+  // The browser itself reports the 404; nothing else may reach the console.
+  expect(errors.filter((e) => !e.includes("Failed to load resource"))).toEqual([]);
+});
+
 test.describe("in a dark colour scheme", () => {
   test.use({ colorScheme: "dark" });
 

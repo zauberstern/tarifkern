@@ -7,6 +7,7 @@ const BUDGETS = [
   { name: "entry", pattern: /^index-.*\.js$/, maxGzip: 125_000 },
   { name: "3D house", pattern: /^HouseScene-.*\.js$/, maxGzip: 180_000 },
   { name: "house page", pattern: /^HousePage-.*\.js$/, maxGzip: 40_000 },
+  { name: "house street", pattern: /^street-.*\.js$/, maxGzip: 30_000 },
 ];
 const dir = new URL("../dist/assets/", import.meta.url);
 const files = readdirSync(dir);

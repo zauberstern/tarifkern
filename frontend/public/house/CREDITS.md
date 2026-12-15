@@ -13,5 +13,7 @@
 | `tex/concrete.webp`                      | concrete_floor_02, https://polyhaven.com/a/concrete_floor_02 (1k colour made neutral and calmed, 512 px; no normal map; packed by `scripts/house-textures.mjs`)                        | Rob Tuytel, Poly Haven                            | CC0 1.0, https://polyhaven.com/license                      |
 
 Walls, floors, roof, bicycle and effects are built in code (`src/ui/house3d/`), part of this project; the textures on
-them are the `tex/` files above.
+them are the `tex/` files above. So is the street (`src/ui/house3d/street.ts`): neighbours, pavement, road, lamp,
+trees, bike stand, the row of houses behind and the generic skyline are boxes and simple shapes in code, wearing the
+same `tex/` files; no further assets.
 CC0 asks for no attribution; it is given anyway.

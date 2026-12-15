@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import {
   Color,
   DirectionalLight,
+  type Group,
   HemisphereLight,
   type MeshStandardMaterial,
   Raycaster,
   Vector2,
   Vector3,
 } from "three";
-import { buildHouse, type RoomRig } from "./house3d/building";
-import { fitCamera, orbit, outline, placeLabels, VIEW } from "./house3d/fit";
+import { buildHouse, frontOf, type RoomRig } from "./house3d/building";
+import { framing, orbit, outline, placeLabels, VIEW } from "./house3d/fit";
 import { furnish, loadFurniture } from "./house3d/furnish";
 import { look, type RoomTone } from "./house3d/looks";
 import type { Quality } from "./house3d/quality";
@@ -17,7 +18,7 @@ import { roomLightParams } from "./house3d/roomLight";
 import { Stage } from "./house3d/stage";
 import { disposeTextures, dressHouse, type HouseTextures, loadTextures, showNormals } from "./house3d/textures";
 import { tweenValue } from "./house3d/tween";
-import type { SceneLayout, Vec3 } from "./house3d/types";
+import type { SceneLayout } from "./house3d/types";
 import { type Actor, actorFor, VIGNETTE_MS } from "./house3d/vignettes";
 
 /**
@@ -56,7 +57,6 @@ export type HouseSceneProps = {
 export type HouseOutline = { polygons: Record<string, string>; labels: Record<string, [number, number]> };
 
 const DOT: Readonly<Record<RoomTone, string>> = { good: "bg-good", wait: "bg-wait", bad: "bg-bad", none: "bg-muted" };
-const FOV = VIEW.fovDeg;
 const YAW = VIEW.yaw;
 const PITCH = VIEW.pitch;
 const LIGHT_MS = 600;
@@ -88,21 +88,10 @@ function lit(tone: RoomTone, level: number): Lit {
   return { power: p.lamp, fill: p.fill, glow: p.glow, shade: p.shade, color: new Color(look(tone).color) };
 }
 
-function poseFor(min: Vec3, max: Vec3, aspect: number, margin: number): Pose {
-  const { target, distance } = fitCamera(min, max, aspect, FOV, margin);
-  return { target: new Vector3(...target), distance };
-}
-
 function roomPose(layout: SceneLayout, rooms: Map<string, RoomState>, focus: string | null, aspect: number): Pose {
   const room = focus === null ? undefined : rooms.get(focus)?.rig.room;
-  return room === undefined
-    ? poseFor(layout.bounds.min, layout.bounds.max, aspect, 0.06)
-    : poseFor(
-        [room.min[0] - 0.4, room.min[1] - 0.3, room.min[2]],
-        [room.max[0] + 0.4, room.max[1] + 0.3, 0],
-        aspect,
-        0.12,
-      );
+  const { target, distance } = framing(layout.bounds, room ?? null, aspect);
+  return { target: new Vector3(...target), distance };
 }
 
 function blend(a: Lit, b: Lit, k: number): Lit {
@@ -219,13 +208,14 @@ export default function HouseScene(props: HouseSceneProps) {
           // Inside the house a room is seen through its cut face (z = 0): its outline is that face,
           // so neighbours never share pixels. The roof's top runs back, so it keeps the back edge too;
           // the café stands alone and keeps its whole box.
+          const front = frontOf(r);
           const points: [number, number][] = inside
             ? [[r.min[1], 0], [top, 0], ...(underRoof ? ([[top, r.min[2]]] as [number, number][]) : [])]
             : [
                 [r.min[1], r.min[2]],
-                [r.min[1], 0],
+                [r.min[1], front],
                 [top, r.min[2]],
-                [top, 0],
+                [top, front],
               ];
           for (const [y, z] of points) {
             projected.set(x, y, z).project(stage.camera);
@@ -250,7 +240,9 @@ export default function HouseScene(props: HouseSceneProps) {
           continue;
         }
         const r = room.rig.room;
-        projected.set((r.min[0] + r.max[0]) / 2, r.min[1] + (r.max[1] - r.min[1]) * 0.92, -0.1).project(stage.camera);
+        // At the cut face; a room before the facades (the café) at its own middle.
+        const z = r.max[2] > 0 ? (r.min[2] + r.max[2]) / 2 : -0.1;
+        projected.set((r.min[0] + r.max[0]) / 2, r.min[1] + (r.max[1] - r.min[1]) * 0.92, z).project(stage.camera);
         const visible = projected.z < 1 && Math.abs(projected.x) < 1.05 && Math.abs(projected.y) < 1.05;
         el.style.visibility = visible ? "visible" : "hidden";
         boxes.push({
@@ -368,6 +360,25 @@ export default function HouseScene(props: HouseSceneProps) {
 
     // Textures never reject: one that fails to load leaves its surfaces in their flat colour.
     let textures: HouseTextures = {};
+    let street: Group | null = null;
+    // The street comes after the house, as its own chunk; if it cannot load, the house keeps its ground.
+    const addStreet = () =>
+      import("./house3d/street")
+        .then(({ default: buildStreet }) => {
+          if (!alive) {
+            return;
+          }
+          street = buildStreet(layout, textures, stage.quality);
+          building.ground.visible = false;
+          stage.scene.add(street);
+          box.dataset.street = "true";
+          stage.requestFrame();
+        })
+        .catch((error: unknown) => {
+          if (import.meta.env.DEV) {
+            console.error("street not added; the house keeps its own ground", error);
+          }
+        });
     Promise.all([
       loadFurniture(`${assetBase}furniture.glb`),
       stage.light(`${assetBase}sky.hdr`, 0.35),
@@ -390,6 +401,9 @@ export default function HouseScene(props: HouseSceneProps) {
         }
         stage.onQuality((q) => {
           showNormals(building.root, textures, q !== "low");
+          if (street !== null) {
+            showNormals(street, textures, q !== "low");
+          }
           for (const room of state.rooms.values()) {
             room.actor.quality?.(q);
           }
@@ -398,6 +412,7 @@ export default function HouseScene(props: HouseSceneProps) {
         setReady(true);
         reportOutline = true;
         stage.requestFrame();
+        void addStreet();
       })
       .catch((error: unknown) => {
         if (import.meta.env.DEV) {
@@ -418,6 +433,7 @@ export default function HouseScene(props: HouseSceneProps) {
       element.removeEventListener("pointermove", onMove);
       element.removeEventListener("pointerup", onUp);
       stage.dispose();
+      (street?.userData.dispose as (() => void) | undefined)?.();
       disposeTextures(textures);
     };
   }, [layout, assetBase]);

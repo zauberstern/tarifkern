@@ -39,6 +39,26 @@ export function fitCamera(
   return { target, distance };
 }
 
+/** A room's box: its front is the cut face (z = 0), or its own front where it stands before it. */
+type Framed = { min: Vec3; max: Vec3 };
+
+/**
+ * The camera's framing: the whole house (`room` null), or one room with a little air around it.
+ * Shared by the scene and the tests that check what every pose sees.
+ */
+export function framing(bounds: Framed, room: Framed | null, aspect: number): { target: Vec3; distance: number } {
+  if (room === null) {
+    return fitCamera(bounds.min, bounds.max, aspect, VIEW.fovDeg, 0.06);
+  }
+  return fitCamera(
+    [room.min[0] - 0.4, room.min[1] - 0.3, room.min[2]],
+    [room.max[0] + 0.4, room.max[1] + 0.3, Math.max(0, room.max[2])],
+    aspect,
+    VIEW.fovDeg,
+    0.12,
+  );
+}
+
 /** A label to place: anchored at (x, y), the point its bottom centre should touch, in pixels. */
 export type LabelBox = { id: string; x: number; y: number; w: number; h: number };
 

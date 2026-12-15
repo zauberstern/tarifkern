@@ -44,6 +44,22 @@ describe("The Altbau", () => {
     expect([...used].sort()).toEqual([...FURNITURE_MODELS].sort());
   });
 
+  it("stands the café on the pavement in front of the right neighbour", () => {
+    const cafe = ALTBAU.rooms.find((r) => r.place === "cafe") as Room;
+    const { pavement, right } = ALTBAU.street;
+    expect(cafe.min[2]).toBeGreaterThanOrEqual(0);
+    expect(cafe.max[2]).toBeLessThanOrEqual(pavement);
+    expect(cafe.min[0]).toBeGreaterThanOrEqual(right.x0);
+    expect(cafe.max[0]).toBeLessThanOrEqual(right.x1);
+  });
+
+  it("cuts the street away in front of the whole house, so the cellar shows", () => {
+    const [from, to] = ALTBAU.street.cut;
+    expect(from).toBeLessThanOrEqual(ALTBAU.bounds.min[0]);
+    expect(to).toBeGreaterThanOrEqual(ALTBAU.width + 0.3);
+    expect(ALTBAU.street.left.x1).toBeLessThanOrEqual(from);
+  });
+
   it("has one hazard per place", () => {
     expect(new Set(ALTBAU.rooms.map((r) => r.hazard)).size).toBe(7);
   });

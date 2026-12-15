@@ -41,7 +41,11 @@ export type RoomRig = {
   own: (material: Material) => Material;
 };
 
-export type Building = { root: Group; rigs: Map<string, RoomRig>; ridge: number };
+/** `ground`: the simple ground the house stands on until (or unless) the street replaces it. */
+export type Building = { root: Group; rigs: Map<string, RoomRig>; ridge: number; ground: Group };
+
+/** Where a room's box ends toward the viewer: the cut face (z = 0), or its own front before it. */
+export const frontOf = (room: SceneRoom): number => Math.max(0, room.max[2]);
 
 const INK = "#2a2421";
 const SANDSTONE = "#b47a62";
@@ -178,7 +182,7 @@ function lining(room: SceneRoom, surface: Surface, own: RoomRig["own"], ink: Mat
   const floor = own(standard(surface.floor, 0.75, 0, surface.floorTex));
   const wall = own(standard(surface.wall, 0.92, 0, surface.wallTex));
   const ceiling = own(standard(surface.ceiling, 0.95, 0, surface.ceilingTex));
-  const parts = [box([x0, y0, z0], [x1, y0 + t, 0], cut(floor, ink), false)];
+  const parts = [box([x0, y0, z0], [x1, y0 + t, frontOf(room)], cut(floor, ink), false)];
   if (room.place === "cafe") {
     return parts;
   }
@@ -213,7 +217,12 @@ function rigFor(room: SceneRoom): RoomRig {
     cache.set(material, mine);
     return mine;
   };
-  const hit = box(room.min, [room.max[0], room.max[1], 0], new MeshStandardMaterial({ visible: false }), false);
+  const hit = box(
+    room.min,
+    [room.max[0], room.max[1], frontOf(room)],
+    new MeshStandardMaterial({ visible: false }),
+    false,
+  );
   hit.receiveShadow = false;
   hit.userData.place = room.place;
   const group = new Group();
@@ -435,23 +444,23 @@ export function buildHouse(layout: SceneLayout): Building {
   }
 
   // Ground: earth around the cellar, grass on the left, pavement and café on the right.
+  // The street (street.ts) hides this once it has loaded; without it, the house stands here.
+  const ground = new Group();
+  ground.name = "ground";
   const earth = standard(EARTH, 0.95);
   const grass = standard(GRASS, 0.95);
   const pavement = standard(PAVEMENT, 0.9, 0, "cobbles");
   const deep = bottom - 3.5;
-  root.add(box([-4.5, deep, back - 1.5], [14.5, bottom, 0], cut(earth, ink)));
-  root.add(box([-4.5, bottom, back - 1.5], [-wallT, -0.08, 0], [earth, earth, grass, earth, ink, earth]));
-  root.add(box([w + wallT, bottom, back - 1.5], [14.5, -0.08, 0], [earth, earth, pavement, earth, ink, earth]));
-  root.add(
-    box(
-      [w + wallT + 0.1, -0.08, back - 1.5],
-      [w + wallT + 0.3, 0.04, 0],
-      cut(standard("#8a847a", 0.85, 0, "concrete"), ink),
-    ),
-  );
-  root.add(tree(-2.4, -3.6, 4.2), tree(-1.2, -1.6, 2.6));
+  const cafe = layout.rooms.find((r) => r.place === "cafe");
+  // The pavement reaches under the café, which stands before the facades.
+  const front = cafe === undefined ? 0 : frontOf(cafe) + 0.3;
+  ground.add(box([-4.5, deep, back - 1.5], [14.5, bottom, 0], cut(earth, ink)));
+  ground.add(box([-4.5, bottom, back - 1.5], [-wallT, -0.08, 0], [earth, earth, grass, earth, ink, earth]));
+  ground.add(box([w + wallT, deep, back - 1.5], [14.5, 0, front], [earth, ink, pavement, earth, ink, earth]));
+  ground.add(tree(-2.4, -3.6, 4.2), tree(-1.2, -1.6, 2.6));
+  root.add(ground);
 
-  return { root, rigs, ridge };
+  return { root, rigs, ridge, ground };
 }
 
 /** How deep the rafters are, measured square to the slope. */

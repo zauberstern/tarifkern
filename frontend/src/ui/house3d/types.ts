@@ -18,6 +18,17 @@ export type SceneRoom = {
   /** Model pairs allowed to overlap. */
   nested?: readonly (readonly [string, string])[];
 };
+export type SceneStreet = {
+  pavement: number;
+  kerb: number;
+  road: number;
+  drop: number;
+  cut: readonly [number, number];
+  taper: readonly [number, number];
+  left: { x0: number; x1: number; height: number };
+  right: { x0: number; x1: number; height: number };
+  depth: number;
+};
 export type SceneLayout = {
   width: number;
   depth: number;
@@ -26,4 +37,5 @@ export type SceneLayout = {
   roofPitchDeg: number;
   rooms: readonly SceneRoom[];
   bounds: { min: Vec3; max: Vec3 };
+  street: SceneStreet;
 };
