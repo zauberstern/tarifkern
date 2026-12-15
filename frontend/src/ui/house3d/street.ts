@@ -4,6 +4,8 @@
  * pavement with its kerb, a strip of road, a street lamp, two street trees and a bike stand;
  * behind the yards a sandstone quay, the Main, and the far bank's quay wall with flat land
  * beyond, where Frankfurt's skyline stands (skyline.ts); ground out to every edge of the frame.
+ * The neighbours are trimmed in red Main sandstone, and a few Sachsenhausen details stand in
+ * the street (frankfurt.ts).
  *
  * The house stays the subject: the neighbours stand in the dusk (the key light comes from
  * behind), their windows glow far less than a lit room's, and in front of the house the
@@ -29,6 +31,7 @@ import {
   TorusGeometry,
 } from "three";
 import { Batch, piece, standard } from "./batch";
+import { buildFrankfurt } from "./frankfurt";
 import { waterLook } from "./looks";
 import type { Quality } from "./quality";
 import { BACK, COPING, FAR_BANK_Z, HORIZON_Y, RIVER, SIDE, WORLD_END } from "./river";
@@ -103,7 +106,9 @@ function palette() {
   });
   lantern.name = "lantern";
   return {
-    stone: standard("#5e4036", 0.85, 0, "sandstone"),
+    // Red Main sandstone, as the Gründerzeit rows of Sachsenhausen are trimmed: surrounds, bands,
+    // cornice and plinth.
+    stone: standard("#6e382d", 0.85, 0, "sandstone"),
     frame: standard("#858077", 0.6),
     glass: standard("#151c29", 0.25, 0.1),
     door: standard("#3d2b21", 0.7),
@@ -437,15 +442,21 @@ export default function buildStreet(layout: SceneLayout, textures: HouseTextures
     tree("tree-left", left.x1 - 4.3, pavement - 0.6, 1, p),
     tree("tree-right", right.x1 - 2.3, pavement - 0.6, 2, p),
     bikeStand(left.x1 - 3.4, pavement / 2 - 0.1, p),
+    // The street's name, a Wasserhäuschen, the tram, and the café's Apfelwein signs.
+    buildFrankfurt(layout, textures, quality),
   );
   dressHouse(root, textures, quality);
   root.add(buildSkyline(quality));
   // The stage frees geometry and materials; the street's own maps (the lamp's pool, the window
-  // glow, the skyline's window grid and river streaks) are freed here.
+  // glow, the skyline's window grid and river streaks, the signs and the Bembel) are freed here.
   root.userData.dispose = () => {
     root.traverse((o) => {
       const material = (o as Mesh).material;
-      if (material instanceof MeshBasicMaterial && material.map instanceof DataTexture) {
+      // Drawn maps only (the lamp's pool, the signs, the Bembel's glaze); the loaded set is the stage's.
+      if (
+        (material instanceof MeshBasicMaterial || material instanceof MeshStandardMaterial) &&
+        material.map instanceof DataTexture
+      ) {
         material.map.dispose();
       }
       if (material instanceof MeshStandardMaterial && material.emissiveMap instanceof DataTexture) {

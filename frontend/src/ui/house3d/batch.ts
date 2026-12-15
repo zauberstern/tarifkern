@@ -45,11 +45,11 @@ export class Batch {
     return this.gather(geometry, faces, ownUv);
   }
 
-  /** Any geometry already placed in the world, as one solid (its bounding box). */
-  add(geometry: BufferGeometry, faces: Faces): this {
+  /** Any geometry already placed in the world, as one solid (its bounding box); `ownUv` as for boxes. */
+  add(geometry: BufferGeometry, faces: Faces, ownUv = false): this {
     geometry.computeBoundingBox();
     this.solids.push((geometry.boundingBox as Box3).clone());
-    return this.gather(geometry, faces);
+    return this.gather(geometry, faces, ownUv);
   }
 
   /** Splits a geometry by face material (box faces may each take their own) and keeps the parts. */
