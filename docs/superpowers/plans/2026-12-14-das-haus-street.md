@@ -95,7 +95,7 @@ spec is silent.
 - Test: `frontend/e2e/house.spec.ts`, budget run
 
 **Interfaces:**
-- Produces: `HousePage(props: { risk: RiskPayload; quotes: readonly Quote[]; calm: boolean; sceneOk: boolean })`.
+- Produces: `HousePage(props: { risk: RiskPayload; quotes: readonly Quote[]; complete: boolean; calm: boolean; sceneOk: boolean })` (`complete`: all quotes are in; ruled in T1).
   - Everything the house view renders today moves in here: useHouse, useHouseYears, the compare
     controls, HouseView, stills, scene, years.
   - `ResultsScreen` renders `lazy(() => import("./HousePage"))` inside a `Suspense` whose fallback
