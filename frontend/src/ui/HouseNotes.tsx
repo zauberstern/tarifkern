@@ -31,10 +31,12 @@ type Props = {
 };
 
 /**
- * "zahlt", "bis" and "nach" never end a row: the amount they name stays beside them; each part
- * between "·" gets its own row, so a note stays narrow enough to stand in its room.
+ * "zahlt", "bis" and "nach" never end a row: the amount they name stays beside them, and
+ * "Kürzung möglich" stays whole; each part between "·" gets its own row, so a note stays
+ * narrow enough to stand in its room.
  */
-const keepTogether = (text: string) => text.replace(/\b(zahlt|bis|nach) /g, "$1\u00a0");
+const keepTogether = (text: string) =>
+  text.replace(/\b(zahlt|bis|nach) /g, "$1\u00a0").replace("Kürzung möglich", "Kürzung\u00a0möglich");
 
 /**
  * Short notes drawn into the picture at the thing at risk, like an architect's annotation:

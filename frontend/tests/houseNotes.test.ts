@@ -271,3 +271,63 @@ describe("placeNotes keeps the object at risk clear", () => {
     expect(at.flur).toEqual([150, 154]);
   });
 });
+
+describe("placeNotes, final wave: the margin beside the house", () => {
+  const box = { w: 500, h: 300 };
+  const size = { w: 60, h: 30 };
+  // Four rooms make the house, x 100..300; the café stands to its right.
+  const house = {
+    dach: { x: 100, y: 50, w: 200, h: 50 },
+    kueche: { x: 100, y: 100, w: 100, h: 50 },
+    bad: { x: 200, y: 100, w: 100, h: 50 },
+    terrasse: { x: 100, y: 150, w: 200, h: 50 },
+  };
+  // A label over the whole house leaves no spot in it or right beside the anchor.
+  const cover = { x: 95, y: 40, w: 215, h: 170 };
+
+  it("a Küche note with no room in the house stands left of its wall, at its anchor's height", () => {
+    const at = placeNotes({ kueche: [150, 125] }, ["kueche"], box, { kueche: size }, [cover], house);
+    expect(at.kueche).toEqual([100 - 10 - 60, 125 - 15]);
+  });
+
+  it("a Bad note stands right of the house", () => {
+    const at = placeNotes({ bad: [250, 125] }, ["bad"], box, { bad: size }, [cover], house);
+    expect(at.bad).toEqual([300 + 10, 125 - 15]);
+  });
+
+  it("moves up or down at most 16 px to clear something in the margin", () => {
+    const post = { x: 0, y: 95, w: 95, h: 27 };
+    const at = placeNotes({ kueche: [150, 125] }, ["kueche"], box, { kueche: size }, [cover, post], house);
+    expect(at.kueche).toEqual([30, 126]);
+  });
+
+  it("never covers the café, and drops the note when the margin is taken", () => {
+    const cafe = { x: 305, y: 60, w: 150, h: 140 };
+    const at = placeNotes({ bad: [250, 125] }, ["bad"], box, { bad: size }, [cover], { ...house, cafe });
+    expect(at).toEqual({});
+  });
+
+  it("never leaves the box in the margin", () => {
+    const at = placeNotes(
+      { kueche: [150, 125] },
+      ["kueche"],
+      { w: 500, h: 300 },
+      { kueche: { w: 120, h: 30 } },
+      [cover],
+      house,
+    );
+    expect(at).toEqual({});
+  });
+
+  it("the roof and the café have no margin", () => {
+    const at = placeNotes({ dach: [200, 75] }, ["dach"], box, { dach: size }, [cover], house);
+    expect(at).toEqual({});
+  });
+});
+
+describe("compare notes at rest", () => {
+  it("the other tariff's line without the price, which the compare line already says", () => {
+    expect(otherNoteLine("Komfort", 500_000, false, null)).toBe("Komfort: zahlt 5.000 €");
+    expect(otherNoteLine("Komfort", 600_000, true, null)).toBe("Komfort: zahlt bis 6.000 €");
+  });
+});

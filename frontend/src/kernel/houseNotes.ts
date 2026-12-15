@@ -52,6 +52,20 @@ export const MAX_RISE = 16;
 /** The dot a note points at, as an obstacle: no note covers another note's object. */
 const DOT = 6;
 
+/**
+ * The side of the house a room's note may stand on when there is no room for it inside: the
+ * margin beside the outer wall nearest the room. The roof and the café have none.
+ */
+export const MARGIN: Readonly<Partial<Record<PlaceId, "left" | "right">>> = {
+  kueche: "left",
+  terrasse: "left",
+  keller: "left",
+  flur: "right",
+  bad: "right",
+};
+/** Steps tried in the margin, up first: the note stays at its anchor's height within MAX_RISE. */
+const SHIFTS = [0, -STEP, STEP, -2 * STEP, 2 * STEP];
+
 /** Rooms share their walls on screen: overlaps up to this many pixels do not count as crossing. */
 const SEAM = 2;
 const within = (r: NoteRect, room: NoteRect) =>
@@ -68,9 +82,11 @@ const crosses = (r: NoteRect, room: NoteRect) =>
  * tries to stand centred above its anchor (NOTE_GAP clear of it), then beside it, right then
  * left, moving up in 8 px steps; only then below it, moving down. A spot
  * inside the anchor's own room wins over any other; failing that, a spot that crosses into
- * no other room (outside the house). Never over an earlier note, a room label, any note's
- * dot or the object any shown note talks about. A note whose anchor is outside the box, that finds no spot in the box, or
- * that would move more than MAX_RISE, is dropped.
+ * no other room (outside the house). Failing both, a room with a MARGIN stands beside the
+ * house at its anchor's height (a horizontal leader of any length), clear of every room,
+ * the café included. Never over an earlier note, a room label, any note's dot or the object
+ * any shown note talks about. A note whose anchor is outside the box, that finds no spot in
+ * the box, or that would move more than MAX_RISE, is dropped.
  */
 export function placeNotes(
   anchors: Readonly<Partial<Record<string, readonly [number, number]>>>,
@@ -91,6 +107,11 @@ export function placeNotes(
     const a = anchors[id];
     return a === undefined || !inside(a) ? [] : [{ x: a[0] - DOT / 2, y: a[1] - DOT / 2, w: DOT, h: DOT }];
   });
+  // The house's outer walls on screen: every room but the café.
+  const walls = Object.entries(rooms).flatMap(([id, rect]) => (id === "cafe" || rect === undefined ? [] : [rect]));
+  const left = Math.min(...walls.map((r) => r.x));
+  const right = Math.max(...walls.map((r) => r.x + r.w));
+  const allRooms = Object.values(rooms).flatMap((rect) => (rect === undefined ? [] : [rect]));
   const placed: NoteRect[] = [];
   const result: Record<string, [number, number]> = {};
   for (const id of ids) {
@@ -132,6 +153,13 @@ export function placeNotes(
       if (spot !== undefined) {
         break;
       }
+    }
+    const side = MARGIN[id as PlaceId];
+    if (spot === undefined && side !== undefined && walls.length > 0) {
+      const x = side === "left" ? left - NOTE_GAP - w : right + NOTE_GAP;
+      spot = SHIFTS.map((shift) => ({ x, y: ay - h / 2 + shift, w, h })).find(
+        (r) => clear(r) && !allRooms.some((room) => crosses(r, room)),
+      );
     }
     if (spot !== undefined) {
       placed.push(spot);

@@ -47,10 +47,12 @@ const signed = (cents: number) => (cents > 0 ? `+${formatEuros(cents)}` : format
 
 /**
  * The second line of a note in compare mode: what the other tariff pays for the same claim,
- * and what it costs more (or less) a year. A possible cut is never shown as full payment.
+ * and what it costs more (or less) a year; `deltaCents` null leaves the price out (at rest the
+ * compare line says it). A possible cut is never shown as full payment.
  */
-export function otherNoteLine(name: string, payoutCents: number, cut: boolean, deltaCents: number): string {
-  return `${name}: zahlt ${cut ? "bis " : ""}${formatEuros(payoutCents)} · ${signed(deltaCents)} im Jahr`;
+export function otherNoteLine(name: string, payoutCents: number, cut: boolean, deltaCents: number | null): string {
+  const pays = `${name}: zahlt ${cut ? "bis " : ""}${formatEuros(payoutCents)}`;
+  return deltaCents === null ? pays : `${pays} · ${signed(deltaCents)} im Jahr`;
 }
 
 /** Structurally the kernel's CoverDiff, as far as the caption reads it. */

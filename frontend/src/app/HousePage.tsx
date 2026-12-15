@@ -137,7 +137,8 @@ export default function HousePage({
         shortName(house.otherId ?? "", house.tariffId),
         theirs.payoutCents ?? 0,
         theirs.outcome === "REDUCTION_POSSIBLE",
-        grossOf(house.otherId) - grossOf(house.tariffId),
+        // At rest the compare line and the caption say the price; a focused room says it too.
+        house.place === id ? grossOf(house.otherId) - grossOf(house.tariffId) : null,
       ),
     ];
   };

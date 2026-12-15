@@ -332,6 +332,36 @@ async function notesClear(page: Page): Promise<number> {
   return boxes.length;
 }
 
+test("on a wide screen, at least two notes stand in the picture at rest, in base and in compare", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop-1440", "notes stand in the picture from 1024 px");
+  const { errors } = await watch(page);
+  await compare(page);
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  await page.locator("#house-rival").selectOption("");
+  const scene = page.getByTestId("house-scene");
+  await expect(scene).toHaveAttribute("data-ready", "true");
+  await scene.scrollIntoViewIfNeeded();
+  await framesAtRest(page);
+  await expect.poll(() => page.locator("[data-note]").count()).toBeGreaterThanOrEqual(2);
+  expect(await notesClear(page)).toBeGreaterThanOrEqual(2);
+
+  await page.locator("#house-rival").selectOption("nordlicht-hausrat-komfort");
+  await expect(page.getByTestId("compare-line")).toContainText("Keller");
+  await framesAtRest(page);
+  await expect.poll(() => page.locator("[data-note]").count()).toBeGreaterThanOrEqual(2);
+  expect(await notesClear(page)).toBeGreaterThanOrEqual(2);
+  // At rest a compare note names the other tariff's payout; the price is said once, in the line.
+  await expect(page.locator("[data-note=keller]")).toContainText("Komfort: zahlt 5.000\u00a0€");
+  await expect(page.locator("[data-note=keller]")).not.toContainText("im Jahr");
+  // Focused, the note gives the price difference too.
+  await place(page, "keller").click();
+  await scene.scrollIntoViewIfNeeded();
+  await expect(page.locator("[data-note=keller]")).toContainText(/\+\d+\u00a0€ im Jahr/);
+  expect(errors).toEqual([]);
+});
+
 test("on a phone, each owned room tapped shows its one note, in the picture, off its label", async ({ page }, info) => {
   test.skip(info.project.name !== "phone-390", "phone only");
   const { errors } = await watch(page);
