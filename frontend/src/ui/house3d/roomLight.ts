@@ -10,6 +10,8 @@ import { look, type RoomTone } from "./looks";
 const LAMP = 0.26;
 /** Even fill per unit of look light: the whole room glows, not only the spot under the lamp. */
 const FILL = 0.025;
+/** How steeply shade and fill follow the level (1 would be linear). */
+const AMBIENT_CURVE = 2;
 
 export type RoomLightParams = {
   /** The room lamp's strength (uRoomPower). */
@@ -36,11 +38,14 @@ export function roomLightParams(tone: RoomTone, level: number): RoomLightParams 
     return { lamp: 0, glow: 0, shade: darkShade, fill: darkFill };
   }
   const litShade = l.light > 3 ? 0.75 : 0.5;
+  // Dusk and fill fall away faster than the lamp: linear, they keep a half-paid room looking
+  // nearly full (tone mapping compresses the rest), so 0.5 would not read as half lit.
+  const ambient = k ** AMBIENT_CURVE;
   return {
     lamp: l.light * LAMP * k,
     glow: l.window * k,
-    shade: darkShade + (litShade - darkShade) * k,
-    fill: darkFill + (l.light * FILL - darkFill) * k,
+    shade: darkShade + (litShade - darkShade) * ambient,
+    fill: darkFill + (l.light * FILL - darkFill) * ambient,
   };
 }
 

@@ -31,6 +31,14 @@ describe("roomLightParams: a room lit as far as the tariff pays", () => {
       expect(roomLightParams(tone, 1).glow).toBe(0);
     }
   });
+  it("dims shade and fill faster than linearly, so a half-paid room reads half lit", () => {
+    const dark = roomLightParams("good", 0);
+    const half = roomLightParams("good", 0.5);
+    expect(half.shade).toBeLessThan((dark.shade + full.shade) / 2);
+    expect(half.fill).toBeLessThan((dark.fill + full.fill) / 2);
+    expect(half.shade).toBeGreaterThan(dark.shade);
+    expect(half.fill).toBeGreaterThan(dark.fill);
+  });
   it("lets less dusk into a dark room than into a lit one", () => {
     expect(roomLightParams("bad", 0).shade).toBeLessThan(full.shade);
     expect(roomLightParams("good", 0).shade).toBeLessThan(full.shade);
