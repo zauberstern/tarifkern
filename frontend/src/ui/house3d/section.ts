@@ -51,7 +51,11 @@ export const STRATA = [
 /** Where the section stops: one depth everywhere, a band below the sewer. */
 export const SECTION_BOTTOM = -4.5;
 
-/** The flat colours of the strata in section: unlit, so a band reads the same on every face. */
+/**
+ * The flat colours of the strata in section, as the front faces show them: unlit, so a band reads
+ * the same on every face of its kind. The side faces of the notch take them a step darker (in
+ * shade, so they recede), and the floors a step lighter (lit from above, so they read as floors).
+ */
 const STRATUM_COLOUR: Record<(typeof STRATA)[number]["name"], string> = {
   paving: "#3d3a37",
   "sand bed": "#5c5141",
@@ -61,8 +65,14 @@ const STRATUM_COLOUR: Record<(typeof STRATA)[number]["name"], string> = {
   groundwater: "#2d363d",
 };
 
-/** The front face of the notch, this far in front of the facades. */
-const FRONT = 1.2;
+/** The side faces of the notch, and the floors, against the front faces. */
+const SHADE = 0.72;
+const FLOOR_LIGHT = 1.28;
+/**
+ * The front face of the notch, this far in front of the facades: close, so the whole sewer stays
+ * in the resting frame, with room before it for the valve.
+ */
+const FRONT = 0.6;
 /**
  * Where the cut ends toward the viewer: across the whole street and on, until every fly-in
  * looks into it over the street's edge rather than under it. Past it the street runs whole, so
@@ -75,14 +85,14 @@ const WALL = 0.3;
 const LINE = 0.03;
 const PROUD = 0.006;
 /** The pipes, as radii: the sewer (inside, wall), the water main (inside, wall), the house connection. */
-const SEWER = { inner: 0.32, outer: 0.38, depth: 0.55 } as const;
-const MAIN = { inner: 0.075, outer: 0.1, aside: 1.35, depth: 0.45 } as const;
+const SEWER = { inner: 0.2, outer: 0.25, depth: 0.33 } as const;
+const MAIN = { inner: 0.06, outer: 0.08, aside: 1.1, depth: 0.27 } as const;
 const CONNECTION = 0.075;
 /** The ink rim around a pipe's cut, and the outline around a pipe lying in the notch. */
 const RIM = 0.03;
 const HULL = 0.014;
 /** The backflow valve's housing: half its width and height, and its run along the connection. */
-const VALVE = { half: 0.13, from: 0.14, to: 0.44 } as const;
+const VALVE = { half: 0.12, from: 0.1, to: 0.34 } as const;
 
 const flat = (color: string, name: string) => {
   const material = new MeshBasicMaterial({ color: new Color(color) });
@@ -149,7 +159,9 @@ export function buildSection(
   const bottom = SECTION_BOTTOM;
 
   const ink = flat(INK, "section-ink");
-  const strata = STRATA.map(({ name }) => flat(STRATUM_COLOUR[name], name));
+  const tone = (k: number) =>
+    STRATA.map(({ name }) => flat(`#${new Color(STRATUM_COLOUR[name]).multiplyScalar(k).getHexString()}`, name));
+  const [strata, shaded, lit] = [tone(1), tone(SHADE), tone(FLOOR_LIGHT)];
   const yard = standard("#3f4b38", 0.95);
   yard.name = "yard";
   const cobbles = standard("#8a8378", 0.9, 0, "cobbles");
@@ -158,27 +170,49 @@ export function buildSection(
   kerb.name = "kerb";
   const asphalt = standard("#4b4a4b", 0.95, 0, "concrete");
   asphalt.name = "road";
-  const base = flat("#1c1917", "section-base");
+  // The cut's floor past the front face: the groundwater band's tone, lit from above like the
+  // notch floor, so it reads as the drawing's base, not a hole.
+  const base = flat(
+    `#${new Color(STRATUM_COLOUR.groundwater).multiplyScalar(FLOOR_LIGHT).getHexString()}`,
+    "section-base",
+  );
 
   const earth = new Batch();
   const pavement = new Batch();
   const road = new Batch();
-  /** A box of one stratum, with `top` on its upper face (the stratum's own colour if none). */
-  const band = (b: Batch, min: V3, max: V3, i: number, top?: Material) => {
-    const side = strata[i] as Material;
-    b.box(min, max, [side, side, top ?? side, side, side, side]);
+  /**
+   * A box of one stratum: its faces toward the viewer in the stratum's colour, its sides (the
+   * notch's side faces) in shade, and its top lit (the stratum's own, or `top`).
+   */
+  const band = (b: Batch, min: V3, max: V3, i: number, top?: Material, inShade = false) => {
+    const side = shaded[i] as Material;
+    const face = inShade ? side : (strata[i] as Material);
+    b.box(min, max, [side, side, top ?? (lit[i] as Material), face, face, face]);
   };
-  const fill = (x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, surface = yard) => {
+  const fill = (
+    x0: number,
+    x1: number,
+    z0: number,
+    z1: number,
+    y0: number,
+    y1: number,
+    surface = yard,
+    inShade = false,
+  ) => {
     if (x1 > x0 && z1 > z0) {
-      layers(y0, y1, (from, to, i) => band(earth, [x0, from, z0], [x1, to, z1], i, to === 0 ? surface : undefined));
+      layers(y0, y1, (from, to, i) =>
+        band(earth, [x0, from, z0], [x1, to, z1], i, to === 0 ? surface : undefined, inShade),
+      );
     }
   };
   // The yards behind the facades, beside and behind the house, down to the cellar's underside; the
-  // passages between the house and its neighbours paved like the pavement they open off.
-  fill(-SIDE, cutL, BACK, 0, floor, 0);
-  fill(cutL, hx0, BACK, 0, floor, 0, cobbles);
-  fill(hx1, cutR, BACK, 0, floor, 0, cobbles);
-  fill(Math.max(hx1, cutR), SIDE, BACK, 0, floor, 0);
+  // passages between the house and its neighbours paved like the pavement they open off, their
+  // faces in the cut in shade, so they recede with the notch's side faces rather than step out.
+  const [lx, rx] = [Math.min(street.left.x1, hx0), Math.max(street.right.x0, hx1)];
+  fill(-SIDE, lx, BACK, 0, floor, 0);
+  fill(lx, hx0, BACK, 0, floor, 0, cobbles, true);
+  fill(hx1, rx, BACK, 0, floor, 0, cobbles, true);
+  fill(rx, SIDE, BACK, 0, floor, 0);
   fill(hx0, hx1, BACK, behind, floor, 0);
   // Below it, whole earth: under the house and the notch out to the front face, and on either side.
   fill(cutL, cutR, BACK, FRONT, bottom, floor);
@@ -277,7 +311,9 @@ export function buildSection(
     }
   }
 
-  const strataOf = new Map<Material, string>(strata.map((m, i) => [m, STRATA[i]?.name as string]));
+  const strataOf = new Map<Material, string>(
+    [strata, shaded, lit].flatMap((set) => set.map((m, i) => [m, STRATA[i]?.name as string] as const)),
+  );
   const tag = (meshes: Mesh[]) => {
     for (const mesh of meshes) {
       const name = strataOf.get(mesh.material as Material);
@@ -299,25 +335,28 @@ export function buildSection(
   const segments = quality === "low" ? 24 : 48;
   const pipes = piece("drain");
   const concrete = flat("#5e5952", "sewer-wall");
-  const hollow = flat("#151311", "pipe-inside");
+  // The bores: a deep slate, a shade darker toward the rim, never black.
+  const hollow = flat("#2c3338", "pipe-inside");
+  const rimShade = flat("#22282c", "pipe-inside-shade");
   const blue = flat("#3d5a73", "water-main-wall");
-  const stoneware = standard("#74482f", 0.7);
-  stoneware.name = "stoneware";
+  // Unlit like the section, so the cellar's lamp does not turn the stoneware copper.
+  const stoneware = flat("#5a3d2b", "stoneware");
   const stonewareCut = flat("#5e3d2a", "stoneware-cut");
-  const iron = standard("#4a4f53", 0.5, 0.4);
-  iron.name = "valve";
+  const iron = flat("#3f4447", "valve");
   const hullInk = new MeshBasicMaterial({ color: new Color(INK), side: BackSide });
   hullInk.name = "pipe-ink";
   const zFace = FRONT + PROUD + 0.002;
   // The sewer and the water main, cut by the front face.
   pipes.add(
-    disc("sewer", x, sewerY, zFace, 0, SEWER.inner, hollow, segments),
+    disc("sewer", x, sewerY, zFace, 0, SEWER.inner * 0.8, hollow, segments),
+    disc("sewer", x, sewerY, zFace, SEWER.inner * 0.8, SEWER.inner, rimShade, segments),
     disc("sewer", x, sewerY, zFace, SEWER.inner, SEWER.outer, concrete, segments),
     disc("sewer", x, sewerY, zFace, SEWER.outer, SEWER.outer + RIM, ink, segments),
   );
   const mainY = floor - MAIN.depth;
   pipes.add(
-    disc("water-main", x - MAIN.aside, mainY, zFace, 0, MAIN.inner, hollow, segments),
+    disc("water-main", x - MAIN.aside, mainY, zFace, 0, MAIN.inner * 0.8, hollow, segments),
+    disc("water-main", x - MAIN.aside, mainY, zFace, MAIN.inner * 0.8, MAIN.inner, rimShade, segments),
     disc("water-main", x - MAIN.aside, mainY, zFace, MAIN.inner, MAIN.outer, blue, segments),
     disc("water-main", x - MAIN.aside, mainY, zFace, MAIN.outer, MAIN.outer + RIM * 0.7, ink, segments),
   );

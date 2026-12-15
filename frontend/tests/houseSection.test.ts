@@ -5,9 +5,18 @@
  * house connection from the cellar's floor drain to the sewer with the backflow valve on it just
  * outside the cellar wall).
  */
-import { type BufferGeometry, type Material, type Mesh, type Object3D, Texture, Vector3 } from "three";
+import {
+  type BufferGeometry,
+  type Material,
+  type Mesh,
+  type Object3D,
+  PerspectiveCamera,
+  Texture,
+  Vector3,
+} from "three";
 import { describe, expect, it } from "vitest";
 import { ALTBAU } from "../src/kernel/houseLayout";
+import { framing, orbit, VIEW } from "../src/ui/house3d/fit";
 import { buildSection, SECTION_BOTTOM, STRATA } from "../src/ui/house3d/section";
 import type { HouseTextures } from "../src/ui/house3d/textures";
 import type { SceneRoom } from "../src/ui/house3d/types";
@@ -234,6 +243,35 @@ describe("The ground in section", () => {
       );
     expect(notch.length).toBeGreaterThan(0);
     expect(Math.max(...notch.flatMap(({ a, b, c }) => [a.z, b.z, c.z]))).toBeCloseTo(sewer.z, 1);
+  });
+
+  it("never crops the sewer or the water main at the resting frame's edge, and shows both whole in the keller fly-in", () => {
+    const cropped: string[] = [];
+    for (const aspect of [1600 / 1000, 800 / 1000, 390 / 844]) {
+      // Fly-ins to the rooms above frame the ground only at their bottom edge: those are let be.
+      for (const room of [null, keller]) {
+        const { target, distance } = framing(ALTBAU.bounds, room, aspect);
+        const camera = new PerspectiveCamera(VIEW.fovDeg, aspect, VIEW.near, VIEW.far);
+        camera.position.set(...orbit(target, distance, VIEW.yaw, VIEW.pitch));
+        camera.lookAt(new Vector3(...target));
+        camera.updateMatrixWorld(true);
+        camera.updateProjectionMatrix();
+        for (const name of ["sewer", "water-main"]) {
+          const c = circle(name);
+          const inside = Array.from({ length: 32 }, (_, k) => {
+            const t = (2 * Math.PI * k) / 32;
+            const p = new Vector3(c.x + c.r * Math.cos(t), c.y + c.r * Math.sin(t), c.z).project(camera);
+            return Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1;
+          });
+          const [some, whole] = [inside.some(Boolean), inside.every(Boolean)];
+          // At rest: wholly in the frame or wholly out of it. In the keller fly-in: wholly in.
+          if (room === null ? some && !whole : !whole) {
+            cropped.push(`${name} at ${aspect.toFixed(2)}, ${room?.place ?? "rest"}`);
+          }
+        }
+      }
+    }
+    expect(cropped).toEqual([]);
   });
 
   it("runs the house connection from the drain to the sewer with the valve outside the cellar wall", () => {

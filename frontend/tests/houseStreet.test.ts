@@ -27,7 +27,7 @@ import type { HouseTextures } from "../src/ui/house3d/textures";
 import type { SceneRoom } from "../src/ui/house3d/types";
 
 const TOUCH = 0.02;
-const ASPECTS = [0.8, 1.6] as const;
+const ASPECTS = [390 / 844, 0.8, 1.6] as const;
 const building = buildHouse(ALTBAU);
 // With the street in, the house's own simple ground is hidden.
 building.ground.visible = false;
