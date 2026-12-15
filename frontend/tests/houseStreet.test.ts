@@ -152,6 +152,9 @@ describe("The street", () => {
       "quay",
       "river",
       "far-bank",
+      // The skyline across the river comes with the street.
+      "tower-commerzbank",
+      "tower-dom",
     ]) {
       expect(names.has(name), name).toBe(true);
     }

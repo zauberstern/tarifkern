@@ -3,7 +3,7 @@
  * Gründerzeit neighbours of two storeys under a deep cornice with a few dim warm windows, the
  * pavement with its kerb, a strip of road, a street lamp, two street trees and a bike stand;
  * behind the yards a sandstone quay, the Main, and the far bank's quay wall with flat land
- * beyond, where the skyline will stand; ground out to every edge of the frame.
+ * beyond, where Frankfurt's skyline stands (skyline.ts); ground out to every edge of the frame.
  *
  * The house stays the subject: the neighbours stand in the dusk (the key light comes from
  * behind), their windows glow far less than a lit room's, and in front of the house the
@@ -34,7 +34,9 @@ import {
 } from "three";
 import { waterLook } from "./looks";
 import type { Quality } from "./quality";
+import { FAR_BANK_Z, HORIZON_Y, RIVER } from "./river";
 import { roomLightParams } from "./roomLight";
+import { buildSkyline } from "./skyline";
 import { dressHouse, type HouseTextures, type TextureName, worldUv } from "./textures";
 import type { SceneLayout } from "./types";
 
@@ -43,15 +45,8 @@ type V3 = readonly [number, number, number];
 type Faces = Material | readonly Material[];
 const isList = (faces: Faces): faces is readonly Material[] => Array.isArray(faces);
 
-/**
- * The Main behind the house: our quay's edge (`zNear`), the far bank's quay wall (`zFar`), and
- * the water's level, below the ground on both sides.
- */
-export const RIVER = { zNear: -30, zFar: -90, y: -1.5 } as const;
-/** Where the far bank's quay wall faces the river; the city stands beyond it. */
-export const FAR_BANK_Z = RIVER.zFar;
-/** The far bank's top: its quay wall's coping and the flat land behind it. */
-export const HORIZON_Y = 0.5;
+export { FAR_BANK_Z, HORIZON_Y, RIVER } from "./river";
+
 /**
  * How far the ground reaches: sideways and back, so a ray a hair below level from the highest
  * tilted camera still meets land before the far plane; and toward (past) the camera.
@@ -674,7 +669,9 @@ export default function buildStreet(layout: SceneLayout, textures: HouseTextures
     bikeStand(left.x1 - 3.4, pavement / 2 - 0.1, p),
   );
   dressHouse(root, textures, quality);
-  // The stage frees geometry and materials; the street's own map (the lamp's pool) is freed here.
+  root.add(buildSkyline(quality));
+  // The stage frees geometry and materials; the street's own maps (the lamp's pool, the window
+  // glow, the skyline's window grid and river streaks) are freed here.
   root.userData.dispose = () => {
     root.traverse((o) => {
       const material = (o as Mesh).material;
