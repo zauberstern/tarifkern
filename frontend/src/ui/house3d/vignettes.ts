@@ -12,7 +12,6 @@ import {
   CircleGeometry,
   Color,
   ConeGeometry,
-  CylinderGeometry,
   DoubleSide,
   Float32BufferAttribute,
   Group,
@@ -408,57 +407,57 @@ const DRAFT = 0.07;
 /** The swell of standing water, in metres: enough for its facets to catch the light. */
 const STILL_SWELL = 0.012;
 
-/** The pipe water's radius: just over the house connection and its ink, so it shows on the pipe. */
-const PIPE_WATER = 0.1;
-
-/** How far the water wells up out of the floor drain before it spreads: under the flood's surface. */
-const WELL = 0.1;
+/** How far the floor-drain puddle spreads before the floor floods, in metres. */
+const SPREAD = 0.45;
 
 /**
- * Sewer water backing up the drain: one tube per straight run of the path, filled from the sewer
- * end, in the puddle's plain water (small, so no refraction pass). `fill(m)` stands it `m` metres
- * up the path (0: dry, hidden); `length` is the whole way, out of the floor drain, and `valve` the
- * distance at which the backflow valve stands.
+ * Sewer water backing up the drain, drawn where the section cuts it, as the section draws its
+ * pipes: the sewer's bore filling from the bottom, then the water climbing the connection's drop,
+ * flat on the cut face inside the stoneware. The buried run stays hidden in its pipe. In the
+ * cellar it comes out of the floor drain as a thin spreading puddle. `set(bore, drop, spread)`:
+ * how full the bore and the drop are (0..1), and the puddle's radius in metres.
  */
-function backflow(drain: DrainPath) {
-  const group = new Group();
-  const material = water();
-  const tube = new CylinderGeometry(PIPE_WATER, PIPE_WATER, 1, 12).translate(0, 0.5, 0);
-  const up = new Vector3(0, 1, 0);
-  const runs: { mesh: Mesh; from: number; length: number }[] = [];
-  let length = 0;
-  let valve = 0;
-  // From the sewer back to the floor drain and a little out of it: the way the water rises.
-  const path = [...drain.points].reverse();
-  const out = path[path.length - 1] as Vector3;
-  path.push(out.clone().setY(out.y + WELL));
-  path.slice(1).forEach((to, i) => {
-    const at = path[i] as Vector3;
-    const span = to.distanceTo(at);
-    const way = to.clone().sub(at).normalize();
-    const mesh = new Mesh(tube, material);
-    mesh.name = "drain-water";
-    mesh.position.copy(at);
-    mesh.quaternion.setFromUnitVectors(up, way);
-    group.add(mesh);
-    runs.push({ mesh, from: length, length: span });
-    // The valve lies on this run: how far along the whole path it stands.
-    const off = drain.valve.clone().sub(at);
-    if (off.clone().cross(way).lengthSq() < 1e-6 && off.dot(way) >= 0 && off.dot(way) <= span) {
-      valve = length + off.dot(way);
-    }
-    length += span;
+export function backflow(drain: DrainPath) {
+  // Unlit, as the section's own faces are, in the flood's colour: water seen in a cut.
+  const cutWater = new MeshBasicMaterial({
+    color: new Color(waterLook("low").color),
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
   });
-  const fill = (m: number) => {
-    group.visible = m > 0.001;
-    for (const { mesh, from, length: span } of runs) {
-      const k = Math.min(span, Math.max(0, m - from));
-      mesh.visible = k > 0.001;
-      mesh.scale.y = Math.max(k, 0.001);
+  const { z, sewer, bore, half, drop } = drain.cut;
+  const face = z + 0.003;
+  const disc = new CircleGeometry(bore, 32).translate(sewer.x, sewer.y, face);
+  const round = Float32Array.from(disc.getAttribute("position").array);
+  const inBore = new Mesh(disc, cutWater);
+  const strip = new Mesh(new PlaneGeometry(2 * half, 1).translate(0, 0.5, 0), cutWater);
+  strip.userData.drop = true;
+  strip.position.set(sewer.x, drop[0], face);
+  const out = drain.points[0] as Vector3;
+  const puddle = new Mesh(new CircleGeometry(1, 24).rotateX(-Math.PI / 2), water());
+  // On the floor lining (0.02 m thick), under where the flood's surface starts.
+  puddle.position.set(out.x, out.y + 0.024, out.z);
+  const group = new Group();
+  for (const m of [inBore, strip, puddle]) {
+    m.name = "drain-water";
+    group.add(m);
+  }
+  const set = (full: number, up: number, spread: number) => {
+    // The bore's water line: every vertex of the disc above it pressed down onto it.
+    const line = sewer.y - bore + 2 * bore * full;
+    const pos = disc.getAttribute("position");
+    for (let i = 0; i < pos.count; i++) {
+      pos.setY(i, Math.min(round[i * 3 + 1] as number, line));
     }
+    pos.needsUpdate = true;
+    inBore.visible = full > 0.005;
+    strip.visible = up > 0.005;
+    strip.scale.y = Math.max(up, 0.001) * (drop[1] - drop[0]);
+    puddle.visible = spread > 0.005;
+    puddle.scale.setScalar(Math.max(spread, 0.001));
   };
-  fill(0);
-  return { group, fill, length, valve };
+  set(0, 0, 0);
+  return { group, set };
 }
 
 function floodActor(rig: RoomRig, ctx: Context): Actor {
@@ -541,7 +540,7 @@ function floodActor(rig: RoomRig, ctx: Context): Actor {
     show(on) {
       danger = on;
       started = false;
-      pipe?.fill(0);
+      pipe?.set(0, 0, 0);
       // Standing water is never quite flat: a frozen swell catches the light (no frames at rest).
       ripple(STILL_SWELL, 0);
       level(on ? full : 0, 0, 0);
@@ -565,14 +564,17 @@ function floodActor(rig: RoomRig, ctx: Context): Actor {
         pipe = backflow(drain);
         rig.group.add(pipe.group);
       }
-      // The sewer backs up the house connection; the valve holds in an insured cellar, and the
-      // water sinks back. Uninsured, it comes out of the floor drain and the floor floods.
-      const up = ease(window01(p, 0, 0.3));
+      // The sewer backs up: its bore fills, then the water climbs the drop; at the end it sinks
+      // back the way it came. In an insured cellar the valve holds and nothing more comes.
+      // Uninsured, it wells out of the floor drain, spreads, and the floor floods.
+      const sink = (from: number, to: number) => 1 - ease(window01(p, from, to));
+      const bore = ease(window01(p, 0, 0.12)) * sink(0.9, 1);
+      const up = ease(window01(p, 0.12, 0.32)) * sink(0.8, 0.9);
       if (danger) {
-        pipe.fill(up * pipe.length);
-        level(ease(window01(p, 0.3, 0.8)) * full, t, calm);
+        pipe.set(bore, up, ease(window01(p, 0.32, 0.46)) * SPREAD * sink(0.8, 0.95));
+        level(ease(window01(p, 0.42, 0.85)) * full, t, calm);
       } else {
-        pipe.fill((up - ease(window01(p, 0.75, 1))) * pipe.valve);
+        pipe.set(bore, up, 0);
         level(0, t, 0);
       }
     },

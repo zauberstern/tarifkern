@@ -412,6 +412,14 @@ export function buildSection(
       new Vector3(x, floor, FRONT),
       new Vector3(x, sewerY, FRONT),
     ],
+    cut: {
+      z: zFace,
+      sewer: new Vector3(x, sewerY, zFace),
+      bore: SEWER.inner,
+      // Inside the drop's ink lines, which straddle its stoneware edges.
+      half: CONNECTION - RIM / 2,
+      drop: [crown, floor],
+    },
   };
   return { group, drain };
 }

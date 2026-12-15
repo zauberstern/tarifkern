@@ -44,5 +44,12 @@ export type SceneLayout = {
 /**
  * The way flood water takes under the street: from the cellar's floor drain along the house
  * connection to the sewer (`points`, always downhill), with the backflow valve on it (`valve`).
+ * `cut` is where the section's front face cuts it, so water can be drawn the way the pipes are:
+ * the face's z, the sewer's centre and bore radius, and the connection's drop into the sewer as
+ * the half-width inside its stoneware and the heights it runs between (`drop`: bottom, top).
  */
-export type DrainPath = { valve: Vector3; points: Vector3[] };
+export type DrainPath = {
+  valve: Vector3;
+  points: Vector3[];
+  cut: { z: number; sewer: Vector3; bore: number; half: number; drop: readonly [number, number] };
+};
