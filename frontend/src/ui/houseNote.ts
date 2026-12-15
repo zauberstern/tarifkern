@@ -24,15 +24,15 @@ export function placeNoteLines(place: string, peril: string, s: NoteStake): stri
 export function noteLines(peril: string, s: NoteStake, name?: string): string[] {
   const head = `${name ?? PERIL_SHORT[peril] ?? peril} ${formatEuros(s.amountCents)}`;
   const pays = formatEuros(s.payoutCents ?? 0);
+  // What the shown tariff pays, and the deductible it was taken off, when there is one.
+  const paysAfter =
+    s.deductibleCents > 0
+      ? `${head} · zahlt ${pays} nach ${formatEuros(s.deductibleCents)} Selbstbeteiligung`
+      : `${head} · zahlt ${pays}`;
   switch (s.kind) {
     case "paid":
-      return [
-        s.deductibleCents > 0
-          ? `${head} · zahlt ${pays} nach ${formatEuros(s.deductibleCents)} Selbstbeteiligung`
-          : `${head} · zahlt ${pays}`,
-      ];
     case "partial":
-      return [`${head} · zahlt ${pays}`];
+      return [paysAfter];
     case "cut":
       return [`${head} · zahlt bis ${formatEuros(s.payoutCents ?? s.amountCents)}, Kürzung möglich`];
     case "none":

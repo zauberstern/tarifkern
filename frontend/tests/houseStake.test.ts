@@ -91,6 +91,11 @@ describe("noteLines", () => {
       nb("Leitungswasser 4.000 € · zahlt 2.500 €"),
     ]);
   });
+  it("partial, covered but underinsured, with deductible: names it", () => {
+    expect(note(claim(400_000, "leitungswasser"), painted("COVERED", 339_500), 15_000)).toEqual([
+      nb("Leitungswasser 4.000 € · zahlt 3.395 € nach 150 € Selbstbeteiligung"),
+    ]);
+  });
   it("cut", () => {
     expect(note(claim(600_000), painted("REDUCTION_POSSIBLE", 600_000))).toEqual([
       nb("Brand 6.000 € · zahlt bis 6.000 €, Kürzung möglich"),
