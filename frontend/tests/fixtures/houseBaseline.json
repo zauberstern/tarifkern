@@ -1,0 +1,10 @@
+{
+  "screenHeight": { "1.6": 0.9677, "0.8": 0.6892, "0.462": 0.409 },
+  "notes": { "base": 3, "compare": 2 },
+  "light": {
+    "litWall": 0.4935,
+    "half": 0.375,
+    "flur": { "dark": 0.115, "half": 0.262, "lit": 0.495 },
+    "terrasse": { "dark": 0.107, "half": 0.247, "lit": 0.492 }
+  }
+}

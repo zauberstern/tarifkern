@@ -362,6 +362,30 @@ test("on a wide screen, at least two notes stand in the picture at rest, in base
   expect(errors).toEqual([]);
 });
 
+test("at 1600×1000 the picture at rest names at least three rooms in base and two in compare", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop-1440", "one desktop run, resized to the reference screen");
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const { errors } = await watch(page);
+  await compare(page);
+  await page.locator("#house-base").selectOption("nordlicht-hausrat-basis");
+  await page.locator("#house-rival").selectOption("");
+  const scene = page.getByTestId("house-scene");
+  await expect(scene).toHaveAttribute("data-ready", "true");
+  await scene.scrollIntoViewIfNeeded();
+  await framesAtRest(page);
+  await expect.poll(() => page.locator("[data-note]").count()).toBeGreaterThanOrEqual(3);
+  expect(await notesClear(page)).toBeGreaterThanOrEqual(3);
+
+  await page.locator("#house-rival").selectOption("nordlicht-hausrat-komfort");
+  await expect(page.getByTestId("compare-line")).toContainText("Keller");
+  await framesAtRest(page);
+  await expect.poll(() => page.locator("[data-note]").count()).toBeGreaterThanOrEqual(2);
+  expect(await notesClear(page)).toBeGreaterThanOrEqual(2);
+  expect(errors).toEqual([]);
+});
+
 test("on a phone, each owned room tapped shows its one note, in the picture, off its label", async ({ page }, info) => {
   test.skip(info.project.name !== "phone-390", "phone only");
   const { errors } = await watch(page);
