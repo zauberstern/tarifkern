@@ -47,7 +47,8 @@ export type Building = { root: Group; rigs: Map<string, RoomRig>; ridge: number;
 /** Where a room's box ends toward the viewer: the cut face (z = 0), or its own front before it. */
 export const frontOf = (room: SceneRoom): number => Math.max(0, room.max[2]);
 
-const INK = "#2a2421";
+/** The section ink of the cut faces. */
+export const INK = "#2a2421";
 const SANDSTONE = "#b47a62";
 const PLASTER = "#d8cfc0";
 const TILE = "#a4553d";

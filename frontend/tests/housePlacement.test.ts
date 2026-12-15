@@ -18,7 +18,7 @@ import {
 import { OBB } from "three/addons/math/OBB.js";
 import { describe, expect, it } from "vitest";
 import { ALTBAU, type Room } from "../src/kernel/houseLayout";
-import { buildHouse, RAFTER_DEPTH, roofExtent, roofSurface } from "../src/ui/house3d/building";
+import { buildHouse, INK as SECTION_INK, RAFTER_DEPTH, roofExtent, roofSurface } from "../src/ui/house3d/building";
 import { fitCamera, framing, orbit, VIEW } from "../src/ui/house3d/fit";
 import { furnish, furnitureFrom } from "../src/ui/house3d/furnish";
 import { actorFor } from "../src/ui/house3d/vignettes";
@@ -283,7 +283,7 @@ function laptopToPole(pieces: Piece[]): string[] {
 }
 
 /** The section ink of the cut faces. */
-const INK = new Color("#2a2421");
+const INK = new Color(SECTION_INK);
 const inRig = (object: Object3D, rigs: Iterable<{ group: Object3D }>): boolean =>
   [...rigs].some((rig) => {
     let o: Object3D | null = object;
