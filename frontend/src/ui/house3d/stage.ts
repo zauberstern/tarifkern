@@ -56,6 +56,12 @@ const SKY_RADIUS = 2700;
  * touched) to a quarter-veil on the towers 2.5 km off, so the skyline sits back behind the house.
  */
 const EVENING_FOG = { color: "#3c4168", near: 400, far: 9000 } as const;
+/**
+ * Below the horizon the dome shows the dusk's ground, the haze's own violet: the street covers
+ * every ray down there, so this is only seen when the street could not load, and then the house
+ * stands on dark ground at dusk instead of in a void of afterglow.
+ */
+export const DUSK_GROUND = EVENING_FOG.color;
 
 const SKY_VERTEX = `varying vec3 vSkyDir;
 void main() {
@@ -65,6 +71,7 @@ void main() {
 const SKY_FRAGMENT = `uniform vec3 uSkyColor[${EVENING_SKY.length}];
 uniform float uSkyAt[${EVENING_SKY.length}];
 uniform float uSkyTop;
+uniform vec3 uSkyGround;
 varying vec3 vSkyDir;
 void main() {
   float elevation = asin(clamp(normalize(vSkyDir).y, -1.0, 1.0));
@@ -74,6 +81,8 @@ void main() {
     float k = clamp((at - uSkyAt[i - 1]) / max(uSkyAt[i] - uSkyAt[i - 1], 1e-4), 0.0, 1.0);
     color = at >= uSkyAt[i - 1] ? mix(uSkyColor[i - 1], uSkyColor[i], smoothstep(0.0, 1.0, k)) : color;
   }
+  // Below the horizon, over the lowest couple of degrees, the dusk's ground; above it, untouched.
+  color = mix(color, uSkyGround, smoothstep(0.0, 0.03, -elevation));
   // A whisper of noise so the long gradient does not band in 8 bits.
   float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
   gl_FragColor = vec4(color + (n - 0.5) / 255.0, 1.0);
@@ -82,12 +91,13 @@ void main() {
 }`;
 
 /** The blue-hour sky: a dome that travels with the camera, its colour set by the angle above the horizon. */
-function eveningSky(): Mesh {
+export function eveningSky(): Mesh {
   const material = new ShaderMaterial({
     uniforms: {
       uSkyColor: { value: EVENING_SKY.map((s) => new Color(s.color)) },
       uSkyAt: { value: EVENING_SKY.map((s) => s.at) },
       uSkyTop: { value: SKY_TOP },
+      uSkyGround: { value: new Color(DUSK_GROUND) },
     },
     vertexShader: SKY_VERTEX,
     fragmentShader: SKY_FRAGMENT,

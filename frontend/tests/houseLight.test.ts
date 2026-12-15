@@ -1,6 +1,7 @@
+import { Color, type Mesh, type ShaderMaterial } from "three";
 import { describe, expect, it } from "vitest";
 import { roomLightParams } from "../src/ui/house3d/roomLight";
-import { EVENING_SKY } from "../src/ui/house3d/stage";
+import { DUSK_GROUND, EVENING_SKY, eveningSky } from "../src/ui/house3d/stage";
 
 describe("roomLightParams: a room lit as far as the tariff pays", () => {
   const full = roomLightParams("good", 1);
@@ -72,5 +73,19 @@ describe("the evening sky", () => {
     expect(high.luminance).toBeLessThan(low.luminance);
     // Orange to pink at the horizon (pink ~330°, round through red, to orange ~40°).
     expect(low.hue >= 320 || low.hue <= 45).toBe(true);
+  });
+
+  it("turns to the dusk's dark ground below the horizon, not the afterglow, where no street covers it", () => {
+    const ground = hueAndLuminance(DUSK_GROUND);
+    const glow = hueAndLuminance(EVENING_SKY.at(-1)?.color ?? "");
+    // Blue-violet, as dark as the evening haze or darker, and well under the afterglow.
+    expect(ground.hue).toBeGreaterThanOrEqual(220);
+    expect(ground.hue).toBeLessThanOrEqual(280);
+    expect(ground.luminance).toBeLessThanOrEqual(hueAndLuminance("#3c4168").luminance);
+    expect(ground.luminance).toBeLessThan(glow.luminance / 3);
+    // The dome carries it and blends to it below elevation 0.
+    const material = (eveningSky() as Mesh).material as ShaderMaterial;
+    expect((material.uniforms.uSkyGround?.value as Color).getHex()).toBe(new Color(DUSK_GROUND).getHex());
+    expect(material.fragmentShader).toMatch(/uSkyGround/);
   });
 });
