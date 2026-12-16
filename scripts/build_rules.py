@@ -58,7 +58,7 @@ def euro(cents: int) -> str:
     return f"{cents // 100:,}".replace(",", ".") + " Euro"
 
 
-def is_(field: str, value) -> dict:
+def equals(field: str, value) -> dict:
     return {"cmp": [field, "=", value]}
 
 
@@ -100,7 +100,7 @@ def clauses_and_rules(tariff_id: str, carrier: str, tier: str, waiver_per_sqm: i
         "einbruch",
         "einbruchdiebstahl",
         "COVER",
-        {"not": is_("circumstance", "ohne_einbruch")},
+        {"not": equals("circumstance", "ohne_einbruch")},
         {},
         (f"{VHB}:A4.1.1", "einbricht, einsteigt"),
     )
@@ -108,7 +108,7 @@ def clauses_and_rules(tariff_id: str, carrier: str, tier: str, waiver_per_sqm: i
         "kein-einbruch",
         "einbruchdiebstahl",
         "EXCLUSION",
-        is_("circumstance", "ohne_einbruch"),
+        equals("circumstance", "ohne_einbruch"),
         {},
         (f"{VHB}:A4.1", "in folgenden Fällen gegeben"),
         (f"{VHB}:A4.1.1", "einbricht, einsteigt"),
@@ -119,12 +119,12 @@ def clauses_and_rules(tariff_id: str, carrier: str, tier: str, waiver_per_sqm: i
         else:
             rule(f"ohne-{peril}", peril, "EXCLUSION", ALWAYS, {}, (perils, name))
 
-    rule("krieg", "*", "EXCLUSION", is_("circumstance", "krieg"), {}, (f"{VHB}:A2", "Schäden durch Krieg"))
+    rule("krieg", "*", "EXCLUSION", equals("circumstance", "krieg"), {}, (f"{VHB}:A2", "Schäden durch Krieg"))
     rule(
         "reinigungswasser",
         "leitungswasser",
         "EXCLUSION",
-        is_("circumstance", "reinigungswasser"),
+        equals("circumstance", "reinigungswasser"),
         {},
         (f"{VHB}:A5.4", "Plansch- oder Reinigungswasser"),
     )
@@ -132,7 +132,7 @@ def clauses_and_rules(tariff_id: str, carrier: str, tier: str, waiver_per_sqm: i
         "offenes-fenster",
         "sturm_hagel",
         "EXCLUSION",
-        is_("circumstance", "offenes_fenster"),
+        equals("circumstance", "offenes_fenster"),
         {},
         (f"{VHB}:A6.5.2", "nicht ordnungsgemäß geschlossene Fenster"),
     )
@@ -150,7 +150,7 @@ def clauses_and_rules(tariff_id: str, carrier: str, tier: str, waiver_per_sqm: i
         "wertsachen",
         "*",
         "SUBLIMIT",
-        is_("itemClass", "wertsachen"),
+        equals("itemClass", "wertsachen"),
         {"capPercentOfSum": valuables_percent},
         (valuables, f"bis {valuables_percent} Prozent der Versicherungssumme"),
         (f"{VHB}:A18.3", "Wertsachen werden je Versicherungsfall"),
@@ -159,7 +159,7 @@ def clauses_and_rules(tariff_id: str, carrier: str, tier: str, waiver_per_sqm: i
         "bargeld",
         "*",
         "SUBLIMIT",
-        is_("itemClass", "bargeld"),
+        equals("itemClass", "bargeld"),
         {"capCents": cash_cents},
         (valuables, f"bis {euro(cash_cents)}"),
     )
@@ -192,7 +192,7 @@ def clauses_and_rules(tariff_id: str, carrier: str, tier: str, waiver_per_sqm: i
             "grob-verzicht",
             "*",
             "REDUCTION",
-            is_("negligence", "grob"),
+            equals("negligence", "grob"),
             {"type": "waived"},
             (negligence, "verzichtet darauf"),
         )
@@ -201,7 +201,7 @@ def clauses_and_rules(tariff_id: str, carrier: str, tier: str, waiver_per_sqm: i
             "grob-kuerzung",
             "*",
             "REDUCTION",
-            is_("negligence", "grob"),
+            equals("negligence", "grob"),
             {"type": "open"},
             ("vvg:81", "grob fahrlässig"),
         )
@@ -217,7 +217,7 @@ def clauses_and_rules(tariff_id: str, carrier: str, tier: str, waiver_per_sqm: i
         "unterwegs",
         "*",
         "SUBLIMIT",
-        is_("location", "unterwegs"),
+        equals("location", "unterwegs"),
         {"capPercentOfSum": away_percent},
         (away, f"auf {away_percent} Prozent der Versicherungssumme"),
         (f"{VHB}:A12.1", "weltweit Versicherungsschutz"),
