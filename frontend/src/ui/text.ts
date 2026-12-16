@@ -2,7 +2,7 @@ import { formatCents } from "./format";
 
 /** German wording for the codes the server sends. One place, so the screens agree. */
 const TIER: Record<string, string> = { basis: "Basis", komfort: "Komfort", premium: "Premium" };
-export const tierName = (tier: string): string => tierName(tier);
+export const tierName = (tier: string): string => TIER[tier] ?? tier;
 
 export const LINE: Record<string, string> = {
   hausrat: "Hausrat",
