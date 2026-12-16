@@ -1,0 +1,61 @@
+name: setup
+description: >
+  Toolchains, dependencies and public data for one job. With `stack: "true"` it also
+  runs scripts/bootstrap.sh and seeds the dev stack. The caller checks out first.
+
+inputs:
+  stack:
+    description: Start and seed the dev stack ("true"), or only prepare the image build ("false").
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+      with:
+        package_json_file: frontend/package.json  # version from packageManager
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+      with:
+        node-version: 24
+        cache: pnpm
+        cache-dependency-path: frontend/pnpm-lock.yaml
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      with:
+        enable-cache: true
+        cache-dependency-glob: scripts/uv.lock
+
+    - name: Rust toolchain from rust-kernel/rust-toolchain.toml
+      shell: bash
+      working-directory: rust-kernel
+      run: rustup toolchain install
+    - name: Cargo tools cache
+      id: cargo-tools
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/.cargo-tools
+        key: cargo-tools-${{ runner.os }}-wasm-pack-0.15.1-cargo-audit-0.23.0
+    - name: wasm-pack and cargo-audit
+      if: steps.cargo-tools.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        cargo install --locked --root ~/.cargo-tools wasm-pack --version 0.15.1
+        cargo install --locked --root ~/.cargo-tools cargo-audit --version 0.23.0
+    - shell: bash
+      run: echo "$HOME/.cargo-tools/bin" >> "$GITHUB_PATH"
+
+    - name: Public data cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: data
+        key: data-${{ hashFiles('scripts/data_manifest.toml') }}
+
+    - name: Bootstrap, public data, seeded dev stack
+      if: inputs.stack == 'true'
+      shell: bash
+      run: scripts/bootstrap.sh && make data seed
+    - name: Frontend dependencies and public data
+      if: inputs.stack != 'true'
+      shell: bash
+      run: |
+        (cd frontend && pnpm install --frozen-lockfile)
+        make data
