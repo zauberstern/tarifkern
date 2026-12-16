@@ -13,8 +13,9 @@ echo "== dependencies"
 (cd rust-kernel && wasm-pack build --release --target web --out-dir pkg --no-pack)
 (cd frontend && pnpm exec vite build)
 docker compose build
+# The workers run bin/console from the mounted backend/, so vendor/ must exist before they start.
+docker compose run --rm --no-deps -T app composer install --no-interaction
 docker compose up -d --wait
-docker compose exec -T app composer install --no-interaction
 
 echo "== Claude Code plugins (project scope; declared in .claude/settings.json)"
 if command -v claude >/dev/null; then
