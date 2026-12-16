@@ -15,7 +15,7 @@ echo "== dependencies"
 docker compose build
 # The workers run bin/console from the mounted backend/, so vendor/ must exist before they start.
 docker compose run --rm --no-deps -T app composer install --no-interaction
-docker compose up -d --wait
+docker compose up -d --wait || { docker compose ps -a; docker compose logs --tail 60 worker outbox app; exit 1; }
 
 echo "== Claude Code plugins (project scope; declared in .claude/settings.json)"
 if command -v claude >/dev/null; then
