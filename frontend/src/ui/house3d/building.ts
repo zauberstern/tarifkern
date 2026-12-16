@@ -49,7 +49,7 @@ export type Building = { root: Group; rigs: Map<string, RoomRig>; ridge: number;
 export const frontOf = (room: SceneRoom): number => Math.max(0, room.max[2]);
 
 /** The outer walls' thickness, in metres. */
-const WALL = 0.3;
+export const WALL = 0.3;
 
 /** The roof's pitch in radians. */
 const pitchOf = (layout: SceneLayout): number => (layout.roofPitchDeg * Math.PI) / 180;
