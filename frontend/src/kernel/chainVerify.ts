@@ -1,6 +1,6 @@
 import { canonicalJson } from "./canonicalJson";
 
-export type AdvisoryEvent = {
+type AdvisoryEvent = {
   seq: number;
   type: string;
   at: string;

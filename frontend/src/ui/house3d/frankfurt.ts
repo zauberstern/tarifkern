@@ -26,7 +26,7 @@ import {
   SRGBColorSpace,
   TorusGeometry,
 } from "three";
-import { Batch, facadeAxes, piece, standard } from "./batch";
+import { Batch, facadeAxes, piece, standard, wobble } from "./batch";
 import type { Quality } from "./quality";
 import { SIDE } from "./river";
 import { roomLightParams } from "./roomLight";
@@ -161,14 +161,14 @@ function plate(text: string, ink: Rgb, ground: Rgb): { map: DataTexture; aspect:
   return { map: px.texture(), aspect: units.w / units.h };
 }
 
+/** The two sample offsets per texel axis (2x2 samples). */
+const HALF = [0.25, 0.75] as const;
+
 /**
  * The tram stop's disc, as a cylinder cap sees it (the unit square around the circle): yellow,
  * a green ring inside the rim, and a broad green H; edges smoothed by 2x2 samples per texel.
  * Small: on screen the disc is a few dozen pixels across.
  */
-/** The two sample offsets per texel axis (2x2 samples). */
-const HALF = [0.25, 0.75] as const;
-
 function stopDisc(): DataTexture {
   const n = 64;
   const px = new Pixels(n, n);
@@ -233,12 +233,6 @@ function drawn(name: string, map: DataTexture, roughness: number): MeshStandardM
   material.name = name;
   return material;
 }
-
-/** A small, repeatable wobble in -1..1. */
-const wobble = (n: number) => {
-  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return (s - Math.floor(s)) * 2 - 1;
-};
 
 /**
  * The kiosk's lit inside seen through the hatch (0..1 each way over the pane): brightest under
@@ -521,13 +515,12 @@ type Stoneware = ReturnType<typeof stoneware>;
  * handle on one side and the pinched spout on the other; set on the café's table.
  */
 function bembel(at: readonly [number, number, number], { ware, grey, rows }: Stoneware): Group {
-  const profile = PROFILE;
   const [x, y, z] = at;
   const b = new Batch();
   // Turned like a lathe would turn it: one open ring per profile step, its map rows in step.
   for (let s = 1; s < rows - 2; s++) {
-    const [r0, h0] = profile[s] as readonly [number, number];
-    const [r1, h1] = profile[s + 1] as readonly [number, number];
+    const [r0, h0] = PROFILE[s] as readonly [number, number];
+    const [r1, h1] = PROFILE[s + 1] as readonly [number, number];
     const ring = new CylinderGeometry(r1, r0, h1 - h0, 20, 1, true);
     const uv = ring.getAttribute("uv");
     for (let i = 0; i < uv.count; i++) {
@@ -585,8 +578,7 @@ export function buildFrankfurt(layout: SceneLayout, textures: HouseTextures, qua
     const [px, , pz] = cafe.light;
     const top = cafe.furniture.find((f) => f.model === "laptop")?.at[1] ?? 0.7;
     const ware = stoneware();
-    const tableware = [bembel([px + 0.4, top, pz - 0.1], ware), glass([px + 0.42, top, pz + 0.3], ware)];
-    group.add(...tableware);
+    group.add(bembel([px + 0.4, top, pz - 0.1], ware), glass([px + 0.42, top, pz + 0.3], ware));
   }
   dressHouse(group, textures, quality);
   return group;

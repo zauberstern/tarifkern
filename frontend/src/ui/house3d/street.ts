@@ -30,18 +30,16 @@ import {
   PlaneGeometry,
   TorusGeometry,
 } from "three";
-import { Batch, facadeAxes, piece, standard } from "./batch";
+import { Batch, facadeAxes, piece, standard, wobble } from "./batch";
 import { buildFrankfurt } from "./frankfurt";
 import { waterLook } from "./looks";
 import type { Quality } from "./quality";
-import { BACK, COPING, FAR_BANK_Z, HORIZON_Y, RIVER, SIDE, WORLD_END } from "./river";
+import { BACK, COPING, HORIZON_Y, RIVER, SIDE, WORLD_END } from "./river";
 import { roomLightParams } from "./roomLight";
 import { buildSection } from "./section";
 import { buildSkyline } from "./skyline";
 import { dressHouse, type HouseTextures } from "./textures";
 import type { SceneLayout } from "./types";
-
-export { FAR_BANK_Z, HORIZON_Y, RIVER } from "./river";
 
 /** The river's share of the flood water's colour, in the dusk. */
 const RIVER_DUSK = 0.25;
@@ -49,12 +47,6 @@ const RIVER_DUSK = 0.25;
 const WARM_SHARE = 0.085;
 /** The street lamp's lantern, at this share of a lit room's window. */
 const LANTERN_SHARE = 0.7;
-
-/** A small, repeatable wobble in -1..1, so trees and roofs differ without randomness. */
-const wobble = (n: number) => {
-  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return (s - Math.floor(s)) * 2 - 1;
-};
 
 type Palette = ReturnType<typeof palette>;
 
@@ -84,8 +76,8 @@ function roomGlow(): DataTexture {
 
 function palette() {
   const lit = roomLightParams("good", 1).glow;
-  /** Glass with a lit room behind it: dark, glossy glass glowing at `share` of a lit room's window. */
   const room = roomGlow();
+  /** Glass with a lit room behind it: dark, glossy glass glowing at `share` of a lit room's window. */
   const glow = (name: string, color: string, emissive: string, share: number) => {
     const material = new MeshStandardMaterial({
       color: new Color(color),
@@ -129,7 +121,7 @@ function palette() {
       return m;
     }),
     // Main sandstone for the quays; the far land unlit and in the dusk's own tone, so it stays
-    // quiet at any distance and under any light (as the dark row behind the street was).
+    // quiet at any distance and under any light.
     quay: standard("#7c5a4c", 0.85, 0, "sandstone"),
     land: new MeshBasicMaterial({ color: new Color("#1a2131") }),
   };
@@ -198,9 +190,9 @@ function shopfront(b: Batch, sx0: number, sx1: number, p: Palette) {
  * A Gründerzeit neighbour of two storeys: plastered facade over a sandstone plinth, a storey
  * band and a deep cornice, three window axes with stone surrounds and white frames, and a flat
  * roof behind the cornice, so it stays below the house's eaves and the view across the river
- * stays open. `warm`
- * names the windows with a lit room behind them (storey, axis); the ground floor's middle axis
- * is the door; `shop` gives that floor's axis a café's shopfront instead of a window.
+ * stays open. `warm` names the windows with a lit room behind them (storey, axis); the ground
+ * floor's middle axis is the door; `shop` gives that floor's axis a café's shopfront instead of
+ * a window.
  */
 function neighbour(
   name: string,
@@ -226,7 +218,7 @@ function neighbour(
   const gaps = [
     [door - 0.78, door + 0.78],
     ...(shopSpan === null ? [] : [[shopSpan[0] - 0.16, shopSpan[1] + 0.16]]),
-  ].sort((a, b2) => (a[0] as number) - (b2[0] as number));
+  ].sort((m, n) => (m[0] as number) - (n[0] as number));
   let from = x0;
   for (const [g0, g1] of gaps as [number, number][]) {
     if (g0 > from) {
@@ -301,11 +293,11 @@ function riverside(p: Palette, quality: Quality): Group[] {
   water.name = "river";
   const bed = RIVER.y - 2;
   const quay = new Batch().box([-SIDE, bed, RIVER.zNear], [SIDE, COPING.rise, BACK], p.quay);
-  const river = new Batch().box([-SIDE, bed, FAR_BANK_Z], [SIDE, RIVER.y, RIVER.zNear], water);
+  const river = new Batch().box([-SIDE, bed, RIVER.zFar], [SIDE, RIVER.y, RIVER.zNear], water);
   const wall = 1.2;
   const far = new Batch()
-    .box([-SIDE, bed, FAR_BANK_Z - wall], [SIDE, HORIZON_Y, FAR_BANK_Z], p.quay)
-    .box([-SIDE, HORIZON_Y - 1, WORLD_END], [SIDE, HORIZON_Y, FAR_BANK_Z - wall], p.land);
+    .box([-SIDE, bed, RIVER.zFar - wall], [SIDE, HORIZON_Y, RIVER.zFar], p.quay)
+    .box([-SIDE, HORIZON_Y - 1, WORLD_END], [SIDE, HORIZON_Y, RIVER.zFar - wall], p.land);
   return [piece("quay", ...quay.meshes()), piece("river", ...river.meshes()), piece("far-bank", ...far.meshes())];
 }
 
@@ -446,13 +438,13 @@ export default function buildStreet(layout: SceneLayout, textures: HouseTextures
     buildFrankfurt(layout, textures, quality),
   );
   dressHouse(root, textures, quality);
-  root.add(buildSkyline(quality));
-  // The stage frees geometry and materials; the street's own maps (the lamp's pool, the window
-  // glow, the skyline's window grid and river streaks, the signs and the Bembel) are freed here.
+  root.add(buildSkyline());
+  // The stage frees geometry, materials and the loaded textures; the maps drawn here (the lamp's
+  // pool, the window glow, the skyline's window grid and river streaks, the signs and the Bembel)
+  // are freed here.
   root.userData.dispose = () => {
     root.traverse((o) => {
       const material = (o as Mesh).material;
-      // Drawn maps only (the lamp's pool, the signs, the Bembel's glaze); the loaded set is the stage's.
       if (
         (material instanceof MeshBasicMaterial || material instanceof MeshStandardMaterial) &&
         material.map instanceof DataTexture

@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect } from "react";
 import { type ProverVerdict, VerdictCard } from "./VerdictCard";
 
-export type HouseTone = "good" | "wait" | "bad" | "none";
+type HouseTone = "good" | "wait" | "bad" | "none";
 export type HousePlace = {
   id: string;
   label: string;

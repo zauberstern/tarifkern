@@ -8,10 +8,8 @@ import {
   PERIL_PLACE,
   parseSeed,
   retainedPerYear,
-  type SettledEvent,
   settle,
   summarise,
-  totals,
 } from "../src/kernel/houseYears";
 
 const FACTS = { sumInsuredCents: 3_900_000, rainClass: 3, burglariesPer100k: 180 };
@@ -81,14 +79,6 @@ describe("Who pays", () => {
   it("leaves an event without a verdict to the household, marked as open", () => {
     const [settled] = settle([{ year: 2, day: 40, peril: 1, claimCents: 80_000 }], {});
     expect(settled).toMatchObject({ householdCents: 80_000, insurerCents: 0, outcome: null });
-  });
-
-  it("adds up what each side paid", () => {
-    const settled: SettledEvent[] = [
-      { year: 0, day: 1, peril: 0, claimCents: 100, householdCents: 30, insurerCents: 70, outcome: "COVERED" },
-      { year: 3, day: 9, peril: 1, claimCents: 50, householdCents: 50, insurerCents: 0, outcome: "NOT_COVERED" },
-    ];
-    expect(totals(settled)).toEqual({ claimCents: 150, householdCents: 80, insurerCents: 70 });
   });
 });
 

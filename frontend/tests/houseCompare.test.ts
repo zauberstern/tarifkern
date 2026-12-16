@@ -161,7 +161,7 @@ describe("over what you own", () => {
     });
   });
 
-  it("R6: at equal payout, a cut possible is worse than covered", () => {
+  it("at equal payout, a cut possible is worse than covered", () => {
     const cut = cover("cut", 5000, { kueche: "REDUCTION_POSSIBLE" }, { kueche: 100_000 });
     const full = cover("full", 6000, { kueche: "COVERED" }, { kueche: 100_000 });
     expect(dominates(full, cut, ALL)).toBe(true);

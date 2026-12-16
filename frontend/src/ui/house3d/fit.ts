@@ -77,7 +77,7 @@ export function framing(bounds: Framed, room: Framed | null, aspect: number): { 
 }
 
 /** A label to place: anchored at (x, y), the point its bottom centre should touch, in pixels. */
-export type LabelBox = { id: string; x: number; y: number; w: number; h: number };
+type LabelBox = { id: string; x: number; y: number; w: number; h: number };
 
 const EDGE = 4;
 const STEP = 4;

@@ -2,12 +2,12 @@
  * Mirror of backend/src/Domain/Advisory/ParetoSkylineRanker.php (ADR 0011).
  * Objectives are "lower is better": price, −coverage, traps, deductible.
  */
-export const OBJECTIVES = ["price", "coverage", "traps", "deductible"] as const;
-export type Objective = (typeof OBJECTIVES)[number];
+const OBJECTIVES = ["price", "coverage", "traps", "deductible"] as const;
+type Objective = (typeof OBJECTIVES)[number];
 export type Vector = readonly [number, number, number, number];
 export type Entry = { readonly id: string; readonly v: Vector };
-export type Dominance = { readonly tariffId: string; readonly by: string; readonly betterOn: Objective[] };
-export type Skyline = { readonly frontier: string[]; readonly dominated: Dominance[] };
+type Dominance = { readonly tariffId: string; readonly by: string; readonly betterOn: Objective[] };
+type Skyline = { readonly frontier: string[]; readonly dominated: Dominance[] };
 
 /** Byte order for ASCII ids, like PHP's strcmp. */
 const compareIds = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

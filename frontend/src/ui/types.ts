@@ -6,7 +6,7 @@ export type ExplainNodeView = {
   source: string;
   children: ExplainNodeView[];
 };
-export type WarningView = { code: string; figures: Record<string, number> };
+type WarningView = { code: string; figures: Record<string, number> };
 
 export type QuoteView = {
   tariffId: string;

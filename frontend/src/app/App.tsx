@@ -17,7 +17,7 @@ export function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* The scaffold's self-check keeps its own full-width layout. */}
+        {/* The status page keeps its own full-width layout. */}
         <Route path="/status" element={<StatusScreen />} />
         {HouseAtelier === null ? null : (
           <Route

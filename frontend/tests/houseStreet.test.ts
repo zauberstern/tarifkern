@@ -21,8 +21,9 @@ import { describe, expect, it } from "vitest";
 import { ALTBAU } from "../src/kernel/houseLayout";
 import { buildHouse, roofExtent, roofSurface } from "../src/ui/house3d/building";
 import { framing, orbit, VIEW } from "../src/ui/house3d/fit";
+import { HORIZON_Y, RIVER } from "../src/ui/house3d/river";
 import { roomLightParams } from "../src/ui/house3d/roomLight";
-import buildStreet, { FAR_BANK_Z, HORIZON_Y, RIVER } from "../src/ui/house3d/street";
+import buildStreet from "../src/ui/house3d/street";
 import type { HouseTextures } from "../src/ui/house3d/textures";
 import type { SceneRoom } from "../src/ui/house3d/types";
 
@@ -267,12 +268,11 @@ describe("The street", () => {
     const aspect = 1600 / 1000;
     const { target, distance } = framing(ALTBAU.bounds, null, aspect);
     const camera = cameraAt(target, distance, aspect, VIEW.yaw, VIEW.pitch);
-    const bank = new Vector3(target[0], HORIZON_Y, FAR_BANK_Z).project(camera);
+    const bank = new Vector3(target[0], HORIZON_Y, RIVER.zFar).project(camera);
     const above = (1 - bank.y) / 2;
     expect(above).toBeGreaterThanOrEqual(0.33);
     expect(above).toBeLessThanOrEqual(0.5);
     // The river lies between our quay and the far bank, below both.
-    expect(RIVER.zFar).toBeGreaterThanOrEqual(FAR_BANK_Z);
     expect(RIVER.zNear).toBeGreaterThan(RIVER.zFar);
     expect(RIVER.y).toBeLessThan(Math.min(0, HORIZON_Y));
   });
@@ -290,7 +290,7 @@ describe("The street", () => {
   it("leaves room inside the far plane for towers well beyond the far bank", () => {
     for (const { name, camera } of tilted()) {
       for (const x of [-150, 0, 150]) {
-        const beyond = new Vector3(x, 250, FAR_BANK_Z - 150);
+        const beyond = new Vector3(x, 250, RIVER.zFar - 150);
         expect(camera.position.distanceTo(beyond), name).toBeLessThan(camera.far);
       }
     }

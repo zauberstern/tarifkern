@@ -1,6 +1,6 @@
 import { api } from "./api";
 
-export type ClaimFacts = {
+type ClaimFacts = {
   peril: string;
   amountCents: number;
   householdValueCents?: number;
@@ -10,16 +10,16 @@ export type ClaimFacts = {
   itemClass: string;
   circumstance: string;
 };
-export type ContractFacts = { sumInsuredCents: number; livingAreaSqm: number; deductibleCents: number };
+type ContractFacts = { sumInsuredCents: number; livingAreaSqm: number; deductibleCents: number };
 
-export type VerdictStep = {
+type VerdictStep = {
   ruleId: string;
   type: string;
   figure: string | null;
   beforeCents: number;
   afterCents: number;
 };
-export type VerdictCitation = {
+type VerdictCitation = {
   ruleId: string;
   clauseId: string;
   document: string;

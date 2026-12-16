@@ -47,8 +47,8 @@ export function useHouse(risk: RiskPayload, quotes: readonly Quote[], complete: 
   const asked = useRef(latestOnly()).current;
   /** The tariff the open room's verdict was last asked for. */
   const askedFor = useRef<string | null>(null);
-  const household = householdValueCents(risk.area);
-  const contract = { sumInsuredCents: risk.sum, livingAreaSqm: risk.area, deductibleCents: risk.deductible };
+  const household = householdValueCents(area);
+  const contract = { sumInsuredCents: sum, livingAreaSqm: area, deductibleCents: deductible };
   const tariffKey = enabled ? tariffIds.join(",") : "";
 
   useEffect(() => {

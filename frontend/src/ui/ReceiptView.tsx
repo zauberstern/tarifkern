@@ -1,7 +1,7 @@
 import { buttonQuiet } from "./Shell";
 import { ADVISORY } from "./text";
 
-export type ReceiptEventView = { seq: number; type: string; at: string; summary: string; hash: string };
+type ReceiptEventView = { seq: number; type: string; at: string; summary: string; hash: string };
 /** "checking" until the browser has recomputed every hash itself. */
 export type ChainCheck = { kind: "checking" } | { kind: "intact"; events: number } | { kind: "broken"; at: number };
 

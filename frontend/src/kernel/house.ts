@@ -16,7 +16,7 @@ export type HouseClaim = {
   circumstance?: string;
 };
 
-export type Place = {
+type Place = {
   id: PlaceId;
   /** Name of the place, used in the button. */
   label: string;
@@ -64,7 +64,7 @@ const TONE: Readonly<Record<string, Tone>> = {
 
 export const tone = (outcome: string): Tone => (Object.hasOwn(TONE, outcome) ? (TONE[outcome] as Tone) : "none");
 
-export type Cell = { outcome: string; payoutCents: number };
+type Cell = { outcome: string; payoutCents: number };
 export type Painted = { tone: Tone; outcome: string | null; payoutCents: number | null };
 
 /** Every place gets a colour; one without a verdict yet stays grey. */

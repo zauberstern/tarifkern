@@ -7,7 +7,7 @@ import { type AdvisorRow, type BreakEven, DeductibleAdvisor } from "../ui/Deduct
 import { RenewalAudit } from "../ui/RenewalAudit";
 import { PageTitle } from "../ui/Shell";
 import { TariffDetail } from "../ui/TariffDetail";
-import { LINE, TIER } from "../ui/text";
+import { LINE, tierName } from "../ui/text";
 import { toQuoteViews } from "./quoteViews";
 import { choose } from "./ResultsScreen";
 import { useQuoteSearch } from "./searchStore";
@@ -75,10 +75,7 @@ function Tariff({ risk }: { risk: RiskPayload }) {
           Zurück zum Vergleich
         </Link>
       </p>
-      <PageTitle
-        eyebrow={`${LINE[risk.line] ?? risk.line} · ${TIER[view.tier] ?? view.tier}`}
-        title={view.carrierName}
-      />
+      <PageTitle eyebrow={`${LINE[risk.line] ?? risk.line} · ${tierName(view.tier)}`} title={view.carrierName} />
       <TariffDetail
         quote={view}
         advisor={

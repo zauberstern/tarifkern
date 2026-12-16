@@ -8,7 +8,7 @@ export type HouseNote = {
   at: [number, number];
 };
 /** Top-left of each note that fits, given the anchors, the measured note sizes, the room labels and rooms. */
-export type ArrangeNotes = (
+type ArrangeNotes = (
   anchors: Readonly<Record<string, readonly [number, number]>>,
   ids: readonly string[],
   box: { w: number; h: number },

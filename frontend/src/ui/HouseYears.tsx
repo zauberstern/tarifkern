@@ -2,7 +2,7 @@ import { formatCents } from "./format";
 import { buttonQuiet } from "./Shell";
 import { OUTCOME } from "./VerdictCard";
 
-export type YearEvent = {
+type YearEvent = {
   year: number;
   day: number;
   place: string;

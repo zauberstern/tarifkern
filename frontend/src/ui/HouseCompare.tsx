@@ -1,7 +1,7 @@
 import { fieldInput } from "./Shell";
 
 /** What changes from the tariff shown first to the one compared with it (see kernel/houseCompare). */
-export type CompareDiff = {
+type CompareDiff = {
   improved: readonly string[];
   /** Of the improved places, those the compared tariff pays in full. */
   full: readonly string[];
@@ -57,7 +57,7 @@ export function compareLine(
   return `${price}.${loss}`;
 }
 
-export type CompareTariff = { id: string; label: string };
+type CompareTariff = { id: string; label: string };
 
 type Props = {
   tariffs: readonly CompareTariff[];

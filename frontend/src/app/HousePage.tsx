@@ -18,7 +18,7 @@ import { HouseYears } from "../ui/HouseYears";
 import { ledgerLine } from "../ui/houseLedgerLine";
 import { captionText, otherNoteLine, placeNoteLines } from "../ui/houseNote";
 import { SceneBoundary } from "../ui/SceneBoundary";
-import { TIER, trapBody } from "../ui/text";
+import { tierName, trapBody } from "../ui/text";
 import { OUTCOME } from "../ui/VerdictCard";
 import stillsOutline from "./houseStills.json";
 import { useHouse } from "./useHouse";
@@ -78,36 +78,35 @@ export default function HousePage({
     );
   };
   const [scene, setScene] = useState(sceneOk);
-  const shownQuote = quotes.find((q) => q.tariffId === house.tariffId);
+  const quoteOf = (id: string | null) => quotes.find((q) => q.tariffId === id);
+  const shownQuote = quoteOf(house.tariffId);
   // Both tariffs in play are priced for every event: the shown one and the other one.
   const other = house.rival === null ? null : house.tariffId === house.rival ? house.base : house.rival;
   const years = useHouseYears(risk, shownQuote, other, house.enabled, calm, owned);
   const labels = Object.fromEntries(PLACES.map((p) => [p.id, p.label]));
   const tariffName = (id: string) => {
-    const quote = quotes.find((q) => q.tariffId === id);
-    return quote === undefined ? id : `${quote.carrierName} ${TIER[quote.tier] ?? quote.tier}`;
+    const quote = quoteOf(id);
+    return quote === undefined ? id : `${quote.carrierName} ${tierName(quote.tier)}`;
   };
   /** In a note: the tier alone when both tariffs are one carrier's, else the carrier's first word and the tier. */
   const shortName = (id: string, beside: string | null) => {
-    const quote = quotes.find((q) => q.tariffId === id);
-    const next = quotes.find((q) => q.tariffId === beside);
+    const quote = quoteOf(id);
+    const next = quoteOf(beside);
     if (quote === undefined) {
       return id;
     }
-    const tier = TIER[quote.tier] ?? quote.tier;
+    const tier = tierName(quote.tier);
     return next?.carrierName === quote.carrierName ? tier : `${quote.carrierName.split(" ")[0]} ${tier}`;
   };
   const tariffLabel = (id: string) => {
-    const quote = quotes.find((q) => q.tariffId === id);
-    return quote === undefined
-      ? id
-      : `${quote.carrierName} ${TIER[quote.tier] ?? quote.tier} · ${formatCents(quote.grossCents)}`;
+    const quote = quoteOf(id);
+    return quote === undefined ? id : `${tariffName(id)} · ${formatCents(quote.grossCents)}`;
   };
   // The ledger is for the last complete pair, base first; a new pair replaces it when it is in.
   const ledgerColumns = [...years.pair]
     .sort((x, y) => Number(y === house.base) - Number(x === house.base))
     .flatMap((id) => {
-      const quote = quotes.find((q) => q.tariffId === id);
+      const quote = quoteOf(id);
       const col = quote === undefined ? null : years.column(id, quote.grossCents);
       return quote === undefined || col === null ? [] : [{ label: tariffName(id), col }];
     });
@@ -123,7 +122,7 @@ export default function HousePage({
   const otherPays = house.otherPainted;
   const comparing = diff !== null && otherPays !== null && house.otherId !== null;
   const changed = new Set<PlaceId>(diff === null ? [] : [...diff.improved, ...diff.worsened]);
-  const grossOf = (id: string | null) => quotes.find((q) => q.tariffId === id)?.grossCents ?? 0;
+  const grossOf = (id: string | null) => quoteOf(id)?.grossCents ?? 0;
   const paidOf = (id: PlaceId) => house.painted[id].payoutCents ?? 0;
   const noteOf = (id: PlaceId): string[] => {
     const lines = placeNoteLines(id, HOUSE_CLAIMS[id].peril, stakes[id]);

@@ -5,7 +5,7 @@ import { hausratPerils } from "../kernel/lossModel";
 import type { Quote, RiskPayload } from "../transport/quoteSearch";
 import { fetchPlzFacts } from "../transport/reference";
 
-export type Advice = { kind: "loading" } | { kind: "ready"; options: ValuedOption[] } | { kind: "unavailable" };
+type Advice = { kind: "loading" } | { kind: "ready"; options: ValuedOption[] } | { kind: "unavailable" };
 
 /**
  * Values the tariff's deductible menu for this household: public facts for

@@ -4,7 +4,6 @@
  * transition and measures them, and slow frames lower the quality tier once and for good.
  */
 import {
-  ACESFilmicToneMapping,
   AgXToneMapping,
   BackSide,
   Color,
@@ -30,7 +29,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { VIEW } from "./fit";
-import { nextQuality, QUALITY, type Quality, rendererName, startQuality } from "./quality";
+import { FRAME_SAMPLES, nextQuality, QUALITY, type Quality, rendererName, startQuality } from "./quality";
 
 /**
  * Blue hour over Frankfurt, top to bottom: `at` 0 is the sky overhead (from SKY_TOP up), 1 the
@@ -149,7 +148,7 @@ export class Stage {
         ? "low"
         : quality;
     this.renderer.outputColorSpace = SRGBColorSpace;
-    this.renderer.toneMapping = AgXToneMapping ?? ACESFilmicToneMapping;
+    this.renderer.toneMapping = AgXToneMapping;
     this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.scene.add(eveningSky());
@@ -178,9 +177,8 @@ export class Stage {
     this.requestFrame();
   }
 
-  onFrame(cb: (now: number) => void): () => void {
+  onFrame(cb: (now: number) => void): void {
     this.listeners.add(cb);
-    return () => this.listeners.delete(cb);
   }
 
   onQuality(cb: (q: Quality) => void): void {
@@ -266,7 +264,7 @@ export class Stage {
     if (now < this.until) {
       if (this.last > 0) {
         this.frameTimes.push(now - this.last);
-        this.frameTimes = this.frameTimes.slice(-8);
+        this.frameTimes = this.frameTimes.slice(-FRAME_SAMPLES);
         this.degradeIfSlow();
       }
       this.last = now;

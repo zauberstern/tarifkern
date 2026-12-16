@@ -23,7 +23,7 @@ import { fetchPlzFacts } from "../transport/reference";
 import { latestOnly } from "./latestOnly";
 
 /** Shown and used when the address names no seed. */
-export const DEFAULT_SEED = 20_261_214n;
+const DEFAULT_SEED = 20_261_214n;
 const YEAR_MS = 3_000;
 
 type Verdicts = Record<string, { outcome: string; payoutCents: number }>;

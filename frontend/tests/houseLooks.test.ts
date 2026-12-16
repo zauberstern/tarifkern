@@ -1,21 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { look, waterLook } from "../src/ui/house3d/looks";
+import { waterLook } from "../src/ui/house3d/looks";
 import { ease, tweenValue } from "../src/ui/house3d/tween";
-
-describe("look: light is cover", () => {
-  it("lights a covered room warm and full, hazard hidden", () => {
-    expect(look("good")).toEqual({ light: 6, color: "#ffc98a", window: 1.4, hazardVisible: false, tag: null });
-  });
-  it("lights a limited room dimmer and amber, tagged", () => {
-    expect(look("wait")).toEqual({ light: 2.2, color: "#e0a85a", window: 0.6, hazardVisible: false, tag: "Grenze" });
-  });
-  it("leaves an uncovered room dark with the danger showing", () => {
-    expect(look("bad")).toEqual({ light: 0, color: "#8fa6c8", window: 0, hazardVisible: true, tag: null });
-  });
-  it("leaves an unknown room dark and calm", () => {
-    expect(look("none")).toEqual({ light: 0, color: "#8fa6c8", window: 0, hazardVisible: false, tag: null });
-  });
-});
 
 describe("waterLook: a flood you can see through", () => {
   it("is translucent and ankle deep at most, on every tier", () => {

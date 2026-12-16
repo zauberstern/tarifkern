@@ -1,6 +1,6 @@
 /** Rendering tiers; the scene starts high and steps down when animated frames are slow. */
 export type Quality = "high" | "medium" | "low";
-export type QualitySettings = { pixelRatioCap: number; shadows: boolean; ao: boolean; bloom: boolean; samples: number };
+type QualitySettings = { pixelRatioCap: number; shadows: boolean; ao: boolean; bloom: boolean; samples: number };
 
 export const QUALITY: Readonly<Record<Quality, QualitySettings>> = {
   high: { pixelRatioCap: 2, shadows: true, ao: true, bloom: true, samples: 4 },
@@ -8,17 +8,18 @@ export const QUALITY: Readonly<Record<Quality, QualitySettings>> = {
   low: { pixelRatioCap: 1, shadows: false, ao: false, bloom: false, samples: 0 },
 };
 
-const SAMPLES = 8;
+/** How many animated frames the tier is judged on. */
+export const FRAME_SAMPLES = 8;
 const BUDGET_MS = 24;
 const DOWN: Readonly<Record<Quality, Quality>> = { high: "medium", medium: "low", low: "low" };
 
 /** One step down when the median of the last eight animated frames is over budget; never up. */
 export function nextQuality(current: Quality, frameMs: readonly number[]): Quality {
-  if (frameMs.length < SAMPLES) {
+  if (frameMs.length < FRAME_SAMPLES) {
     return current;
   }
-  const recent = [...frameMs.slice(-SAMPLES)].sort((a, b) => a - b);
-  const median = ((recent[SAMPLES / 2 - 1] as number) + (recent[SAMPLES / 2] as number)) / 2;
+  const recent = [...frameMs.slice(-FRAME_SAMPLES)].sort((a, b) => a - b);
+  const median = ((recent[FRAME_SAMPLES / 2 - 1] as number) + (recent[FRAME_SAMPLES / 2] as number)) / 2;
   return median > BUDGET_MS ? DOWN[current] : current;
 }
 

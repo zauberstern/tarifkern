@@ -31,8 +31,7 @@ import {
   SRGBColorSpace,
   Vector3,
 } from "three";
-import type { Quality } from "./quality";
-import { FAR_BANK_Z, HORIZON_Y, RIVER } from "./river";
+import { HORIZON_Y, RIVER } from "./river";
 
 /**
  * The towers' lit windows glow at this emissive intensity (their map is at most white): well
@@ -514,7 +513,7 @@ function reflections(city: City): void {
     const [dx, dz] = [Math.sin(a), -Math.cos(a)];
     const half = tower.id === "dom" ? 1.6 : 2.4;
     const along = (z: number) => (z - EYE.z) / dz;
-    const [t0, t1] = [along(RIVER.zNear - 8), along(FAR_BANK_Z)];
+    const [t0, t1] = [along(RIVER.zNear - 8), along(RIVER.zFar)];
     const point = (t: number, side: number) => [EYE.x + dx * t - dz * side, y, EYE.z + dz * t + dx * side];
     const [n0, n1, f0, f1] = [point(t0, -half), point(t0, half), point(t1, -half), point(t1, half)];
     // Facing up; v runs from our side (0) to the far bank (1).
@@ -575,10 +574,10 @@ function marker(id: string, box: Box3): Group {
 }
 
 /**
- * The skyline, ready to add to the street. The same on every tier: plain materials, no
- * transmission and no normal maps, so `quality` changes nothing today.
+ * The skyline, ready to add to the street. The same on every quality tier: plain materials, no
+ * transmission and no normal maps.
  */
-export function buildSkyline(_quality: Quality): Group {
+export function buildSkyline(): Group {
   const random = seeded(1974);
   const city = new City();
   const root = new Group();

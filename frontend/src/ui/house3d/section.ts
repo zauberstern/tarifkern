@@ -29,7 +29,7 @@ import {
   Vector3,
 } from "three";
 import { Batch, piece, standard, type V3 } from "./batch";
-import { INK } from "./building";
+import { INK, WALL } from "./building";
 import type { Quality } from "./quality";
 import { BACK, NEAR, SIDE } from "./river";
 import { dressHouse, type HouseTextures } from "./textures";
@@ -79,8 +79,6 @@ const FRONT = 0.6;
  * no camera sees the cut's floor, only its front face.
  */
 const END = 22;
-/** The house's outer walls stand this far outside its rooms' span. */
-const WALL = 0.3;
 /** Ink lines: their width, and how far they stand proud of the face they are drawn on. */
 const LINE = 0.03;
 const PROUD = 0.006;
@@ -252,15 +250,21 @@ export function buildSection(
   // Ink: a thin line along every band's top on every face, and along the section's edges.
   const lines = new Batch();
   const tops = STRATA.slice(1).map((s) => s.top);
-  /** A line at height y on the face z = at (facing +z), from x0 to x1; `edge` keeps it below y. */
-  const acrossZ = (at: number, x0: number, x1: number, y: number, edge: "above" | "below" | "on") => {
-    const [y0, y1] = edge === "below" ? [y - LINE, y] : edge === "above" ? [y, y + LINE] : [y - LINE / 2, y + LINE / 2];
+  type Edge = "above" | "below" | "on";
+  /** A line's heights at y: just below it, just above it, or centred on it. */
+  const heights = (y: number, edge: Edge): [number, number] =>
+    edge === "below" ? [y - LINE, y] : edge === "above" ? [y, y + LINE] : [y - LINE / 2, y + LINE / 2];
+  /** The x span of a line standing proud of the face x = at, facing `dir`. */
+  const proudOf = (at: number, dir: 1 | -1): [number, number] => (dir > 0 ? [at, at + PROUD] : [at - PROUD, at]);
+  /** A line at height y on the face z = at (facing +z), from x0 to x1. */
+  const acrossZ = (at: number, x0: number, x1: number, y: number, edge: Edge) => {
+    const [y0, y1] = heights(y, edge);
     lines.box([x0, y0, at], [x1, Math.min(y1, -0.002), at + PROUD], ink);
   };
   /** A line at height y on the face x = at, facing `dir`, from z0 to z1. */
-  const alongX = (at: number, dir: 1 | -1, z0: number, z1: number, y: number, edge: "above" | "below" | "on") => {
-    const [y0, y1] = edge === "below" ? [y - LINE, y] : edge === "above" ? [y, y + LINE] : [y - LINE / 2, y + LINE / 2];
-    const [x0, x1] = dir > 0 ? [at, at + PROUD] : [at - PROUD, at];
+  const alongX = (at: number, dir: 1 | -1, z0: number, z1: number, y: number, edge: Edge) => {
+    const [y0, y1] = heights(y, edge);
+    const [x0, x1] = proudOf(at, dir);
     lines.box([x0, y0, z0], [x1, Math.min(y1, -0.002), z1], ink);
   };
   // The front face, across the notch.
@@ -278,7 +282,7 @@ export function buildSection(
     alongX(at, dir, zRoad, zFarKerb, -drop, "below");
     alongX(at, dir, zFarKerb, END, 0, "below");
     for (const z of [zRoad, zFarKerb]) {
-      const [x0, x1] = dir > 0 ? [at, at + PROUD] : [at - PROUD, at];
+      const [x0, x1] = proudOf(at, dir);
       lines.box([x0, -drop, z - LINE / 2], [x1, -0.002, z + LINE / 2], ink);
     }
     for (const y of tops.filter((t) => t > floor)) {
@@ -290,7 +294,7 @@ export function buildSection(
     }
     alongX(at, dir, FRONT, END, bottom, "above");
     // The corner where the side face meets the front face.
-    const [x0, x1] = dir > 0 ? [at, at + PROUD] : [at - PROUD, at];
+    const [x0, x1] = proudOf(at, dir);
     lines.box([x0, bottom, FRONT], [x1, floor, FRONT + LINE], ink);
     const [f0, f1] = dir > 0 ? [at, at + LINE] : [at - LINE, at];
     lines.box([f0, bottom, FRONT], [f1, floor, FRONT + PROUD], ink);

@@ -5,7 +5,7 @@ import { bindPolicy } from "../transport/binding";
 import { type CheckoutErrors, CheckoutForm, type CheckoutValues } from "../ui/CheckoutForm";
 import { PriceSummary } from "../ui/PriceBreakdown";
 import { PageTitle } from "../ui/Shell";
-import { problemText, TIER } from "../ui/text";
+import { problemText, tierName } from "../ui/text";
 import { advisorySession, idempotencyKeyFor, recallSelection, type Selection } from "./session";
 
 const isoDay = (offsetDays: number): string =>
@@ -103,7 +103,7 @@ function Checkout({ selection: { quote, risk } }: { selection: Selection }) {
     <>
       <PageTitle
         eyebrow="Abschluss"
-        title={`${quote.carrierName} · ${TIER[quote.tier] ?? quote.tier}`}
+        title={`${quote.carrierName} · ${tierName(quote.tier)}`}
         lead="Der Preis unten ist verbindlich für 15 Minuten ab dem Vergleich."
       />
       <div className="mt-8 grid gap-10 sm:grid-cols-[1fr_16rem]">

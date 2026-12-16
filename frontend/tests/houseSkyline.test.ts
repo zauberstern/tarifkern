@@ -1,23 +1,21 @@
 /**
  * Frankfurt's skyline across the Main, built headless and measured: every tower there and
  * named, its windows never brighter than a lit room's, standing beyond the far bank and inside
- * the far plane from every camera pose, drawn in a handful of draw calls, and plain on every
- * quality tier (no transmission, no normal maps).
+ * the far plane from every camera pose, drawn in a handful of draw calls, and plain (no
+ * transmission, no normal maps).
  */
 import { type Box3, type Material, type Mesh, MeshStandardMaterial, type Object3D, Texture, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { ALTBAU } from "../src/kernel/houseLayout";
 import { framing, orbit, VIEW } from "../src/ui/house3d/fit";
-import type { Quality } from "../src/ui/house3d/quality";
+import { RIVER } from "../src/ui/house3d/river";
 import { roomLightParams } from "../src/ui/house3d/roomLight";
 import { buildSkyline, TOWER_WINDOW_GLOW } from "../src/ui/house3d/skyline";
-import buildStreet, { FAR_BANK_Z } from "../src/ui/house3d/street";
+import buildStreet from "../src/ui/house3d/street";
 
 const TOWERS = ["commerzbank", "maintower", "messeturm", "westend", "opernturm", "ezb", "europaturm", "dom"];
-const TIERS: Quality[] = ["high", "medium", "low"];
-
-function skyline(quality: Quality = "high") {
-  const group = buildSkyline(quality);
+function skyline() {
+  const group = buildSkyline();
   group.updateMatrixWorld(true);
   return group;
 }
@@ -91,7 +89,7 @@ describe("The skyline", () => {
     const all = eyes();
     for (const id of TOWERS) {
       const box = (group.getObjectByName(`tower-${id}`) as Object3D).userData.box as Box3;
-      expect(box.max.z, id).toBeLessThan(FAR_BANK_Z);
+      expect(box.max.z, id).toBeLessThan(RIVER.zFar);
       const corners = [box.min, box.max].flatMap((a) =>
         [box.min, box.max].flatMap((b) => [box.min, box.max].map((c) => new Vector3(a.x, b.y, c.z))),
       );
@@ -168,13 +166,11 @@ describe("The skyline", () => {
     expect(freed.size).toBe(maps.size);
   });
 
-  it("uses no transmission and no normalMap on any tier", () => {
-    for (const tier of TIERS) {
-      for (const mesh of meshesOf(skyline(tier))) {
-        for (const m of materialsOf(mesh)) {
-          expect((m as MeshStandardMaterial).normalMap ?? null, `${tier} ${m.name}`).toBeNull();
-          expect((m as { transmission?: number }).transmission ?? 0, `${tier} ${m.name}`).toBe(0);
-        }
+  it("uses no transmission and no normalMap", () => {
+    for (const mesh of meshesOf(group)) {
+      for (const m of materialsOf(mesh)) {
+        expect((m as MeshStandardMaterial).normalMap ?? null, m.name).toBeNull();
+        expect((m as { transmission?: number }).transmission ?? 0, m.name).toBe(0);
       }
     }
   });

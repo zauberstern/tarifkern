@@ -2,7 +2,7 @@ import { formatEuros } from "./format";
 import { PERIL_SHORT, PLACE_DAMAGE } from "./text";
 
 /** Structurally the kernel's Stake; ui does not import the kernel. */
-export type NoteStake = {
+type NoteStake = {
   amountCents: number;
   payoutCents: number | null;
   deductibleCents: number;

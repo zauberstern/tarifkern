@@ -1,7 +1,8 @@
 import { formatCents } from "./format";
 
 /** German wording for the codes the server sends. One place, so the screens agree. */
-export const TIER: Record<string, string> = { basis: "Basis", komfort: "Komfort", premium: "Premium" };
+const TIER: Record<string, string> = { basis: "Basis", komfort: "Komfort", premium: "Premium" };
+export const tierName = (tier: string): string => tierName(tier);
 
 export const LINE: Record<string, string> = {
   hausrat: "Hausrat",
@@ -111,7 +112,7 @@ export const FAILURE: Record<string, string> = {
   CARRIER_UNAVAILABLE: "Der Versicherer war mehrfach nicht erreichbar. Bitte versuchen Sie es später erneut.",
 };
 
-export const PROBLEM: Record<string, string> = {
+const PROBLEM: Record<string, string> = {
   PRICE_DRIFT_DETECTED: "Das Angebot ist nicht mehr gültig. Bitte vergleichen Sie erneut.",
   DOUBLE_INSURANCE_OVERLAP: "Für dieses Risiko besteht im gewählten Zeitraum bereits ein Vertrag (§ 78 VVG).",
   IDEMPOTENCY_CONFLICT: "Dieser Antrag wurde bereits mit anderen Angaben gesendet. Bitte laden Sie die Seite neu.",

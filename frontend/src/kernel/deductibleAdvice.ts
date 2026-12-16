@@ -10,7 +10,7 @@ export type ValuedOption = MenuPrice & {
   badYearCents: number;
 };
 
-export type Simulate = (perils: readonly Peril[], deductiblesCents: readonly number[]) => RetainedLoss[];
+type Simulate = (perils: readonly Peril[], deductiblesCents: readonly number[]) => RetainedLoss[];
 
 /** Values every option on the same simulated years, once as assumed and once stressed. */
 export function valueMenu(simulate: Simulate, perils: readonly Peril[], menu: readonly MenuPrice[]): ValuedOption[] {
