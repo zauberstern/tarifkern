@@ -23,7 +23,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: make arch static audit invariants
+        with:
+          data-key: ${{ secrets.DATA_DEPLOY_KEY }}
+      - run: make arch static audit invariants scripts-test
 
   test:
     runs-on: ubuntu-24.04
@@ -33,6 +35,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          data-key: ${{ secrets.DATA_DEPLOY_KEY }}
       - run: make test gates
 
   mutation:
@@ -43,6 +47,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          data-key: ${{ secrets.DATA_DEPLOY_KEY }}
       - run: make mutation
 
   e2e:
@@ -53,6 +59,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          data-key: ${{ secrets.DATA_DEPLOY_KEY }}
       - name: Chromium system libraries
         working-directory: frontend
         run: pnpm exec playwright install-deps chromium
@@ -86,6 +94,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           stack: "false"
+          data-key: ${{ secrets.DATA_DEPLOY_KEY }}
       - name: WASM kernel and frontend (the image copies frontend/dist)
         run: make wasm && cd frontend && pnpm build
       - name: Image name (GHCR needs lower case)
@@ -121,7 +130,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: seed
-          path: seed  # static/ (catalogue) and out/ (written by make data)
+          path: seed  # static/ (catalogue) and out/ (the data bundle)
           if-no-files-found: error
           retention-days: 7
 

@@ -6,7 +6,7 @@ RK  := cd rust-kernel &&
 # Extra Playwright flags, e.g. `make e2e PLAYWRIGHT_ARGS=--workers=1` on CI runners (no GPU).
 PLAYWRIGHT_ARGS ?=
 
-.PHONY: prod-secrets prod-build prod-up prod-smoke prod-e2e prod-down bootstrap up down arch static test-fast test mutation gates audit invariants wasm e2e verify data seed db-reset spike-ffi
+.PHONY: prod-secrets prod-build prod-up prod-smoke prod-e2e prod-down bootstrap up down arch static test-fast test mutation gates audit invariants scripts-test wasm e2e verify data seed db-reset spike-ffi
 
 bootstrap:            ## one-time setup: deps, plugins, WASM, frontend build
 	scripts/bootstrap.sh
@@ -67,10 +67,13 @@ audit: up             ## known vulnerabilities in PHP, JS (runtime) and Rust dep
 invariants:           ## every invariant in docs/invariants.md names a test that exists
 	cd scripts && uv run pytest -q tests/test_invariants_map.py
 
-verify: arch static test mutation gates audit invariants e2e
+scripts-test:         ## data pipeline unit tests (the checks on staged data run with make data)
+	cd scripts && uv run pytest -q --ignore tests/test_staged_data.py
+
+verify: arch static test mutation gates audit invariants scripts-test e2e
 	@echo "verify: all gates green"
 
-data:                 ## fetch public data, stage it, write seed SQL
+data:                 ## fetch public data, stage it, write seed SQL (then scripts/publish_data.sh for CI)
 	cd scripts && uv run fetch_data.py && uv run seed_pipeline.py && uv run pytest -q
 
 seed: up              ## load the catalogue (seed/static) and public data (seed/out)

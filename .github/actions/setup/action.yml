@@ -1,12 +1,17 @@
 name: setup
 description: >
-  Toolchains, dependencies and public data for one job. With `stack: "true"` it also
-  runs scripts/bootstrap.sh and seeds the dev stack. The caller checks out first.
+  Toolchains, dependencies and the seed data bundle for one job. With `stack: "true"` it
+  also runs scripts/bootstrap.sh and seeds the dev stack. The caller checks out first.
 
 inputs:
   stack:
     description: Start and seed the dev stack ("true"), or only prepare the image build ("false").
     default: "true"
+  data-key:
+    description: >
+      Read-only deploy key of the private data repository (secrets.DATA_DEPLOY_KEY). The
+      bundle there is what `make data` derived locally; scripts/data_bundle.ref pins its commit.
+    required: true
 
 runs:
   using: composite
@@ -43,19 +48,27 @@ runs:
     - shell: bash
       run: echo "$HOME/.cargo-tools/bin" >> "$GITHUB_PATH"
 
-    - name: Public data cache
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+    - name: Data bundle commit
+      id: data
+      shell: bash
+      run: echo "ref=$(cat scripts/data_bundle.ref)" >> "$GITHUB_OUTPUT"
+    - name: Data bundle (seed/out/*.sql, frontend/public/plz.bin)
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
-        path: data
-        key: data-${{ hashFiles('scripts/data_manifest.toml') }}
+        repository: zauberstern/tarifkern-data
+        ref: ${{ steps.data.outputs.ref }}
+        ssh-key: ${{ inputs.data-key }}
+        persist-credentials: false
+        path: .data-bundle
+    - name: Place the data bundle
+      shell: bash
+      run: cp -R .data-bundle/seed .data-bundle/frontend . && rm -rf .data-bundle
 
-    - name: Bootstrap, public data, seeded dev stack
+    - name: Bootstrap and seeded dev stack
       if: inputs.stack == 'true'
       shell: bash
-      run: scripts/bootstrap.sh && make data seed
-    - name: Frontend dependencies and public data
+      run: scripts/bootstrap.sh && make seed
+    - name: Frontend dependencies
       if: inputs.stack != 'true'
       shell: bash
-      run: |
-        (cd frontend && pnpm install --frozen-lockfile)
-        make data
+      run: cd frontend && pnpm install --frozen-lockfile

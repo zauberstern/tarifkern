@@ -106,12 +106,13 @@ mutation ─┼─► image ─► deploy (main only)
 e2e      ─┘
 ```
 
-- The four checks split `make verify` and run in parallel: `static` (`make arch static audit invariants`), `test` (`make test gates`), `mutation` and `e2e`. Each starts the dev stack through `.github/actions/setup`. Runners have no GPU, so the 3D scene renders in software and Playwright runs one worker.
+- The four checks split `make verify` and run in parallel: `static` (`make arch static audit invariants scripts-test`), `test` (`make test gates`), `mutation` and `e2e`. Each starts the dev stack through `.github/actions/setup`. Runners have no GPU, so the 3D scene renders in software and Playwright runs one worker.
 - `image` builds the production image once, with an SBOM and SLSA provenance, and signs the provenance with a keyless Sigstore attestation. Pull requests build it but do not push it. Check a pushed image with `gh attestation verify oci://ghcr.io/zauberstern/tarifkern:main --owner zauberstern`.
 - `deploy` copies the compose file, the edge config, the schema, `ops/` and the seed SQL to the server over SSH, with the server's host key pinned, then runs `ops/deploy.sh` with the image digest. That script starts the new containers, seeds only when the seed changed, runs `ops/smoke.sh` against the live URL and brings the previous image back if any step fails.
+- CI does not download the public data: some sources refuse cloud runners and some replace their files in place. `make data` derives the seed SQL locally, `scripts/publish_data.sh` pushes it to a private data repository, and `scripts/data_bundle.ref` pins the commit every job checks out with a read-only deploy key.
 - Actions are pinned to commit SHAs. Dependabot updates them and the Composer, npm and Cargo dependencies weekly.
 
-The repository holds only the deploy key, the server's host key and two variables (`DEPLOY_HOST`, `PUBLIC_HOST`); the application's secrets are generated on the server and stay there. The server pulls the image with the deploy run's own short-lived token and logs out afterwards, so it holds no registry credential.
+The repository holds only the two deploy keys (server, data bundle), the server's host key and two variables (`DEPLOY_HOST`, `PUBLIC_HOST`); the application's secrets are generated on the server and stay there. The server pulls the image with the deploy run's own short-lived token and logs out afterwards, so it holds no registry credential.
 
 ## What is simulated, and what is not
 
