@@ -10,7 +10,6 @@ use App\Application\Binding\BindPolicy;
 use App\Application\Binding\OutboxProcessor;
 use App\Application\Binding\Settlement;
 use App\Application\Binding\Wallet;
-use App\Application\Shared\Failure;
 use App\Domain\Binding\QuoteTokenCodec;
 use App\Domain\Binding\SigningKeys;
 use App\Domain\Binding\WalletToken;
@@ -114,16 +113,6 @@ final class BindingTest extends DatabaseTestCase
         return $overrides + ['quoteToken' => $this->token(), 'person' => self::PERSON, 'address' => self::ADDRESS, 'startDate' => '2027-02-01'];
     }
 
-    private function refused(string $code, \Closure $act): void
-    {
-        try {
-            $act();
-            self::fail("Expected {$code}.");
-        } catch (Failure $failure) {
-            self::assertSame($code, $failure->errorCode);
-        }
-    }
-
     private function rows(string $table): int
     {
         $statement = $this->pdo()->query("SELECT count(*) FROM {$table}");
@@ -193,7 +182,7 @@ final class BindingTest extends DatabaseTestCase
         ($this->bind)(self::KEY_A, $body, null);
         $other = ($this->bind)(self::KEY_B, $this->body(['address' => ['street' => 'Musterstraße', 'houseNumber' => '77', 'plz' => '60311', 'city' => 'Frankfurt am Main']]), null);
 
-        $this->refused('IDEMPOTENCY_CONFLICT', fn () => ($this->bind)(self::KEY_A, $body, $other->walletToken));
+        self::assertRefused('IDEMPOTENCY_CONFLICT', fn () => ($this->bind)(self::KEY_A, $body, $other->walletToken));
     }
 
     public function testAReplayReportsTheOutcomeOnceTheAttemptIsBound(): void
@@ -212,7 +201,7 @@ final class BindingTest extends DatabaseTestCase
     {
         ($this->bind)(self::KEY_A, $this->body(), null);
 
-        $this->refused('IDEMPOTENCY_CONFLICT', fn () => ($this->bind)(self::KEY_A, $this->body(['startDate' => '2027-03-01']), null));
+        self::assertRefused('IDEMPOTENCY_CONFLICT', fn () => ($this->bind)(self::KEY_A, $this->body(['startDate' => '2027-03-01']), null));
         self::assertSame(1, $this->countAttemptsFor(self::KEY_A));
     }
 
@@ -229,14 +218,14 @@ final class BindingTest extends DatabaseTestCase
         $people = $this->rows('policyholders');
         $token = $this->token();
 
-        $this->refused('PRICE_DRIFT_DETECTED', fn () => ($this->bind)(self::KEY_A, $this->body(['quoteToken' => substr($token, 0, -2).'AA']), null));
-        $this->refused('PRICE_DRIFT_DETECTED', fn () => ($this->bind)(self::KEY_A, $this->body(['quoteToken' => 'nonsense']), null));
-        $this->refused('PRICE_DRIFT_DETECTED', fn () => ($this->bind)(self::KEY_A, $this->body(['quoteToken' => null]), null));
+        self::assertRefused('PRICE_DRIFT_DETECTED', fn () => ($this->bind)(self::KEY_A, $this->body(['quoteToken' => substr($token, 0, -2).'AA']), null));
+        self::assertRefused('PRICE_DRIFT_DETECTED', fn () => ($this->bind)(self::KEY_A, $this->body(['quoteToken' => 'nonsense']), null));
+        self::assertRefused('PRICE_DRIFT_DETECTED', fn () => ($this->bind)(self::KEY_A, $this->body(['quoteToken' => null]), null));
         // Signed by us, but one cent cheaper than the figures give: the catalogue or tax moved since it was issued.
-        $this->refused('PRICE_DRIFT_DETECTED', fn () => ($this->bind)(self::KEY_A, $this->body(['quoteToken' => $this->token(grossOffBy: -1)]), null));
+        self::assertRefused('PRICE_DRIFT_DETECTED', fn () => ($this->bind)(self::KEY_A, $this->body(['quoteToken' => $this->token(grossOffBy: -1)]), null));
 
         $this->clock->advanceMs(15 * 60 * 1000);
-        $this->refused('PRICE_DRIFT_DETECTED', fn () => ($this->bind)(self::KEY_A, $this->body(['quoteToken' => $token]), null));
+        self::assertRefused('PRICE_DRIFT_DETECTED', fn () => ($this->bind)(self::KEY_A, $this->body(['quoteToken' => $token]), null));
 
         self::assertSame($people, $this->rows('policyholders'));
         self::assertSame(0, $this->countAttemptsFor(self::KEY_A), 'a refused request leaves the key free');
@@ -246,15 +235,15 @@ final class BindingTest extends DatabaseTestCase
     {
         $people = $this->rows('policyholders');
 
-        $this->refused('INVALID_IDEMPOTENCY_KEY', fn () => ($this->bind)('not-a-uuid', $this->body(), null));
-        $this->refused('INVALID_IDEMPOTENCY_KEY', fn () => ($this->bind)('', $this->body(), null));
-        $this->refused('INVALID_BINDING_REQUEST', fn () => ($this->bind)(self::KEY_A, $this->body(['person' => ['firstName' => 'Erika']]), null));
-        $this->refused('INVALID_BINDING_REQUEST', fn () => ($this->bind)(self::KEY_A, $this->body(['person' => 'Erika']), null));
-        $this->refused('INVALID_BINDING_REQUEST', fn () => ($this->bind)(self::KEY_A, $this->body(['address' => null]), null));
-        $this->refused('INVALID_BINDING_REQUEST', fn () => ($this->bind)(self::KEY_A, $this->body(['startDate' => '2026-01-01']), null));
-        $this->refused('INVALID_BINDING_REQUEST', fn () => ($this->bind)(self::KEY_A, $this->body(['startDate' => 20270201]), null));
-        $this->refused('INVALID_BINDING_REQUEST', fn () => ($this->bind)(self::KEY_A, $this->body(['discount' => 0.5]), null));
-        $this->refused('ADDRESS_RISK_MISMATCH', fn () => ($this->bind)(self::KEY_A, $this->body(['address' => ['plz' => '10115'] + self::ADDRESS]), null));
+        self::assertRefused('INVALID_IDEMPOTENCY_KEY', fn () => ($this->bind)('not-a-uuid', $this->body(), null));
+        self::assertRefused('INVALID_IDEMPOTENCY_KEY', fn () => ($this->bind)('', $this->body(), null));
+        self::assertRefused('INVALID_BINDING_REQUEST', fn () => ($this->bind)(self::KEY_A, $this->body(['person' => ['firstName' => 'Erika']]), null));
+        self::assertRefused('INVALID_BINDING_REQUEST', fn () => ($this->bind)(self::KEY_A, $this->body(['person' => 'Erika']), null));
+        self::assertRefused('INVALID_BINDING_REQUEST', fn () => ($this->bind)(self::KEY_A, $this->body(['address' => null]), null));
+        self::assertRefused('INVALID_BINDING_REQUEST', fn () => ($this->bind)(self::KEY_A, $this->body(['startDate' => '2026-01-01']), null));
+        self::assertRefused('INVALID_BINDING_REQUEST', fn () => ($this->bind)(self::KEY_A, $this->body(['startDate' => 20270201]), null));
+        self::assertRefused('INVALID_BINDING_REQUEST', fn () => ($this->bind)(self::KEY_A, $this->body(['discount' => 0.5]), null));
+        self::assertRefused('ADDRESS_RISK_MISMATCH', fn () => ($this->bind)(self::KEY_A, $this->body(['address' => ['plz' => '10115'] + self::ADDRESS]), null));
 
         self::assertSame($people, $this->rows('policyholders'));
     }
@@ -294,9 +283,9 @@ final class BindingTest extends DatabaseTestCase
         $wallet = $first->walletToken;
         $otherCarrier = $this->token('elbkiesel-hausrat-basis');
 
-        $this->refused('DOUBLE_INSURANCE_OVERLAP', fn () => ($this->bind)(self::KEY_B, $this->body(['quoteToken' => $otherCarrier, 'startDate' => '2027-06-01']), $wallet));
+        self::assertRefused('DOUBLE_INSURANCE_OVERLAP', fn () => ($this->bind)(self::KEY_B, $this->body(['quoteToken' => $otherCarrier, 'startDate' => '2027-06-01']), $wallet));
         // Same street spelled differently is still the same risk.
-        $this->refused('DOUBLE_INSURANCE_OVERLAP', fn () => ($this->bind)(self::KEY_B, $this->body(['quoteToken' => $otherCarrier, 'address' => ['street' => 'musterstr.'] + self::ADDRESS]), $wallet));
+        self::assertRefused('DOUBLE_INSURANCE_OVERLAP', fn () => ($this->bind)(self::KEY_B, $this->body(['quoteToken' => $otherCarrier, 'address' => ['street' => 'musterstr.'] + self::ADDRESS]), $wallet));
         self::assertSame(0, $this->countAttemptsFor(self::KEY_B));
 
         // From the day the first contract ends, a new one is allowed.
@@ -510,7 +499,7 @@ final class BindingTest extends DatabaseTestCase
         $session = '0198c0de-5e55-7000-8000-000000000002';
         $this->advisory->noteRiskIntake($session, self::hausrat()->canonicalKey(), self::hausrat()->toPayload());
 
-        $this->refused('PRICE_DRIFT_DETECTED', fn () => ($this->bind)(self::KEY_A, $this->body(['advisorySession' => $session, 'quoteToken' => 'x']), null));
+        self::assertRefused('PRICE_DRIFT_DETECTED', fn () => ($this->bind)(self::KEY_A, $this->body(['advisorySession' => $session, 'quoteToken' => 'x']), null));
         $bound = ($this->bind)(self::KEY_B, $this->body(['advisorySession' => 'not-a-session']), null);
 
         self::assertSame('INITIATED', $bound->status, 'a malformed session id only means: no record wanted');

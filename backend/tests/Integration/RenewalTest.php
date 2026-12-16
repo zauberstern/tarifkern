@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Application\Renewal\AuditRenewal;
-use App\Application\Shared\Failure;
 use App\Domain\Rules\UngroundedVerdict;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -42,23 +41,13 @@ final class RenewalTest extends DatabaseTestCase
     {
         $this->pdo()->exec('DELETE FROM public_reference_building_index WHERE year = 2026');
 
-        try {
-            $this->service(AuditRenewal::class)(50_000);
-            self::fail('Expected a refusal.');
-        } catch (Failure $failure) {
-            self::assertSame('NO_BUILDING_INDEX', $failure->errorCode);
-        }
+        self::assertRefused('NO_BUILDING_INDEX', fn () => $this->service(AuditRenewal::class)(50_000));
     }
 
     public function testAPremiumOutOfRangeIsRefused(): void
     {
         foreach ([0, AuditRenewal::MAX_PREMIUM_CENTS + 1, '500', null] as $premium) {
-            try {
-                $this->service(AuditRenewal::class)($premium);
-                self::fail('Expected a refusal.');
-            } catch (Failure $failure) {
-                self::assertSame('INVALID_RENEWAL_REQUEST', $failure->errorCode);
-            }
+            self::assertRefused('INVALID_RENEWAL_REQUEST', fn () => $this->service(AuditRenewal::class)($premium));
         }
     }
 }

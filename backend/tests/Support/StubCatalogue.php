@@ -11,34 +11,23 @@ use App\Domain\Pricing\ProductLine;
 use App\Domain\Pricing\TariffSpec;
 use App\Domain\Shared\Plz;
 
+/**
+ * An empty catalogue that knows one postal code, 60311.
+ */
 final readonly class StubCatalogue implements TariffCatalogue, PlzFactsProvider
 {
-    /**
-     * @param list<TariffSpec> $tariffs
-     * @param list<string>     $knownPlz
-     */
-    public function __construct(private array $tariffs = [], private array $knownPlz = ['60311'])
-    {
-    }
-
     public function forLine(ProductLine $line): array
     {
-        return array_values(array_filter($this->tariffs, static fn (TariffSpec $t): bool => $t->line === $line));
+        return [];
     }
 
     public function byId(string $tariffId): ?TariffSpec
     {
-        foreach ($this->tariffs as $tariff) {
-            if ($tariff->tariffId === $tariffId) {
-                return $tariff;
-            }
-        }
-
         return null;
     }
 
     public function for(Plz $plz): ?PlzFacts
     {
-        return \in_array($plz->value, $this->knownPlz, true) ? new PlzFacts($plz, 2, 3, 323, 176) : null;
+        return '60311' === $plz->value ? new PlzFacts($plz, 2, 3, 323, 176) : null;
     }
 }

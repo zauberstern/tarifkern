@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Application\Advisory\AdvisoryRecord;
-use App\Application\Shared\Failure;
 use App\Domain\Advisory\AdvisoryEventType;
 use App\Infrastructure\Postgres\PgAdvisoryLog;
 use App\Infrastructure\Postgres\PostgresConnection;
@@ -27,16 +26,6 @@ final class AdvisoryRecordTest extends DatabaseTestCase
         parent::setUp();
         $this->searches = new InMemorySearch();
         $this->record = new AdvisoryRecord(new PgAdvisoryLog($this->service(PostgresConnection::class)), $this->searches, new FixedClock());
-    }
-
-    private function refused(string $code, \Closure $act): void
-    {
-        try {
-            $act();
-            self::fail("Expected {$code}.");
-        } catch (Failure $failure) {
-            self::assertSame($code, $failure->errorCode);
-        }
     }
 
     public function testReportedStepsFormAChainThatReadsBackUnbrokenFromTheDatabase(): void
@@ -91,21 +80,21 @@ final class AdvisoryRecordTest extends DatabaseTestCase
     {
         $this->searches->append(self::SEARCH, 'quote', ['tariffId' => 'a', 'grossCents' => 100]);
 
-        $this->refused('INVALID_ADVISORY_EVENT', fn () => $this->record->report(self::SESSION, 'QUOTES_PRESENTED', ['searchId' => self::SEARCH]));
-        $this->refused('INVALID_ADVISORY_EVENT', fn () => $this->record->report(self::SESSION, 'QUOTES_PRESENTED', ['searchId' => 'nope']));
-        $this->refused('INVALID_ADVISORY_EVENT', fn () => $this->record->report(self::SESSION, 'QUOTES_PRESENTED', []));
+        self::assertRefused('INVALID_ADVISORY_EVENT', fn () => $this->record->report(self::SESSION, 'QUOTES_PRESENTED', ['searchId' => self::SEARCH]));
+        self::assertRefused('INVALID_ADVISORY_EVENT', fn () => $this->record->report(self::SESSION, 'QUOTES_PRESENTED', ['searchId' => 'nope']));
+        self::assertRefused('INVALID_ADVISORY_EVENT', fn () => $this->record->report(self::SESSION, 'QUOTES_PRESENTED', []));
     }
 
     public function testABrowserCannotReportServerSideStepsOrUnknownTypesOrFreeText(): void
     {
-        $this->refused('INVALID_ADVISORY_EVENT', fn () => $this->record->report(self::SESSION, 'BIND_DECISION', ['attemptId' => '0198c0de-0000-7000-8000-00000000000a', 'tariffId' => 't', 'grossCents' => 1, 'quoteTokenHash' => self::SEARCH]));
-        $this->refused('INVALID_ADVISORY_EVENT', fn () => $this->record->report(self::SESSION, 'RISK_INTAKE', []));
-        $this->refused('INVALID_ADVISORY_EVENT', fn () => $this->record->report(self::SESSION, 'SOMETHING_ELSE', []));
-        $this->refused('INVALID_ADVISORY_EVENT', fn () => $this->record->report('not-a-session', 'TRAP_WARNING_SHOWN', ['tariffId' => 't', 'code' => 'C']));
-        $this->refused('INVALID_ADVISORY_EVENT', fn () => $this->record->report(self::SESSION, 'TRAP_WARNING_SHOWN', ['tariffId' => 't', 'code' => 'Erika Mustermann, Musterstraße 5']));
+        self::assertRefused('INVALID_ADVISORY_EVENT', fn () => $this->record->report(self::SESSION, 'BIND_DECISION', ['attemptId' => '0198c0de-0000-7000-8000-00000000000a', 'tariffId' => 't', 'grossCents' => 1, 'quoteTokenHash' => self::SEARCH]));
+        self::assertRefused('INVALID_ADVISORY_EVENT', fn () => $this->record->report(self::SESSION, 'RISK_INTAKE', []));
+        self::assertRefused('INVALID_ADVISORY_EVENT', fn () => $this->record->report(self::SESSION, 'SOMETHING_ELSE', []));
+        self::assertRefused('INVALID_ADVISORY_EVENT', fn () => $this->record->report('not-a-session', 'TRAP_WARNING_SHOWN', ['tariffId' => 't', 'code' => 'C']));
+        self::assertRefused('INVALID_ADVISORY_EVENT', fn () => $this->record->report(self::SESSION, 'TRAP_WARNING_SHOWN', ['tariffId' => 't', 'code' => 'Erika Mustermann, Musterstraße 5']));
 
-        $this->refused('UNKNOWN_ADVISORY_SESSION', fn () => $this->record->receipt(self::SESSION));
-        $this->refused('UNKNOWN_ADVISORY_SESSION', fn () => $this->record->receipt('not-a-session'));
+        self::assertRefused('UNKNOWN_ADVISORY_SESSION', fn () => $this->record->receipt(self::SESSION));
+        self::assertRefused('UNKNOWN_ADVISORY_SESSION', fn () => $this->record->receipt('not-a-session'));
     }
 
     public function testASessionHoldsAtMostTwoHundredEvents(): void
@@ -114,7 +103,7 @@ final class AdvisoryRecordTest extends DatabaseTestCase
             $this->record->report(self::SESSION, 'TRAP_WARNING_SHOWN', ['tariffId' => 't', 'code' => 'C'.$i]);
         }
 
-        $this->refused('ADVISORY_SESSION_FULL', fn () => $this->record->report(self::SESSION, 'TRAP_WARNING_SHOWN', ['tariffId' => 't', 'code' => 'ONE_MORE']));
+        self::assertRefused('ADVISORY_SESSION_FULL', fn () => $this->record->report(self::SESSION, 'TRAP_WARNING_SHOWN', ['tariffId' => 't', 'code' => 'ONE_MORE']));
         self::assertNull($this->record->receipt(self::SESSION)['brokenAt']);
         self::assertCount(200, $this->record->receipt(self::SESSION)['events']);
     }

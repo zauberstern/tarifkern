@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Application\Shared\Failure;
 use App\Infrastructure\Postgres\PostgresConnection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
@@ -32,6 +33,16 @@ abstract class DatabaseTestCase extends KernelTestCase
         self::assertInstanceOf(PostgresConnection::class, $connection);
 
         return $connection->pdo();
+    }
+
+    protected static function assertRefused(string $errorCode, \Closure $act): void
+    {
+        try {
+            $act();
+            self::fail("Expected {$errorCode}.");
+        } catch (Failure $failure) {
+            self::assertSame($errorCode, $failure->errorCode);
+        }
     }
 
     /**

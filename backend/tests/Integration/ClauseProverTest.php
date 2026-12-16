@@ -7,7 +7,6 @@ namespace App\Tests\Integration;
 use App\Application\Clauses\AssessClaim;
 use App\Application\Clauses\ClauseLibrary;
 use App\Application\Clauses\SearchClauses;
-use App\Application\Shared\Failure;
 use App\Domain\Pricing\ProductLine;
 use App\Infrastructure\Postgres\PgClauseLibrary;
 use App\Infrastructure\Postgres\PgTariffCatalogue;
@@ -155,12 +154,10 @@ final class ClauseProverTest extends DatabaseTestCase
 
     public function testATariffWithoutRulesGetsNoVerdict(): void
     {
-        try {
-            $this->assess()('nordlicht-privathaftpflicht-basis', ['peril' => 'brand', 'amountCents' => 1, 'sumInsuredCents' => 1, 'livingAreaSqm' => 1, 'deductibleCents' => 0]);
-            self::fail('Expected a refusal.');
-        } catch (Failure $failure) {
-            self::assertSame('NO_RULES_FOR_TARIFF', $failure->errorCode);
-        }
+        self::assertRefused(
+            'NO_RULES_FOR_TARIFF',
+            fn () => $this->assess()('nordlicht-privathaftpflicht-basis', ['peril' => 'brand', 'amountCents' => 1, 'sumInsuredCents' => 1, 'livingAreaSqm' => 1, 'deductibleCents' => 0]),
+        );
     }
 
     public function testRecallAtTenOnTheGermanQuestionSet(): void

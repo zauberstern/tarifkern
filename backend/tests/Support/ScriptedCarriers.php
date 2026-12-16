@@ -16,10 +16,7 @@ final class ScriptedCarriers implements CarrierBinder
     public array $bound = [];
     /** @var list<string> */
     public array $cancelled = [];
-
-    public function __construct(public int $failuresLeft = 0)
-    {
-    }
+    public int $failuresLeft = 0;
 
     public function bind(string $carrierCode, string $attemptId, string $tariffId): string
     {

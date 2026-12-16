@@ -114,12 +114,7 @@ final class AssessScenariosTest extends DatabaseTestCase
     #[DataProvider('refused')]
     public function testABatchThatCannotBeAnsweredWholeIsRefused(array $input, string $code): void
     {
-        try {
-            $this->scenarios()($input);
-            self::fail('expected a refusal');
-        } catch (Failure $failure) {
-            self::assertSame($code, $failure->errorCode);
-        }
+        self::assertRefused($code, fn () => $this->scenarios()($input));
     }
 
     private function scenarios(): AssessScenarios

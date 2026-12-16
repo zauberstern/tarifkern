@@ -10,9 +10,9 @@ final class FixedClock implements ClockPort
 {
     private \DateTimeImmutable $now;
 
-    public function __construct(string $at = '2027-01-15T10:00:00+00:00')
+    public function __construct()
     {
-        $this->now = new \DateTimeImmutable($at);
+        $this->now = new \DateTimeImmutable('2027-01-15T10:00:00+00:00');
     }
 
     public function now(): \DateTimeImmutable
