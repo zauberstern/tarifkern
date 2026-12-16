@@ -23,6 +23,12 @@
 		}
 	}
 
+	# No API call needs more than a few kilobytes; anything over 1 MB is refused (413)
+	# before it reaches PHP.
+	request_body /api/* {
+		max_size 1MB
+	}
+
 	handle {
 		# The app compresses text itself; this catches what it leaves as is: the house
 		# model (GLB, about 10:1), the sky (HDR), plz.bin. Images are compressed already.

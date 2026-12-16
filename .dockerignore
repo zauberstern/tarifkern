@@ -16,3 +16,6 @@ scripts
 seed
 *.log
 .env.local
+.env*
+.deployed*
+.deploy.lock

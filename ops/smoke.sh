@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The live check after every deploy (ops/deploy.sh), also run by hand. Exit 0 only if:
-# the API is alive; the page carries its Content-Security-Policy; the house model loads;
+# the API is alive over HTTPS within 90 s (a first deploy waits for its certificate; every
+# later check has 10 s); the page carries its Content-Security-Policy; the house model loads;
 # the Mercure hub opens a stream through the edge at once; and a quote search for
 # 60311 (the README walkthrough's household) reaches quote_complete with at least one
 # quote within 10 s.
@@ -22,8 +23,14 @@ jar="$work/cookies"
 fail() { echo "smoke: FAIL $*" >&2; exit 1; }
 ok() { echo "smoke: ok   $*"; }
 
-status=$(curl "${curl_opts[@]}" -o /dev/null -w '%{http_code}' "$origin/api/v1/health/live") || status=000
-[ "$status" = 200 ] || fail "GET /api/v1/health/live answered $status"
+# On a first deploy the edge asks Let's Encrypt for the certificate only once it has
+# started: until it arrives, the TLS handshake fails. Ask again for up to 90 s.
+tls_wait=${SMOKE_TLS_WAIT:-90}
+deadline=$((SECONDS + tls_wait))
+until status=$(curl "${curl_opts[@]}" -o /dev/null -w '%{http_code}' "$origin/api/v1/health/live" 2>/dev/null) && [ "$status" = 200 ]; do
+  [ "$SECONDS" -lt "$deadline" ] || fail "GET /api/v1/health/live answered ${status:-000} for ${tls_wait} s"
+  sleep 3
+done
 ok "GET /api/v1/health/live 200"
 
 status=$(curl "${curl_opts[@]}" -D "$work/home.headers" -o /dev/null -w '%{http_code}' "$origin/") || status=000

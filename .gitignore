@@ -15,5 +15,7 @@ __pycache__/
 .env.prod
 # ops/deploy.sh: the image ref that is serving
 .deployed
+.deployed.tmp
 backend/.deptrac.cache
 frontend/tsconfig.tsbuildinfo
+.deploy.lock

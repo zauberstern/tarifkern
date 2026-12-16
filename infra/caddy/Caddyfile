@@ -15,7 +15,7 @@
 	encode zstd gzip
 
 	# Everything is same-origin: the bundle, the WASM kernel and its worker, the API and the hub.
-	# 'wasm-unsafe-eval' lets the kernel compile; nothing may run inline. HSTS belongs to the TLS edge in front (Caddyfile.edge).
+	# 'wasm-unsafe-eval' lets the kernel compile; nothing may run inline. HSTS belongs to the TLS edge in front (edge/Caddyfile).
 	header {
 		Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 		X-Content-Type-Options "nosniff"
