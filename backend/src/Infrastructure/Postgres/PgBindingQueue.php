@@ -71,7 +71,7 @@ final readonly class PgBindingQueue implements BindingQueue
                         ['attempt' => $attemptId],
                     ))[0] ?? null;
                 if (null === $attempt) {
-                    $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED', ".self::FORGET_VISITOR." WHERE outbox_id = :id", ['id' => $outboxId]);
+                    $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED', ".self::FORGET_VISITOR.' WHERE outbox_id = :id', ['id' => $outboxId]);
                     continue;
                 }
 
@@ -149,7 +149,7 @@ final readonly class PgBindingQueue implements BindingQueue
                     'now' => $now->format(self::TIME),
                 ],
             );
-            $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED', ".self::FORGET_VISITOR." WHERE outbox_id = :id", ['id' => $work->outboxId]);
+            $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED', ".self::FORGET_VISITOR.' WHERE outbox_id = :id', ['id' => $work->outboxId]);
 
             return $settlement;
         });
@@ -186,6 +186,6 @@ final readonly class PgBindingQueue implements BindingQueue
 
     public function done(ClaimedWork $work): void
     {
-        $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED', ".self::FORGET_VISITOR." WHERE outbox_id = :id", ['id' => $work->outboxId]);
+        $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED', ".self::FORGET_VISITOR.' WHERE outbox_id = :id', ['id' => $work->outboxId]);
     }
 }
