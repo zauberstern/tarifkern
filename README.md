@@ -91,7 +91,27 @@ Reproduce: `make prod-up`, then `ops/k6/run.sh` (k6 1.4.2 runs in Docker; the st
 
 `make prod-secrets` writes random secrets to `.env.prod` (gitignored); `make prod-up` builds and starts the stack on :8090; `make prod-e2e` runs the browser suite against it. The image has no dev dependencies, pcov, FFI or Composer. It runs as an unprivileged user with a read-only root filesystem and takes every secret from the environment, so a missing secret stops it instead of falling back to a default. Behind TLS, set `MERCURE_COOKIE_NAME=__Secure-mercure_access_token` and add HSTS at the proxy.
 
-A CI workflow is in `.github/workflows/verify.yml`. It runs once the repository has a GitHub remote.
+## Pipeline
+
+[![pipeline](https://github.com/zauberstern/tarifkern/actions/workflows/pipeline.yml/badge.svg)](https://github.com/zauberstern/tarifkern/actions/workflows/pipeline.yml)
+
+Live: https://89-167-59-30.sslip.io (one Hetzner VM, Docker Compose behind a Caddy TLS edge).
+
+`.github/workflows/pipeline.yml` runs on every push to `main` and every pull request:
+
+```
+static   ─┐
+test     ─┤
+mutation ─┼─► image ─► deploy (main only)
+e2e      ─┘
+```
+
+- The four checks split `make verify` and run in parallel: `static` (`make arch static audit invariants`), `test` (`make test gates`), `mutation` and `e2e`. Each starts the dev stack through `.github/actions/setup`. Runners have no GPU, so the 3D scene renders in software and Playwright runs one worker.
+- `image` builds the production image once, with an SBOM and SLSA provenance, and signs the provenance with a keyless Sigstore attestation. Pull requests build it but do not push it. Check a pushed image with `gh attestation verify oci://ghcr.io/zauberstern/tarifkern:main --owner zauberstern`.
+- `deploy` copies the compose file, the edge config, the schema, `ops/` and the seed SQL to the server over SSH, with the server's host key pinned, then runs `ops/deploy.sh` with the image digest. That script starts the new containers, seeds only when the seed changed, runs `ops/smoke.sh` against the live URL and brings the previous image back if any step fails.
+- Actions are pinned to commit SHAs. Dependabot updates them and the Composer, npm and Cargo dependencies weekly.
+
+The repository holds only the deploy key, the server's host key and two variables (`DEPLOY_HOST`, `PUBLIC_HOST`); the application's secrets are generated on the server and stay there. The server pulls the image without registry credentials, so the GHCR package `zauberstern/tarifkern` is set to public once, in its package settings, after the first push.
 
 ## What is simulated, and what is not
 

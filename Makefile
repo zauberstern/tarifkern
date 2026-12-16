@@ -3,6 +3,8 @@ DC  := docker compose
 APP := $(DC) exec -T app
 FE  := cd frontend &&
 RK  := cd rust-kernel &&
+# Extra Playwright flags, e.g. `make e2e PLAYWRIGHT_ARGS=--workers=1` on CI runners (no GPU).
+PLAYWRIGHT_ARGS ?=
 
 .PHONY: prod-secrets prod-build prod-up prod-e2e prod-down bootstrap up down arch static test-fast test mutation gates audit invariants wasm e2e verify data seed db-reset spike-ffi
 
@@ -55,7 +57,7 @@ e2e: wasm up          ## build the frontend and drive it in a browser
 	@$(DC) up -d --wait >/dev/null 2>&1
 	$(FE) pnpm exec vite build
 	$(FE) node scripts/bundle-budget.mjs
-	$(FE) pnpm exec playwright test
+	$(FE) pnpm exec playwright test $(PLAYWRIGHT_ARGS)
 
 audit: up             ## known vulnerabilities in PHP, JS (runtime) and Rust dependencies
 	$(APP) composer audit --no-interaction
