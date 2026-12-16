@@ -8,6 +8,7 @@ use App\Application\Chaos\ChaosProfile;
 use App\Application\QuoteSearch\RunQuoteSearch;
 use App\Application\QuoteSearch\StartQuoteSearch;
 use App\Application\Shared\Failure;
+use App\Application\Shared\FailureKind;
 use App\Tests\Support\InMemorySearch;
 use App\Tests\Support\StubCatalogue;
 use App\Tests\Unit\Domain\Pricing\Sample;
@@ -23,7 +24,7 @@ final class StartQuoteSearchTest extends TestCase
     protected function setUp(): void
     {
         $this->search = new InMemorySearch();
-        $this->start = new StartQuoteSearch(new StubCatalogue(), $this->search, $this->search, $this->search);
+        $this->start = new StartQuoteSearch(new StubCatalogue(), $this->search, $this->search, $this->search, $this->search);
     }
 
     public function testAFirstSearchDispatchesOneFanOut(): void
@@ -138,5 +139,25 @@ final class StartQuoteSearchTest extends TestCase
         self::assertSame($first->searchId, $message->searchId);
         self::assertSame(['nordlicht' => 'flaky'], $message->chaos);
         self::assertCount(1, $this->search->log[$id], 'the shared result was touched');
+    }
+
+    public function testAChaoticSearchTakesASlotAndOneOverTheCapIsRefusedAsBusy(): void
+    {
+        $chaos = ChaosProfile::of(['nordlicht' => 'slow']);
+        $first = ($this->start)(Sample::hausratRisk()->toPayload(), $chaos);
+        $second = ($this->start)(Sample::hausratRisk()->toPayload(), $chaos);
+        self::assertSame([$first->searchId => true, $second->searchId => true], $this->search->chaoticSlots);
+
+        try {
+            ($this->start)(Sample::hausratRisk()->toPayload(), $chaos);
+            self::fail('A third chaotic search ran beside two others.');
+        } catch (Failure $failure) {
+            self::assertSame(['CHAOS_BUSY', FailureKind::Busy], [$failure->errorCode, $failure->kind]);
+        }
+        self::assertCount(2, $this->search->dispatched);
+
+        self::assertFalse(($this->start)(Sample::hausratRisk()->toPayload(), ChaosProfile::none())->complete, 'a clean search was turned away');
+        self::assertCount(3, $this->search->dispatched);
+        self::assertCount(2, $this->search->chaoticSlots, 'a clean search took a chaotic slot');
     }
 }

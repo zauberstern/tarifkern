@@ -20,3 +20,11 @@ framework:
             interval: '1 minute'
             storage_service: App\Infrastructure\Valkey\ValkeyRateLimitStorage
             lock_factory: null
+        # Searches with fault switches on, on top of api_search: each holds a consumer and its
+        # slow carriers for the whole 2.5 s budget (see also ValkeyChaoticSearchSlots).
+        api_chaos_search:
+            policy: sliding_window
+            limit: 6
+            interval: '1 minute'
+            storage_service: App\Infrastructure\Valkey\ValkeyRateLimitStorage
+            lock_factory: null

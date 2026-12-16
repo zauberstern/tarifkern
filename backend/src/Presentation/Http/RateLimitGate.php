@@ -14,7 +14,9 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  * Every API call that changes something is limited per client address
  * (sliding window, config/packages/rate_limiter.yaml): binds and erasure
  * tightest, searches and chaos switches next, the rest (advisory events,
- * clause verdicts) loosest. Reads are free. Behind the TLS edge the client
+ * clause verdicts) loosest. A search with the caller's fault switches on
+ * also counts against a much tighter budget of its own: it holds carrier
+ * threads for the whole time budget. Reads are free. Behind the TLS edge the client
  * address is the forwarded one (framework.trusted_proxies).
  *
  * RATE_LIMIT_EXEMPT lists address ranges that are never limited: everything
@@ -31,6 +33,8 @@ final readonly class RateLimitGate
         private RateLimiterFactoryInterface $bindLimiter,
         private RateLimiterFactoryInterface $searchLimiter,
         private RateLimiterFactoryInterface $writeLimiter,
+        private RateLimiterFactoryInterface $chaosSearchLimiter,
+        private VisitorChaos $chaos,
         #[\SensitiveParameter] private string $keySecret,
         string $exempt,
     ) {
@@ -50,16 +54,22 @@ final readonly class RateLimitGate
             return;
         }
 
-        $limiter = match (true) {
-            '/api/v1/bindings' === $path, '/api/v1/wallet/person' === $path => $this->bindLimiter,
-            '/api/v1/quotes/searches' === $path, str_starts_with($path, '/api/v1/chaos/') => $this->searchLimiter,
-            default => $this->writeLimiter,
+        $limiters = match (true) {
+            '/api/v1/bindings' === $path, '/api/v1/wallet/person' === $path => [$this->bindLimiter],
+            '/api/v1/quotes/searches' === $path => $this->chaos->profileOf($request)->isEmpty()
+                ? [$this->searchLimiter]
+                : [$this->searchLimiter, $this->chaosSearchLimiter],
+            str_starts_with($path, '/api/v1/chaos/') => [$this->searchLimiter],
+            default => [$this->writeLimiter],
         };
         // Personal data stays out of Valkey keys: the address is only ever stored as a keyed hash.
-        $limit = $limiter->create(hash_hmac('sha256', $client, $this->keySecret))->consume();
-        if (!$limit->isAccepted()) {
-            $wait = max(1, $limit->getRetryAfter()->getTimestamp() - time());
-            throw new TooManyRequestsHttpException($wait, "Too many requests from this address; try again in {$wait} s.");
+        $key = hash_hmac('sha256', $client, $this->keySecret);
+        foreach ($limiters as $limiter) {
+            $limit = $limiter->create($key)->consume();
+            if (!$limit->isAccepted()) {
+                $wait = max(1, $limit->getRetryAfter()->getTimestamp() - time());
+                throw new TooManyRequestsHttpException($wait, "Too many requests from this address; try again in {$wait} s.");
+            }
         }
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Application\Chaos\ChaosSwitchboard;
+use App\Infrastructure\Valkey\ValkeyConnection;
 use App\Presentation\Http\VisitorChaos;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -28,6 +30,8 @@ final class RateLimitTest extends KernelTestCase
 
     /** @var array<string, array{mixed, mixed}> */
     private array $saved = [];
+    /** @var list<string> */
+    private array $visitors = [];
 
     protected function setUp(): void
     {
@@ -40,6 +44,11 @@ final class RateLimitTest extends KernelTestCase
 
     protected function tearDown(): void
     {
+        $valkey = self::getContainer()->get(ValkeyConnection::class);
+        self::assertInstanceOf(ValkeyConnection::class, $valkey);
+        foreach ($this->visitors as $visitor) {
+            $valkey->client()->del('chaos:visitor:'.$visitor);
+        }
         parent::tearDown();
         foreach ($this->saved as $name => [$env, $server]) {
             if (null === $env) {
@@ -101,6 +110,24 @@ final class RateLimitTest extends KernelTestCase
         self::assertSame(429, $this->send('PUT', '/api/v1/chaos/nordlicht', $client, '{"mode":"slow"}')->getStatusCode());
     }
 
+    public function testSearchesWithFaultSwitchesOnHaveATighterLimitOfTheirOwn(): void
+    {
+        $client = self::freshAddress();
+        $tinkerer = $this->visitorWith(['nordlicht' => 'slow']);
+        for ($i = 1; $i <= 6; ++$i) {
+            self::assertSame(422, $this->invalidSearch($client, visitor: $tinkerer)->getStatusCode(), "chaotic search {$i} was refused");
+        }
+
+        $refused = $this->invalidSearch($client, visitor: $tinkerer);
+
+        self::assertSame(429, $refused->getStatusCode());
+        $problem = json_decode((string) $refused->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($problem);
+        self::assertSame('RATE_LIMITED', $problem['errorCode']);
+        self::assertGreaterThan(0, (int) $refused->headers->get('Retry-After'));
+        self::assertSame(422, $this->invalidSearch($client)->getStatusCode(), 'searches without switches keep their own budget');
+    }
+
     public function testReadsAreNotLimited(): void
     {
         $client = self::freshAddress();
@@ -148,12 +175,30 @@ final class RateLimitTest extends KernelTestCase
         self::assertFalse(self::visitorCookie($forged)->isSecure(), 'a client outside the edge cannot claim HTTPS');
     }
 
-    private function invalidSearch(string $remote, ?string $forwardedFor = null): Response
+    private function invalidSearch(string $remote, ?string $forwardedFor = null, ?string $visitor = null): Response
     {
-        return $this->send('POST', '/api/v1/quotes/searches', $remote, '{"line":"hausrat","plz":"abc"}', $forwardedFor);
+        return $this->send('POST', '/api/v1/quotes/searches', $remote, '{"line":"hausrat","plz":"abc"}', $forwardedFor, visitor: $visitor);
     }
 
-    private function send(string $method, string $uri, string $remote, string $body = '{}', ?string $forwardedFor = null, ?string $forwardedProto = null): Response
+    /**
+     * A chaos visitor with these switches on, set directly (a PUT would spend the search budget).
+     *
+     * @param array<string, string> $modes
+     */
+    private function visitorWith(array $modes): string
+    {
+        $visitor = bin2hex(random_bytes(16));
+        $this->visitors[] = $visitor;
+        $switchboard = self::getContainer()->get(ChaosSwitchboard::class);
+        self::assertInstanceOf(ChaosSwitchboard::class, $switchboard);
+        foreach ($modes as $carrier => $mode) {
+            $switchboard->set($visitor, $carrier, $mode);
+        }
+
+        return $visitor;
+    }
+
+    private function send(string $method, string $uri, string $remote, string $body = '{}', ?string $forwardedFor = null, ?string $forwardedProto = null, ?string $visitor = null): Response
     {
         $server = ['CONTENT_TYPE' => 'application/json', 'REMOTE_ADDR' => $remote];
         if (null !== $forwardedFor) {
@@ -162,7 +207,8 @@ final class RateLimitTest extends KernelTestCase
         if (null !== $forwardedProto) {
             $server['HTTP_X_FORWARDED_PROTO'] = $forwardedProto;
         }
-        $response = self::$kernel?->handle(Request::create('http://localhost'.$uri, $method, server: $server, content: $body));
+        $cookies = null === $visitor ? [] : [VisitorChaos::COOKIE => $visitor];
+        $response = self::$kernel?->handle(Request::create('http://localhost'.$uri, $method, cookies: $cookies, server: $server, content: $body));
         self::assertInstanceOf(Response::class, $response);
 
         return $response;

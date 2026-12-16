@@ -74,7 +74,7 @@ final class RunQuoteSearchHandlerTest extends TestCase
         };
         $catalogue = new StubCatalogue();
 
-        (new RunQuoteSearchHandler($catalogue, $catalogue, $gateway, $this->search, $this->search, $this->search, self::tokens(), new FixedClock()))(
+        (new RunQuoteSearchHandler($catalogue, $catalogue, $gateway, $this->search, $this->search, $this->search, self::tokens(), new FixedClock(), $this->search))(
             new RunQuoteSearch(self::ID, Sample::hausratRisk()->toPayload(), $this->token, $chaos),
         );
     }
@@ -215,11 +215,36 @@ final class RunQuoteSearchHandlerTest extends TestCase
             }
         };
         try {
-            (new RunQuoteSearchHandler($catalogue, $catalogue, $failing, $this->search, $this->search, $this->search, self::tokens(), new FixedClock()))(new RunQuoteSearch(self::ID, Sample::hausratRisk()->toPayload(), $token));
+            (new RunQuoteSearchHandler($catalogue, $catalogue, $failing, $this->search, $this->search, $this->search, self::tokens(), new FixedClock(), $this->search))(new RunQuoteSearch(self::ID, Sample::hausratRisk()->toPayload(), $token));
             self::fail('Expected the failure to surface.');
         } catch (\RuntimeException) {
             self::assertArrayNotHasKey(self::ID, $this->search->locks);
         }
+    }
+
+    public function testAChaoticSearchGivesItsSlotBackWhenItEndsAndACleanOneLeavesTheSlotsAlone(): void
+    {
+        $this->search->take(self::ID);
+        $this->search->take('someone-else');
+
+        $this->search([[new CarrierFailed('nordlicht', Degradation::TimedOut)]], ['nordlicht' => 'slow']);
+        self::assertSame(['someone-else' => true], $this->search->chaoticSlots);
+
+        $this->search->take(self::ID);
+        $this->token = (string) $this->search->acquire(self::ID);
+        $this->search([]);
+        self::assertArrayHasKey(self::ID, $this->search->chaoticSlots, 'a clean run freed a slot it never took');
+    }
+
+    public function testAChaoticRunWhoseLockWasTakenOverStillGivesItsSlotBack(): void
+    {
+        $this->search->take(self::ID);
+        $this->search->release(self::ID, $this->token);
+        $this->search->acquire(self::ID);
+
+        $this->search([], ['nordlicht' => 'slow']);
+
+        self::assertSame([], $this->search->chaoticSlots);
     }
 
     public function testARunWhoseLockWasTakenOverDoesNothingAndLeavesTheNewHolderAlone(): void

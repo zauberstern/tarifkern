@@ -7,6 +7,7 @@ namespace App\Application\QuoteSearch;
 use App\Application\Catalogue\PlzFactsProvider;
 use App\Application\Catalogue\TariffCatalogue;
 use App\Application\Chaos\ChaosProfile;
+use App\Application\Chaos\ChaoticSearchSlots;
 use App\Application\Shared\EventPublisher;
 use App\Domain\Advisory\Dominance;
 use App\Domain\Advisory\ParetoSkylineRanker;
@@ -32,19 +33,28 @@ final readonly class RunQuoteSearchHandler
         private SearchLock $lock,
         private QuoteTokenCodec $tokens,
         private ClockPort $clock,
+        private ChaoticSearchSlots $chaoticSlots,
     ) {
     }
 
     public function __invoke(RunQuoteSearch $command): void
     {
-        if (!$this->lock->confirm($command->searchId, $command->lockToken)) {
-            // Waited in the queue past the lock's life; a newer request has started this search over.
-            return;
-        }
+        $chaos = ChaosProfile::of($command->chaos);
         try {
-            $this->run($command->searchId, RiskProfile::fromPayload($command->risk), ChaosProfile::of($command->chaos));
+            if (!$this->lock->confirm($command->searchId, $command->lockToken)) {
+                // Waited in the queue past the lock's life; a newer request has started this search over.
+                return;
+            }
+            try {
+                $this->run($command->searchId, RiskProfile::fromPayload($command->risk), $chaos);
+            } finally {
+                $this->lock->release($command->searchId, $command->lockToken);
+            }
         } finally {
-            $this->lock->release($command->searchId, $command->lockToken);
+            // A chaotic search gives its slot back however it ended (StartQuoteSearch took it).
+            if (!$chaos->isEmpty()) {
+                $this->chaoticSlots->free($command->searchId);
+            }
         }
     }
 

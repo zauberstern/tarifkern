@@ -6,6 +6,7 @@ namespace App\Tests\Integration;
 
 use App\Application\Catalogue\PlzFactsProvider;
 use App\Application\Chaos\ChaosSwitchboard;
+use App\Application\Chaos\ChaoticSearchSlots;
 use App\Application\QuoteSearch\QuoteEventLog;
 use App\Application\QuoteSearch\RunQuoteSearch;
 use App\Application\QuoteSearch\RunQuoteSearchHandler;
@@ -185,7 +186,7 @@ final class ChaosPerVisitorTest extends KernelTestCase
                 ($this->handler)($message);
             }
         };
-        $start = new StartQuoteSearch($this->service(PlzFactsProvider::class), $this->log(), $this->service(SearchLock::class), $bus);
+        $start = new StartQuoteSearch($this->service(PlzFactsProvider::class), $this->log(), $this->service(SearchLock::class), $bus, $this->service(ChaoticSearchSlots::class));
 
         $started = $start($risk->toPayload(), $this->service(VisitorChaos::class)->profileOf($request));
         self::assertTrue(SearchEvents::isComplete($this->log()->read($started->searchId)));

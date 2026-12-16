@@ -18,6 +18,8 @@ use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
  */
 final readonly class ProblemResponder
 {
+    private const string BUSY_RETRY_SECONDS = '3';
+
     #[AsEventListener]
     public function onException(ExceptionEvent $event): void
     {
@@ -29,6 +31,7 @@ final readonly class ProblemResponder
                     FailureKind::Invalid => 422,
                     FailureKind::Conflict => 409,
                     FailureKind::NotFound => 404,
+                    FailureKind::Busy => 429,
                 },
                 $error->errorCode,
                 $error->getMessage(),
@@ -46,7 +49,12 @@ final readonly class ProblemResponder
             ['type' => 'about:blank', 'title' => $code, 'status' => $status, 'errorCode' => $code, 'detail' => $detail],
             $status,
             // Retry-After of a 429, Allow of a 405: the exception's own headers still go out.
-            ['Content-Type' => 'application/problem+json'] + ($error instanceof HttpExceptionInterface ? $error->getHeaders() : []),
+            ['Content-Type' => 'application/problem+json'] + match (true) {
+                $error instanceof HttpExceptionInterface => $error->getHeaders(),
+                // Busy lasts about as long as one search's carrier time budget.
+                $error instanceof Failure && FailureKind::Busy === $error->kind => ['Retry-After' => self::BUSY_RETRY_SECONDS],
+                default => [],
+            },
         ));
     }
 }

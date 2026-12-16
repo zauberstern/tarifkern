@@ -9,4 +9,5 @@ enum FailureKind
     case Invalid;
     case Conflict;
     case NotFound;
+    case Busy;
 }

@@ -63,5 +63,6 @@ services:
             $bindLimiter: '@limiter.api_bind'
             $searchLimiter: '@limiter.api_search'
             $writeLimiter: '@limiter.api_write'
+            $chaosSearchLimiter: '@limiter.api_chaos_search'
             $keySecret: '%env(APP_SECRET)%'
             $exempt: '%env(RATE_LIMIT_EXEMPT)%'

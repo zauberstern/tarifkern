@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support;
 
+use App\Application\Chaos\ChaoticSearchSlots;
 use App\Application\QuoteSearch\QuoteEventLog;
 use App\Application\QuoteSearch\SearchLock;
 use App\Application\Shared\CommandBus;
@@ -12,8 +13,11 @@ use App\Application\Shared\EventPublisher;
 /**
  * The search's ports in memory, so use cases can be tested without Valkey or a hub.
  */
-final class InMemorySearch implements QuoteEventLog, SearchLock, CommandBus, EventPublisher
+final class InMemorySearch implements QuoteEventLog, SearchLock, CommandBus, EventPublisher, ChaoticSearchSlots
 {
+    /** @var array<string, true> search ids holding a chaotic-search slot */
+    public array $chaoticSlots = [];
+    public int $chaoticCap = 2;
     /** @var array<string, list<array{seq: int, type: string, data: array<string, mixed>}>> */
     public array $log = [];
     /** @var array<string, string> search id → token of its holder */
@@ -61,6 +65,21 @@ final class InMemorySearch implements QuoteEventLog, SearchLock, CommandBus, Eve
         if ($this->confirm($searchId, $token)) {
             unset($this->locks[$searchId]);
         }
+    }
+
+    public function take(string $searchId): bool
+    {
+        if (\count($this->chaoticSlots) >= $this->chaoticCap) {
+            return false;
+        }
+        $this->chaoticSlots[$searchId] = true;
+
+        return true;
+    }
+
+    public function free(string $searchId): void
+    {
+        unset($this->chaoticSlots[$searchId]);
     }
 
     public function dispatch(object $message): void

@@ -28,6 +28,14 @@ final class Failure extends \RuntimeException
         return new self(FailureKind::Conflict, $errorCode, $detail);
     }
 
+    /**
+     * Refused for now, not for good: the same request may succeed in a few seconds.
+     */
+    public static function busy(string $errorCode, string $detail): self
+    {
+        return new self(FailureKind::Busy, $errorCode, $detail);
+    }
+
     public static function notFound(string $errorCode, string $detail): self
     {
         return new self(FailureKind::NotFound, $errorCode, $detail);

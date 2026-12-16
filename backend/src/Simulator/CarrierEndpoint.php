@@ -20,7 +20,8 @@ use Symfony\Component\Routing\Attribute\Route;
  */
 final readonly class CarrierEndpoint
 {
-    private const int SLOW_MICROSECONDS = 3_200_000;
+    // Just past the gateway's 2.5 s budget: the call times out, and the thread is free again soon after.
+    private const int SLOW_MICROSECONDS = 2_600_000;
 
     public function __construct(
         private TariffCatalogue $catalogue,

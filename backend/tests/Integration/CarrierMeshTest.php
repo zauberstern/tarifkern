@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Application\Chaos\ChaosProfile;
+use App\Application\Chaos\ChaosSwitchboard;
 use App\Application\QuoteSearch\CarrierFailed;
 use App\Application\QuoteSearch\CarrierOutcome;
 use App\Application\QuoteSearch\Degradation;
@@ -132,6 +133,21 @@ final class CarrierMeshTest extends DatabaseTestCase
         foreach ($arrival as $carrier => $seconds) {
             self::assertLessThan(1.0, $seconds, "{$carrier} waited for the slow carrier");
         }
+    }
+
+    public function testASlowCarrierAnswersJustAfterTheBudgetSoItsThreadIsSoonFree(): void
+    {
+        $started = hrtime(true);
+        $response = HttpClient::create()->request('POST', 'http://carriers/sim/nordlicht/quote', [
+            'headers' => [ChaosSwitchboard::HEADER => 'slow'],
+            'json' => [],
+            'timeout' => 10,
+        ]);
+
+        self::assertSame(400, $response->getStatusCode(), 'the slow carrier still read the request');
+        $seconds = (hrtime(true) - $started) / 1e9;
+        self::assertGreaterThan(2.5, $seconds, 'the slow carrier answered inside the budget');
+        self::assertLessThan(3.0, $seconds, 'the slow carrier held its thread long past the budget');
     }
 
     public function testAFailingCarrierIsReportedThenNoLongerCalled(): void
