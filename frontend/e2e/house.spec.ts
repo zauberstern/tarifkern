@@ -558,10 +558,6 @@ test("on a phone, a swipe on the house scrolls the page and a tap opens a room",
   await compare(page);
   const scene = page.getByTestId("house-scene");
   await expect(scene).toHaveAttribute("data-ready", "true");
-  // Swipe only once the street is drawn and the scene rests: without a GPU, drawing it
-  // keeps the main thread so busy that the browser drops the gesture.
-  await expect(scene).toHaveAttribute("data-street", "true");
-  await framesAtRest(page);
   await scene.scrollIntoViewIfNeeded();
   const box = await scene.boundingBox();
   if (box === null) {
@@ -569,14 +565,16 @@ test("on a phone, a swipe on the house scrolls the page and a tap opens a room",
   }
 
   const before = await page.evaluate(() => window.scrollY);
+  // A finger dragged up across the house, as raw touch events: Linux Chromium ignores
+  // synthesized scroll gestures, and CI runs on Linux.
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Input.synthesizeScrollGesture", {
-    x: Math.round(box.x + box.width / 2),
-    y: Math.round(box.y + box.height * 0.6),
-    yDistance: -200,
-    gestureSourceType: "touch",
-    speed: 800,
-  });
+  const x = Math.round(box.x + box.width / 2);
+  const y = Math.round(box.y + box.height * 0.6);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  for (let step = 1; step <= 10; step += 1) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - step * 20 }] });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
 
   // A tap just under the cellar's label lands in the cellar.
