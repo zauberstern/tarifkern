@@ -123,6 +123,8 @@ const PROBLEM: Record<string, string> = {
   NETWORK: "Keine Verbindung zum Server. Bitte versuchen Sie es erneut.",
   INVALID_CLAIM_FACTS: "Bitte prüfen Sie die Angaben zum Schaden.",
   NO_RULES_FOR_TARIFF: "Für diesen Tarif sind noch keine Regeln hinterlegt.",
+  RATE_LIMITED: "Zu viele Anfragen in kurzer Zeit. Bitte warten Sie einen Moment.",
+  CHAOS_BUSY: "Gerade simulieren viele Besucher Störungen. Bitte versuchen Sie es in ein paar Sekunden erneut.",
 };
 
 export const problemText = (errorCode: string): string =>

@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { reportAdvisory } from "../transport/advisory";
+import { ApiProblem } from "../transport/api";
 import { type Completion, type Degraded, type Quote, type RiskPayload, runQuoteSearch } from "../transport/quoteSearch";
+import { problemText } from "../ui/text";
 import { advisorySession } from "./session";
 
 type SearchState = {
@@ -41,7 +43,12 @@ function start(risk: RiskPayload, key: string): Store {
         reportAdvisory(advisorySession(), "QUOTES_PRESENTED", { searchId }).catch(() => undefined);
       }
     },
-    (error) => set({ ...store.state, phase: "failed", error: error.message }),
+    (error) =>
+      set({
+        ...store.state,
+        phase: "failed",
+        error: problemText(error instanceof ApiProblem ? error.errorCode : "NETWORK"),
+      }),
     advisorySession(),
     (started) => {
       searchId = started.searchId;
