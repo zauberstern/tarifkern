@@ -1,6 +1,6 @@
 import { formatCents } from "./format";
 
-export type RenewalView = {
+type RenewalView = {
   currentCents: number;
   renewedCents: number;
   changeBasisPoints: number;

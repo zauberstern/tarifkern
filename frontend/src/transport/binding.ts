@@ -1,22 +1,22 @@
 import { api } from "./api";
 
 export type Person = { firstName: string; lastName: string; birthDate: string; email: string };
-export type Address = { street: string; houseNumber: string; plz: string; city: string };
-export type BindRequest = {
+type Address = { street: string; houseNumber: string; plz: string; city: string };
+type BindRequest = {
   quoteToken: string;
   person: Person;
   address: Address;
   startDate: string;
   advisorySession: string;
 };
-export type BindReceipt = {
+type BindReceipt = {
   attemptId: string;
   status: string;
   failureReason: string | null;
   policyNumber: string | null;
 };
 
-export type WalletPolicy = {
+type WalletPolicy = {
   policyNumber: string;
   tariffId: string;
   carrierName: string;
@@ -32,7 +32,7 @@ export type WalletPolicy = {
   /** The advisory record of the visit in which this contract was taken out, if one was kept. */
   advisorySession: string | null;
 };
-export type WalletAttempt = {
+type WalletAttempt = {
   attemptId: string;
   status: "INITIATED" | "CARRIER_PENDING" | "BOUND" | "FAILED";
   failureReason: string | null;

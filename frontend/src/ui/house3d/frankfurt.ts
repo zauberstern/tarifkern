@@ -26,7 +26,7 @@ import {
   SRGBColorSpace,
   TorusGeometry,
 } from "three";
-import { Batch, facadeAxes, piece, standard } from "./batch";
+import { Batch, facadeAxes, piece, standard, wobble } from "./batch";
 import type { Quality } from "./quality";
 import { SIDE } from "./river";
 import { roomLightParams } from "./roomLight";
@@ -233,12 +233,6 @@ function drawn(name: string, map: DataTexture, roughness: number): MeshStandardM
   material.name = name;
   return material;
 }
-
-/** A small, repeatable wobble in -1..1. */
-const wobble = (n: number) => {
-  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return (s - Math.floor(s)) * 2 - 1;
-};
 
 /**
  * The kiosk's lit inside seen through the hatch (0..1 each way over the pane): brightest under

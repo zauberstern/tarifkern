@@ -30,7 +30,7 @@ import {
   PlaneGeometry,
   TorusGeometry,
 } from "three";
-import { Batch, facadeAxes, piece, standard } from "./batch";
+import { Batch, facadeAxes, piece, standard, wobble } from "./batch";
 import { buildFrankfurt } from "./frankfurt";
 import { waterLook } from "./looks";
 import type { Quality } from "./quality";
@@ -49,12 +49,6 @@ const RIVER_DUSK = 0.25;
 const WARM_SHARE = 0.085;
 /** The street lamp's lantern, at this share of a lit room's window. */
 const LANTERN_SHARE = 0.7;
-
-/** A small, repeatable wobble in -1..1, so trees and roofs differ without randomness. */
-const wobble = (n: number) => {
-  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return (s - Math.floor(s)) * 2 - 1;
-};
 
 type Palette = ReturnType<typeof palette>;
 

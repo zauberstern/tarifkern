@@ -21,12 +21,19 @@ export type V3 = readonly [number, number, number];
 export type Faces = Material | readonly Material[];
 const isList = (faces: Faces): faces is readonly Material[] => Array.isArray(faces);
 
+/** A plain material; `texture` names the map it takes once textures are loaded (see dressHouse). */
 export const standard = (color: string, roughness = 0.9, metalness = 0, texture?: TextureName) => {
   const material = new MeshStandardMaterial({ color: new Color(color), roughness, metalness });
   if (texture !== undefined) {
     material.userData.texture = texture;
   }
   return material;
+};
+
+/** A small, repeatable wobble in -1..1, so trees and roofs differ without randomness. */
+export const wobble = (n: number) => {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return (s - Math.floor(s)) * 2 - 1;
 };
 
 /**

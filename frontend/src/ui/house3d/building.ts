@@ -24,6 +24,7 @@ import {
   SphereGeometry,
   Vector3,
 } from "three";
+import { standard } from "./batch";
 import { litByRoom, type RoomUniforms, roomUniforms } from "./roomLight";
 import { type TextureName, worldUv } from "./textures";
 import type { SceneLayout, SceneRoom } from "./types";
@@ -90,15 +91,6 @@ const OPENINGS: Readonly<Record<string, Opening>> = {
   flur: { x: 7.25, w: 0.85, from: 0, to: 2.15, door: true },
   kueche: { x: 3.6, w: 1.0, from: 1.0, to: 2.3, door: false },
   bad: { x: 6.9, w: 0.7, from: 1.5, to: 2.3, door: false },
-};
-
-/** A plain material; `texture` names the map it takes once textures are loaded (see dressHouse). */
-const standard = (color: string, roughness = 0.85, metalness = 0, texture?: TextureName) => {
-  const material = new MeshStandardMaterial({ color: new Color(color), roughness, metalness });
-  if (texture !== undefined) {
-    material.userData.texture = texture;
-  }
-  return material;
 };
 
 /** A box from min to max corner; faces in BoxGeometry order px, nx, py, ny, pz, nz. */
@@ -290,7 +282,7 @@ function swapUv(geometry: BufferGeometry): void {
 
 function tree(x: number, z: number, height: number): Group {
   const g = new Group();
-  const trunk = new Mesh(new CylinderGeometry(0.08, 0.12, height * 0.45, 8), standard("#5a4334"));
+  const trunk = new Mesh(new CylinderGeometry(0.08, 0.12, height * 0.45, 8), standard("#5a4334", 0.85));
   trunk.position.set(x, height * 0.22, z);
   const crown = new Mesh(new IcosahedronGeometry(height * 0.32, 1), standard("#4f6e47", 0.9));
   crown.position.set(x, height * 0.68, z);
@@ -594,6 +586,3 @@ function roofFrame(layout: SceneLayout, ridge: number, dach: RoomRig, ink: Mater
   });
   return g;
 }
-
-export const roomCentre = (room: SceneRoom): Vector3 =>
-  new Vector3((room.min[0] + room.max[0]) / 2, (room.min[1] + room.max[1]) / 2, room.min[2] / 2);

@@ -4,7 +4,7 @@ import type { Vec3 } from "./fit";
 
 export type { Vec3 };
 export type Hazard = "roof" | "door" | "fire" | "bike" | "pipe" | "flood" | "snatch";
-export type SceneFurniture = { model: string; at: Vec3; rotY: number };
+type SceneFurniture = { model: string; at: Vec3; rotY: number };
 export type SceneRoom = {
   place: string;
   min: Vec3;
@@ -21,7 +21,7 @@ export type SceneRoom = {
   /** Model pairs allowed to overlap. */
   nested?: readonly (readonly [string, string])[];
 };
-export type SceneStreet = {
+type SceneStreet = {
   pavement: number;
   kerb: number;
   road: number;

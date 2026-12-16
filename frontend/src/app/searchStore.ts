@@ -3,7 +3,7 @@ import { reportAdvisory } from "../transport/advisory";
 import { type Completion, type Degraded, type Quote, type RiskPayload, runQuoteSearch } from "../transport/quoteSearch";
 import { advisorySession } from "./session";
 
-export type SearchState = {
+type SearchState = {
   phase: "streaming" | "complete" | "failed";
   quotes: readonly Quote[];
   degraded: readonly Degraded[];

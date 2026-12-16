@@ -3,7 +3,7 @@ import { formatCents } from "./format";
 import { buttonQuiet } from "./Shell";
 import { ATTEMPT, FAILURE, formatDate, LINE, TIER } from "./text";
 
-export type PolicyView = {
+type PolicyView = {
   policyNumber: string;
   carrierName: string;
   line: string;
@@ -15,7 +15,7 @@ export type PolicyView = {
   /** Where this contract's advisory record is shown, if there is one. */
   receiptPath: string | null;
 };
-export type AttemptView = {
+type AttemptView = {
   attemptId: string;
   status: string;
   failureReason: string | null;

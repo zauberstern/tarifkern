@@ -1,7 +1,7 @@
 import golden from "../../../rust-kernel/golden.json";
 import { type RetainedLoss, simulateMenu, simulateYears } from "./kernel";
 
-export type GoldenCase = {
+type GoldenCase = {
   seed: number;
   perils: number[][];
   deductibles: number[];
@@ -27,7 +27,7 @@ export function runGoldenCase(c: GoldenCase): { got: RetainedLoss[]; matches: bo
   return { got, matches };
 }
 
-export type GoldenYears = { seed: number; perils: number[][]; years: number; expected: number[][] };
+type GoldenYears = { seed: number; perils: number[][]; years: number; expected: number[][] };
 export const goldenYears: readonly GoldenYears[] = golden.years;
 
 /** The claim events of a golden case in this build, as `[year, day, peril, cents]` rows. */

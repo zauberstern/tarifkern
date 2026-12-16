@@ -1,10 +1,10 @@
 import { type CSSProperties, useEffect, useRef } from "react";
 import type { NoteAnchors, NoteBox } from "./HouseScene";
 import { placeLabels } from "./house3d/fit";
-import type { RoomTone } from "./house3d/looks";
+import { type RoomTone, TONE_DOT } from "./house3d/looks";
 
 type Size = "1600" | "800";
-export type StillsOutline = Record<
+type StillsOutline = Record<
   Size,
   {
     polygons: Record<string, string>;
@@ -19,21 +19,20 @@ type Props = {
   tones: Readonly<Record<string, RoomTone>>;
   names: Readonly<Record<string, string>>;
   verdicts?: Readonly<Record<string, string>>;
-  base?: string;
   /** Where the notes may stand, in pixels, whenever the box changes size. */
   onAnchors?: (anchors: NoteAnchors | null) => void;
 };
 
-const DOT: Readonly<Record<RoomTone, string>> = { good: "bg-good", wait: "bg-wait", bad: "bg-bad", none: "bg-muted" };
+const ASSETS = "/house/";
 /** Tailwind's sm: the page switches its box from 4:5 to 16:10 here, and the stills with it. */
 const WIDE = "(min-width: 40rem)";
 
-function Still({ name, base, style }: { name: string; base: string; style?: CSSProperties }) {
+function Still({ name, style }: { name: string; style?: CSSProperties }) {
   return (
     <picture>
-      <source media={WIDE} srcSet={`${base}stills/${name}-1600.webp`} />
+      <source media={WIDE} srcSet={`${ASSETS}stills/${name}-1600.webp`} />
       <img
-        src={`${base}stills/${name}-800.webp`}
+        src={`${ASSETS}stills/${name}-800.webp`}
         alt=""
         decoding="async"
         className="absolute inset-0 size-full object-cover [clip-path:var(--clip)] sm:[clip-path:var(--clip-wide)]"
@@ -51,7 +50,7 @@ const STILL: Readonly<Partial<Record<RoomTone, string>>> = { good: "good", wait:
  * each insured room shows through from the lit one, an open or unused room from the quiet
  * one, clipped to that room's outline.
  */
-export function HouseStills({ outline, tones, names, verdicts, base = "/house/", onAnchors }: Props) {
+export function HouseStills({ outline, tones, names, verdicts, onAnchors }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const report = useRef(onAnchors);
   report.current = onAnchors;
@@ -131,13 +130,12 @@ export function HouseStills({ outline, tones, names, verdicts, base = "/house/",
   }, [outline, wording]);
   return (
     <div ref={host} data-testid="house-stills" aria-hidden="true" className="absolute inset-0">
-      <Still name="base" base={base} />
+      <Still name="base" />
       {Object.entries(tones).map(([place, tone]) =>
         STILL[tone] !== undefined ? (
           <Still
             key={place}
             name={STILL[tone] ?? "base"}
-            base={base}
             style={
               {
                 "--clip": `polygon(${outline["800"].polygons[place] ?? ""})`,
@@ -167,7 +165,7 @@ export function HouseStills({ outline, tones, names, verdicts, base = "/house/",
               } as CSSProperties
             }
           >
-            <span className={`size-1.5 rounded-full ${DOT[tone]}`} />
+            <span className={`size-1.5 rounded-full ${TONE_DOT[tone]}`} />
             <span>
               {names[place] ?? place}
               {verdicts?.[place] === undefined ? null : <span className="max-sm:hidden"> · {verdicts[place]}</span>}

@@ -12,7 +12,7 @@ import {
 import { buildHouse, frontOf, type RoomRig } from "./house3d/building";
 import { framing, orbit, outline, placeLabels, VIEW } from "./house3d/fit";
 import { furnish, loadFurniture } from "./house3d/furnish";
-import { look, type RoomTone } from "./house3d/looks";
+import { look, type RoomTone, TONE_DOT } from "./house3d/looks";
 import type { Quality } from "./house3d/quality";
 import { roomLightParams } from "./house3d/roomLight";
 import { Stage } from "./house3d/stage";
@@ -27,7 +27,7 @@ import { type Actor, actorFor, VIGNETTE_MS } from "./house3d/vignettes";
  * every fact and action, so a tap on a room does what its button does.
  * Draws only while something moves; pauses off screen; falls back when WebGL fails.
  */
-export type HouseSceneProps = {
+type HouseSceneProps = {
   layout: SceneLayout;
   /** Places in reading order; also the order the lights change in. */
   order: readonly string[];
@@ -46,7 +46,6 @@ export type HouseSceneProps = {
   /** A scene to play in a room, started at `at` (any increasing number). */
   play: { place: string; at: number } | null;
   calm: boolean;
-  assetBase?: string;
   onSelect: (place: string) => void;
   onFallback: () => void;
   /** Once the whole house is drawn: each room's outline, label spot and note anchor, for the stills. */
@@ -61,7 +60,7 @@ export type HouseSceneProps = {
 };
 
 /** In percent of the canvas: a CSS polygon per room, the bottom centre of each label, and each note's anchor. */
-export type HouseOutline = {
+type HouseOutline = {
   polygons: Record<string, string>;
   labels: Record<string, [number, number]>;
   notes: Record<string, [number, number]>;
@@ -80,9 +79,9 @@ export type NoteAnchors = {
   objects: Record<string, NoteBox>;
 };
 
-const DOT: Readonly<Record<RoomTone, string>> = { good: "bg-good", wait: "bg-wait", bad: "bg-bad", none: "bg-muted" };
 const YAW = VIEW.yaw;
 const PITCH = VIEW.pitch;
+const ASSETS = "/house/";
 const LIGHT_MS = 600;
 const STAGGER_MS = 180;
 const CAMERA_MS = 900;
@@ -140,7 +139,7 @@ function blend(a: Lit, b: Lit, k: number): Lit {
 }
 
 export default function HouseScene(props: HouseSceneProps) {
-  const { layout, order, tones, labels, focus, play, calm, assetBase = "/house/" } = props;
+  const { layout, order, tones, labels, focus, play, calm } = props;
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const labelRefs = useRef(new Map<string, HTMLDivElement>());
@@ -512,9 +511,9 @@ export default function HouseScene(props: HouseSceneProps) {
           }
         });
     Promise.all([
-      loadFurniture(`${assetBase}furniture.glb`),
-      stage.light(`${assetBase}sky.hdr`, 0.35),
-      loadTextures(assetBase, stage.quality),
+      loadFurniture(`${ASSETS}furniture.glb`),
+      stage.light(`${ASSETS}sky.hdr`, 0.35),
+      loadTextures(ASSETS, stage.quality),
     ])
       .then(([models, , loaded]) => {
         textures = loaded;
@@ -577,7 +576,7 @@ export default function HouseScene(props: HouseSceneProps) {
       (street?.userData.dispose as (() => void) | undefined)?.();
       disposeTextures(textures);
     };
-  }, [layout, assetBase]);
+  }, [layout]);
 
   // Light is cover: rooms change one after another, in reading order.
   // Keyed on content, not on the objects: a parent re-render with the same tones draws nothing.
@@ -721,7 +720,7 @@ export default function HouseScene(props: HouseSceneProps) {
             className="absolute top-0 left-0 flex items-center gap-1.5 whitespace-nowrap rounded-full bg-card/90 px-2 py-0.5 font-medium text-[11px] text-ink leading-tight shadow-sm ring-1 ring-line"
             style={{ visibility: ready ? "visible" : "hidden" }}
           >
-            <span className={`size-1.5 rounded-full ${DOT[tones[place] ?? "none"]}`} />
+            <span className={`size-1.5 rounded-full ${TONE_DOT[tones[place] ?? "none"]}`} />
             {/* Name and verdict are one run of text: the flex gap is only after the dot. */}
             <span>
               {labels[place] ?? place}

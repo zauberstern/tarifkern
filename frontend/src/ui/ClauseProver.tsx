@@ -14,7 +14,7 @@ export type ProverFacts = {
   itemClass: string;
   circumstance: string;
 };
-export type ProverHit = { clauseId: string; document: string; sectionRef: string; text: string };
+type ProverHit = { clauseId: string; document: string; sectionRef: string; text: string };
 
 type Props = {
   verdict: ProverVerdict | null;

@@ -10,7 +10,7 @@ import { FLAT, type HouseholdFacts, hausratPerils, type ModelPeril } from "./los
 
 export const YEARS = 10;
 /** The batch endpoint answers at most this many claims per call; a longer run is asked in chunks. */
-export const BATCH_SIZE = 7;
+const BATCH_SIZE = 7;
 
 /** Where in the house each cause of loss happens. */
 export const PERIL_PLACE: Readonly<Record<string, PlaceId>> = {

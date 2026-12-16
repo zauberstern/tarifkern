@@ -33,7 +33,7 @@ export type Room = {
  * house (x within `cut`) the street is cut away like the house's front wall, so the cellar
  * shows through the section. Neighbours flank the house with a narrow gap on each side.
  */
-export type Street = {
+type Street = {
   /** Pavement depth, facade to kerb. */
   pavement: number;
   kerb: number;

@@ -6,21 +6,29 @@
 import type { Quality } from "./quality";
 
 export type RoomTone = "good" | "wait" | "bad" | "none";
-export type Look = { light: number; color: string; window: number; hazardVisible: boolean; tag: "Grenze" | null };
+type Look = { light: number; color: string; window: number; hazardVisible: boolean };
 
 const MOON = "#8fa6c8";
 
 const LOOKS: Readonly<Record<RoomTone, Look>> = {
-  good: { light: 6, color: "#ffc98a", window: 1.4, hazardVisible: false, tag: null },
-  wait: { light: 2.2, color: "#e0a85a", window: 0.6, hazardVisible: false, tag: "Grenze" },
-  bad: { light: 0, color: MOON, window: 0, hazardVisible: true, tag: null },
-  none: { light: 0, color: MOON, window: 0, hazardVisible: false, tag: null },
+  good: { light: 6, color: "#ffc98a", window: 1.4, hazardVisible: false },
+  wait: { light: 2.2, color: "#e0a85a", window: 0.6, hazardVisible: false },
+  bad: { light: 0, color: MOON, window: 0, hazardVisible: true },
+  none: { light: 0, color: MOON, window: 0, hazardVisible: false },
 };
 
 export const look = (tone: RoomTone): Look => LOOKS[tone];
 
+/** The dot beside a room's label, as a Tailwind background class. */
+export const TONE_DOT: Readonly<Record<RoomTone, string>> = {
+  good: "bg-good",
+  wait: "bg-wait",
+  bad: "bg-bad",
+  none: "bg-muted",
+};
+
 /** Flood water: a thin sheet you see the cellar floor through, ankle deep (metres) when full. */
-export type WaterLook = {
+type WaterLook = {
   color: string;
   opacity: number;
   transparent: true;

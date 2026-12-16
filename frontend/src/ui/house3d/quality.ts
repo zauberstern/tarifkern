@@ -1,6 +1,6 @@
 /** Rendering tiers; the scene starts high and steps down when animated frames are slow. */
 export type Quality = "high" | "medium" | "low";
-export type QualitySettings = { pixelRatioCap: number; shadows: boolean; ao: boolean; bloom: boolean; samples: number };
+type QualitySettings = { pixelRatioCap: number; shadows: boolean; ao: boolean; bloom: boolean; samples: number };
 
 export const QUALITY: Readonly<Record<Quality, QualitySettings>> = {
   high: { pixelRatioCap: 2, shadows: true, ao: true, bloom: true, samples: 4 },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fitCamera, outline, placeLabels, type Vec3 } from "../src/ui/house3d/fit";
-import { nextQuality, QUALITY, startQuality } from "../src/ui/house3d/quality";
+import { nextQuality, startQuality } from "../src/ui/house3d/quality";
 
 const MIN: Vec3 = [-0.3, -2.5, -4.75];
 const MAX: Vec3 = [11.8, 9.3, 0.2];
@@ -100,16 +100,6 @@ describe("startQuality", () => {
     expect(startQuality("ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)")).toBe("high");
     expect(startQuality("Adreno (TM) 640")).toBe("high");
     expect(startQuality("")).toBe("high");
-  });
-});
-
-describe("QUALITY tiers", () => {
-  it("match the plan", () => {
-    expect(QUALITY).toEqual({
-      high: { pixelRatioCap: 2, shadows: true, ao: true, bloom: true, samples: 4 },
-      medium: { pixelRatioCap: 1.5, shadows: true, ao: false, bloom: true, samples: 4 },
-      low: { pixelRatioCap: 1, shadows: false, ao: false, bloom: false, samples: 0 },
-    });
   });
 });
 

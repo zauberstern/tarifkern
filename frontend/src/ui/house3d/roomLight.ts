@@ -17,7 +17,7 @@ const FILL = 0.025;
  */
 const LIGHT_CURVE = 2;
 
-export type RoomLightParams = {
+type RoomLightParams = {
   /** The room lamp's strength (uRoomPower). */
   lamp: number;
   /** Window and lamp-shade glow (emissive intensity). */

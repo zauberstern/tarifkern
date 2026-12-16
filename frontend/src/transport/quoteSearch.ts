@@ -12,14 +12,14 @@ export type RiskPayload = {
   variant: string;
 };
 
-export type ExplainNode = {
+type ExplainNode = {
   code: string;
   amount: number;
   factorBp: number | null;
   source: string;
   children: ExplainNode[];
 };
-export type TrapWarning = { code: string; figures: Record<string, number> };
+type TrapWarning = { code: string; figures: Record<string, number> };
 export type Quote = {
   tariffId: string;
   carrierCode: string;
@@ -60,10 +60,10 @@ const EVENT_TYPES = ["quote", "carrier_degraded", "pareto_leader_changed", "quot
 const POLL_MS = 400;
 
 type Started = { searchId: string; topic: string; hub: string; eventsUrl: string };
-export type SearchStarted = { searchId: string };
+type SearchStarted = { searchId: string };
 type Problem = { errorCode?: string; detail?: string };
 
-export class SearchRefused extends Error {
+class SearchRefused extends Error {
   constructor(
     readonly errorCode: string,
     detail: string,

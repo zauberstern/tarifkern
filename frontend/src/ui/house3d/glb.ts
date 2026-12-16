@@ -11,8 +11,8 @@ export type GlbMaterial = {
   emissive: [number, number, number] | null;
   blend: boolean;
 };
-export type GlbPart = { material: GlbMaterial; positions: Float32Array; normals: Float32Array; indices: Uint16Array };
-export type GlbModel = { name: string; parts: GlbPart[] };
+type GlbPart = { material: GlbMaterial; positions: Float32Array; normals: Float32Array; indices: Uint16Array };
+type GlbModel = { name: string; parts: GlbPart[] };
 
 type Json = {
   scenes: { nodes: number[] }[];

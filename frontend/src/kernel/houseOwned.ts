@@ -5,7 +5,7 @@
  */
 import { PLACES, type PlaceId } from "./house";
 
-export type Switch = "flur" | "cafe" | "keller";
+type Switch = "flur" | "cafe" | "keller";
 export const SWITCHES: readonly Switch[] = ["flur", "cafe", "keller"];
 
 const isSwitch = (name: string): name is Switch => (SWITCHES as readonly string[]).includes(name);

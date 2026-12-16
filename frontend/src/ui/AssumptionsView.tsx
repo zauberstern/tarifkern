@@ -1,6 +1,6 @@
 import { formatCents } from "./format";
 
-export type AssumptionRow = { code: string; label: string; perYear: string; meanClaimCents: number; basis: string };
+type AssumptionRow = { code: string; label: string; perYear: string; meanClaimCents: number; basis: string };
 
 type Props = { rows: readonly AssumptionRow[]; stressPercent: number; paths: number; exampleSumCents: number };
 

@@ -19,10 +19,10 @@ export type HouseholdFacts = {
 };
 
 /** Assumption: the average household has two persons, which turns a rate per inhabitant into one per household. */
-export const PERSONS_PER_HOUSEHOLD = 2;
+const PERSONS_PER_HOUSEHOLD = 2;
 
 /** Perils whose claim grows with the household's belongings: yearly rate, mean claim as a share of the sum insured, Gamma shape. */
-export const SCALED = {
+const SCALED = {
   burglary: { sharePermille: 100, shape: 0.7 },
   water: { claimsPerYear: 0.03, sharePermille: 60, shape: 0.8 },
   fire: { claimsPerYear: 0.004, sharePermille: 200, shape: 0.4 },

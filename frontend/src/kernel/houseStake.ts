@@ -1,6 +1,6 @@
 import type { HouseClaim, Painted } from "./house";
 
-export type StakeKind = "paid" | "partial" | "cut" | "none" | "open";
+type StakeKind = "paid" | "partial" | "cut" | "none" | "open";
 
 /** What one room has at stake on its example claim, and what the tariff pays of it. */
 export type Stake = {

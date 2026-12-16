@@ -13,7 +13,7 @@ export type NoteCandidate = { place: PlaceId; paid: boolean; weightCents: number
 export type NoteRect = { x: number; y: number; w: number; h: number };
 
 /** Notes at once from the wide breakpoint up; the rest are reached by focusing a room. */
-export const MAX_NOTES = 4;
+const MAX_NOTES = 4;
 /** The gap between a note and the point it talks about: room for its leader line. */
 export const NOTE_GAP = 10;
 const STEP = 8;
@@ -48,7 +48,7 @@ export function notesToShow(
 
 const overlaps = (a: NoteRect, b: NoteRect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 /** A note may move this far from where it would first stand; further, it is dropped (focus still shows it). */
-export const MAX_RISE = 16;
+const MAX_RISE = 16;
 /** The dot a note points at, as an obstacle: no note covers another note's object. */
 const DOT = 6;
 
