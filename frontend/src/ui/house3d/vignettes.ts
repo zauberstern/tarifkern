@@ -29,7 +29,7 @@ import {
   SphereGeometry,
   Vector3,
 } from "three";
-import { ROOF_THICK, type RoomRig, rightSlope, roofExtent } from "./building";
+import { ROOF_THICK, type RoomRig, rightSlope, roofExtent, TILE } from "./building";
 import { bicycle } from "./furnish";
 import { waterLook } from "./looks";
 import type { Quality } from "./quality";
@@ -60,7 +60,7 @@ type Context = {
   quality?: Quality;
   /**
    * The street's drain, once the street is in: read as a scene starts, so it may arrive after
-   * the cellar was built. Without it the flood plays as it always has.
+   * the cellar was built. Without it the flood simply rises in the cellar.
    */
   readonly drain?: DrainPath | undefined;
 };
@@ -93,7 +93,8 @@ const glow = (color: string) =>
     blending: AdditiveBlending,
     depthWrite: false,
   });
-const window01 = (p: number, from: number, to: number) => Math.min(1, Math.max(0, (p - from) / (to - from)));
+/** How far progress `p` is through the stretch from `from` to `to`, as 0..1. */
+const progressIn = (p: number, from: number, to: number) => Math.min(1, Math.max(0, (p - from) / (to - from)));
 
 function points(count: number, size: number, color: string): Points<BufferGeometry, PointsMaterial> {
   const geometry = new BufferGeometry();
@@ -117,7 +118,7 @@ function roofActor(rig: RoomRig, ctx: Context): Actor {
   const lift = ROOF_THICK + 0.08 + 0.025;
   const eave = (roofExtent(ctx.layout).x1 - ctx.layout.width / 2) / slope.down.x;
   const tiles: Mesh[] = [];
-  const tileMat = new MeshStandardMaterial({ color: "#a4553d", roughness: 0.8 });
+  const tileMat = new MeshStandardMaterial({ color: TILE, roughness: 0.8 });
   for (let i = 0; i < 5; i++) {
     const t = new Mesh(new BoxGeometry(0.32, 0.05, 0.42), tileMat);
     t.castShadow = true;
@@ -172,7 +173,7 @@ function roofActor(rig: RoomRig, ctx: Context): Actor {
       loosen(on ? 0.25 : 0, on ? 1 : 0);
     },
     play(p) {
-      const k = ease(window01(p, 0, 0.75));
+      const k = ease(progressIn(p, 0, 0.75));
       loosen(0.25 + k * (eave + 1.2), 1 + k * 0.8);
       rain.visible = p > 0.25 && p < 0.98;
       const top = rig.room.max[1];
@@ -235,8 +236,9 @@ function doorActor(rig: RoomRig): Actor {
       hinge.rotation.y = on ? -0.55 : 0;
     },
     play(p) {
-      hinge.rotation.y = -1.35 * ease(window01(p, 0.05, 0.35)) - Math.sin(p * 40) * 0.03 * (1 - window01(p, 0.05, 0.4));
-      (torch.material as MeshBasicMaterial).opacity = 0.22 * Math.sin(Math.PI * window01(p, 0.3, 1));
+      hinge.rotation.y =
+        -1.35 * ease(progressIn(p, 0.05, 0.35)) - Math.sin(p * 40) * 0.03 * (1 - progressIn(p, 0.05, 0.4));
+      (torch.material as MeshBasicMaterial).opacity = 0.22 * Math.sin(Math.PI * progressIn(p, 0.3, 1));
       torch.visible = p > 0.3;
       torch.rotation.z = Math.sin(p * 9) * 0.35;
     },
@@ -305,7 +307,7 @@ function fireActor(rig: RoomRig): Actor {
         saved.color.copy(tint.value);
       }
       fire.visible = true;
-      const size = 0.75 + ease(window01(p, 0, 0.5)) * 2.5 - ease(window01(p, 0.85, 1)) * 2.5;
+      const size = 0.75 + ease(progressIn(p, 0, 0.5)) * 2.5 - ease(progressIn(p, 0.85, 1)) * 2.5;
       flame(size, p * 10);
       power.value = saved.power + 1.6 * size * (0.85 + Math.sin(p * 70) * 0.15);
       tint.value.copy(saved.color).lerp(new Color("#ff7a2e"), Math.min(1, size / 2));
@@ -315,7 +317,7 @@ function fireActor(rig: RoomRig): Actor {
         s.position.set(Math.sin(k * 7) * 0.2, 0.5 + k * 1.4, 0.1);
         s.scale.setScalar(0.6 + k * 1.8);
         (s.material as MeshStandardMaterial).opacity =
-          0.55 * Math.sin(Math.PI * k) * window01(p, 0.1, 0.3) * (1 - window01(p, 0.9, 1));
+          0.55 * Math.sin(Math.PI * k) * progressIn(p, 0.1, 0.3) * (1 - progressIn(p, 0.9, 1));
       }
     },
     end() {
@@ -346,9 +348,9 @@ function bikeActor(rig: RoomRig): Actor {
     },
     play(p) {
       bike.visible = !gone && p < 0.82;
-      const move = ease(window01(p, 0.15, 0.8));
+      const move = ease(progressIn(p, 0.15, 0.8));
       bike.position.x = ax + move * 1.15;
-      bike.scale.setScalar(1 - window01(p, 0.6, 0.82) * 0.9);
+      bike.scale.setScalar(1 - progressIn(p, 0.6, 0.82) * 0.9);
     },
     end() {
       this.show(danger, gone);
@@ -375,7 +377,7 @@ function pipeActor(rig: RoomRig): Actor {
     },
     play(p) {
       puddle.visible = true;
-      puddle.scale.setScalar(0.2 + ease(window01(p, 0.1, 0.9)) * 1.6);
+      puddle.scale.setScalar(0.2 + ease(progressIn(p, 0.1, 0.9)) * 1.6);
       spray.visible = p < 0.92;
       const pos = spray.geometry.getAttribute("position");
       jets.forEach(([vx, vz, phase], i) => {
@@ -417,7 +419,7 @@ const SPREAD = 0.45;
  * cellar it comes out of the floor drain as a thin spreading puddle. `set(bore, drop, spread)`:
  * how full the bore and the drop are (0..1), and the puddle's radius in metres.
  */
-export function backflow(drain: DrainPath) {
+function backflow(drain: DrainPath) {
   // Unlit, as the section's own faces are, in the flood's colour: water seen in a cut.
   const cutWater = new MeshBasicMaterial({
     color: new Color(waterLook("low").color),
@@ -556,7 +558,7 @@ function floodActor(rig: RoomRig, ctx: Context): Actor {
       }
       if (drain === undefined) {
         // In an insured cellar the water drains again before the scene ends.
-        const rise = ease(window01(p, 0, 0.6)) - (danger ? 0 : ease(window01(p, 0.75, 1)));
+        const rise = ease(progressIn(p, 0, 0.6)) - (danger ? 0 : ease(progressIn(p, 0.75, 1)));
         level(rise * full, t, calm);
         return;
       }
@@ -567,12 +569,12 @@ function floodActor(rig: RoomRig, ctx: Context): Actor {
       // The sewer backs up: its bore fills, then the water climbs the drop; at the end it sinks
       // back the way it came. In an insured cellar the valve holds and nothing more comes.
       // Uninsured, it wells out of the floor drain, spreads, and the floor floods.
-      const sink = (from: number, to: number) => 1 - ease(window01(p, from, to));
-      const bore = ease(window01(p, 0, 0.12)) * sink(0.9, 1);
-      const up = ease(window01(p, 0.12, 0.32)) * sink(0.8, 0.9);
+      const sink = (from: number, to: number) => 1 - ease(progressIn(p, from, to));
+      const bore = ease(progressIn(p, 0, 0.12)) * sink(0.9, 1);
+      const up = ease(progressIn(p, 0.12, 0.32)) * sink(0.8, 0.9);
       if (danger) {
-        pipe.set(bore, up, ease(window01(p, 0.32, 0.46)) * SPREAD * sink(0.8, 0.95));
-        level(ease(window01(p, 0.42, 0.85)) * full, t, calm);
+        pipe.set(bore, up, ease(progressIn(p, 0.32, 0.46)) * SPREAD * sink(0.8, 0.95));
+        level(ease(progressIn(p, 0.42, 0.85)) * full, t, calm);
       } else {
         pipe.set(bore, up, 0);
         level(0, t, 0);
@@ -615,7 +617,7 @@ function snatchActor(ctx: Context): Actor {
       place(on ? 1 : 0, on ? 1 : 0);
     },
     play(p) {
-      place(ease(window01(p, 0.15, 0.7)), ease(window01(p, 0.1, 0.35)));
+      place(ease(progressIn(p, 0.15, 0.7)), ease(progressIn(p, 0.1, 0.35)));
     },
     end() {
       this.show(danger, gone);

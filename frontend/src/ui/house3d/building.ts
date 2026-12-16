@@ -58,7 +58,8 @@ const pitchOf = (layout: SceneLayout): number => (layout.roofPitchDeg * Math.PI)
 export const INK = "#2a2421";
 const SANDSTONE = "#b47a62";
 const PLASTER = "#d8cfc0";
-const TILE = "#a4553d";
+/** The roof tiles' red. */
+export const TILE = "#a4553d";
 const EARTH = "#4b3a30";
 const GRASS = "#5f7a4e";
 const PAVEMENT = "#9d978c";
