@@ -20,7 +20,8 @@ final readonly class ProblemResponder
 {
     private const string BUSY_RETRY_SECONDS = '3';
 
-    #[AsEventListener]
+    // After Symfony logs the error (priority 0): answering stops the event.
+    #[AsEventListener(priority: -64)]
     public function onException(ExceptionEvent $event): void
     {
         $error = $event->getThrowable();
