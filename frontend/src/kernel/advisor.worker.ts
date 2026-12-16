@@ -1,11 +1,11 @@
-import { type MenuPrice, type ValuedOption, valueMenu } from "./deductibleAdvice";
-import { loadKernel, type Peril, simulateMenu } from "./kernel";
-import { PATHS, SEED } from "./lossModel";
-
 /**
  * Runs the loss simulation off the main thread, so sliders and scrolling
  * never wait for it.
  */
+import { type MenuPrice, type ValuedOption, valueMenu } from "./deductibleAdvice";
+import { loadKernel, type Peril, simulateMenu } from "./kernel";
+import { PATHS, SEED } from "./lossModel";
+
 export type AdviceRequest = { id: number; perils: Peril[]; menu: MenuPrice[] };
 export type AdviceReply = { id: number; options: ValuedOption[] } | { id: number; error: string };
 

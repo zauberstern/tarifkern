@@ -7,7 +7,7 @@ import { LINE } from "../ui/text";
 import { recallRisk, rememberRisk } from "./session";
 import { usePlzTable } from "./usePlzTable";
 
-/** Most tariffs waive the underinsurance deduction from 650 EUR per m² (ticket 0002). */
+/** Most tariffs waive the underinsurance deduction from 650 EUR per m². */
 const WAIVER_CENTS_PER_SQM = 65_000;
 
 /** The deductible menus of the catalogue, per line (seed/static/01_carrier_tariffs.sql). */
