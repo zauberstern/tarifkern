@@ -6,6 +6,8 @@ namespace App\Infrastructure\Valkey;
 
 use App\Application\Chaos\ChaosProfile;
 use App\Application\Chaos\ChaosSwitchboard;
+use App\Application\Shared\Failure;
+use App\Infrastructure\Insurer\CarrierDirectory;
 
 /**
  * One hash per visitor. Every change renews its lifetime, so a demo that is
@@ -31,14 +33,20 @@ final readonly class ValkeyChaosSwitchboard implements ChaosSwitchboard
         if (!\in_array($mode, self::MODES, true)) {
             throw new \InvalidArgumentException('Unknown chaos mode.');
         }
+        if (!CarrierDirectory::knows($carrierCode)) {
+            throw Failure::invalid('UNKNOWN_CARRIER', "There is no carrier {$carrierCode}.");
+        }
         $key = self::key($visitorId);
+        // One transaction: a switch is never left behind without its lifetime.
         $client = $this->connection->client();
+        $client->multi();
         if ('off' === $mode) {
             $client->hDel($key, $carrierCode);
         } else {
             $client->hSet($key, $carrierCode, $mode);
         }
         $client->expire($key, self::TTL_SECONDS);
+        $client->exec();
     }
 
     private static function key(string $visitorId): string

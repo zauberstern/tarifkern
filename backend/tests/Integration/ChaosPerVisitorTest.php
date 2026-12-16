@@ -141,6 +141,18 @@ final class ChaosPerVisitorTest extends KernelTestCase
         self::assertSame([], self::active($this->http('GET', '/api/v1/chaos', str_repeat('g', 32))), 'a malformed id is not looked up');
     }
 
+    public function testASwitchForACarrierThatDoesNotExistIsRefused(): void
+    {
+        $tinkerer = $this->visitorWith([]);
+
+        $refused = $this->http('PUT', '/api/v1/chaos/atlantis', $tinkerer, ['mode' => 'flaky']);
+
+        self::assertSame(Response::HTTP_UNPROCESSABLE_ENTITY, $refused->getStatusCode());
+        self::assertStringContainsString('"errorCode":"UNKNOWN_CARRIER"', (string) $refused->getContent());
+        self::assertSame([], $this->switchboard()->modesFor($tinkerer));
+        self::assertSame(0, $this->valkey->client()->exists('chaos:visitor:'.$tinkerer), 'nothing was stored for it');
+    }
+
     /**
      * @param array<string, string> $modes
      */

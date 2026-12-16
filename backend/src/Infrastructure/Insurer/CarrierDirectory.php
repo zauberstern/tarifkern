@@ -20,6 +20,11 @@ final class CarrierDirectory
         'silberdistel' => XmlFormat::class,
     ];
 
+    public static function knows(string $carrierCode): bool
+    {
+        return isset(self::FORMATS[$carrierCode]);
+    }
+
     public static function formatOf(string $carrierCode): WireFormat
     {
         $class = self::FORMATS[$carrierCode] ?? throw new \InvalidArgumentException("No wire format registered for carrier {$carrierCode}.");

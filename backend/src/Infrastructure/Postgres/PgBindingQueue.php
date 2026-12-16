@@ -19,6 +19,8 @@ final readonly class PgBindingQueue implements BindingQueue
     private const string TIME = 'Y-m-d\TH:i:s.uP';
     /** PostgreSQL's code for a violated exclusion or WITHOUT OVERLAPS constraint. */
     private const string EXCLUSION_VIOLATION = '23P01';
+    /** A finished event (PROCESSED or DEAD_LETTER) needs no fault switches any more: no visitor id outlives the work. */
+    private const string FORGET_VISITOR = "payload_json = payload_json - 'chaosVisitor'";
 
     public function __construct(private PostgresConnection $connection)
     {
@@ -69,7 +71,7 @@ final readonly class PgBindingQueue implements BindingQueue
                         ['attempt' => $attemptId],
                     ))[0] ?? null;
                 if (null === $attempt) {
-                    $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED' WHERE outbox_id = :id", ['id' => $outboxId]);
+                    $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED', ".self::FORGET_VISITOR." WHERE outbox_id = :id", ['id' => $outboxId]);
                     continue;
                 }
 
@@ -147,7 +149,7 @@ final readonly class PgBindingQueue implements BindingQueue
                     'now' => $now->format(self::TIME),
                 ],
             );
-            $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED' WHERE outbox_id = :id", ['id' => $work->outboxId]);
+            $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED', ".self::FORGET_VISITOR." WHERE outbox_id = :id", ['id' => $work->outboxId]);
 
             return $settlement;
         });
@@ -178,12 +180,12 @@ final readonly class PgBindingQueue implements BindingQueue
                     return;
                 }
             }
-            $this->connection->run("UPDATE outbox_events SET status = 'DEAD_LETTER' WHERE outbox_id = :id AND status = 'PENDING'", ['id' => $work->outboxId]);
+            $this->connection->run("UPDATE outbox_events SET status = 'DEAD_LETTER', ".self::FORGET_VISITOR." WHERE outbox_id = :id AND status = 'PENDING'", ['id' => $work->outboxId]);
         });
     }
 
     public function done(ClaimedWork $work): void
     {
-        $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED' WHERE outbox_id = :id", ['id' => $work->outboxId]);
+        $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED', ".self::FORGET_VISITOR." WHERE outbox_id = :id", ['id' => $work->outboxId]);
     }
 }

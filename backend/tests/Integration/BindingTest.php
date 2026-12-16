@@ -373,9 +373,42 @@ final class BindingTest extends DatabaseTestCase
             $this->clock->advanceMs(1_001);
             self::assertSame(1, $this->outbox->processBatch(10));
             self::assertSame('BOUND', $this->stored($theirs->attemptId)['status']);
+            self::assertSame([[]], $this->visitorsOnOutbox($theirs->attemptId), 'a finished event keeps no visitor id');
         } finally {
             $this->service(ValkeyConnection::class)->client()->del('chaos:visitor:'.$visitor);
         }
+    }
+
+    public function testADeadLetteredEventKeepsNoVisitorIdEither(): void
+    {
+        $visitor = 'test-'.bin2hex(random_bytes(8));
+        $this->chaos->set($visitor, 'nordlicht', 'flaky');
+        try {
+            $receipt = ($this->bind)(self::KEY_A, $this->body(), null, $visitor);
+            self::assertSame(1, $this->outbox->processBatch(10));
+            self::assertSame([[$visitor]], $this->visitorsOnOutbox($receipt->attemptId), 'a pending event needs it for the retry');
+
+            for ($try = 1; $try < 5; ++$try) {
+                $this->clock->advanceMs(30_001);
+                self::assertSame(1, $this->outbox->processBatch(10));
+            }
+
+            self::assertSame(['DEAD_LETTER'], $this->outboxStatuses($receipt->attemptId));
+            self::assertSame([[]], $this->visitorsOnOutbox($receipt->attemptId));
+        } finally {
+            $this->service(ValkeyConnection::class)->client()->del('chaos:visitor:'.$visitor);
+        }
+    }
+
+    /**
+     * @return list<list<string>> per outbox event of the attempt, the visitor id it still holds (if any)
+     */
+    private function visitorsOnOutbox(string $attemptId): array
+    {
+        $statement = $this->pdo()->prepare("SELECT payload_json->>'chaosVisitor' FROM outbox_events WHERE aggregate_id = ? ORDER BY created_at, outbox_id");
+        $statement->execute([$attemptId]);
+
+        return array_values(array_map(static fn (mixed $visitor): array => \is_string($visitor) ? [$visitor] : [], $statement->fetchAll(\PDO::FETCH_COLUMN)));
     }
 
     public function testAfterFiveFailuresTheAttemptFailsAndANewAttemptForTheSameRiskStillWorks(): void

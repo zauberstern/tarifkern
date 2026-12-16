@@ -20,5 +20,8 @@ interface ChaosSwitchboard
      */
     public function modesFor(string $visitorId): array;
 
+    /**
+     * @throws \App\Application\Shared\Failure UNKNOWN_CARRIER for a carrier that does not exist
+     */
     public function set(string $visitorId, string $carrierCode, string $mode): void;
 }
