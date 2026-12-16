@@ -10,9 +10,4 @@ enum AttemptStatus: string
     case CarrierPending = 'CARRIER_PENDING';
     case Bound = 'BOUND';
     case Failed = 'FAILED';
-
-    public function isFinal(): bool
-    {
-        return self::Bound === $this || self::Failed === $this;
-    }
 }

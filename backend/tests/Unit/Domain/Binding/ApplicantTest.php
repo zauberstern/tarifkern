@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Domain\Binding;
 
 use App\Domain\Binding\Applicant;
-use App\Domain\Binding\AttemptStatus;
 use App\Domain\Binding\Backoff;
 use App\Domain\Binding\CoverPeriod;
 use App\Domain\Binding\PolicyNumber;
@@ -205,10 +204,5 @@ final class ApplicantTest extends TestCase
         self::assertFalse(Backoff::exhausted(4));
         self::assertTrue(Backoff::exhausted(5));
         self::assertTrue(Backoff::exhausted(6));
-    }
-
-    public function testOnlyBoundAndFailedAreFinal(): void
-    {
-        self::assertSame([false, false, true, true], array_map(static fn (AttemptStatus $s): bool => $s->isFinal(), AttemptStatus::cases()));
     }
 }

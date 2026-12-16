@@ -19,7 +19,7 @@ interface QuoteEventLog
     public function append(string $searchId, string $type, array $data): int;
 
     /**
-     * @return list<array{seq: int, type: string, data: array<string, mixed>}> events after sequence number $after
+     * @return list<array{seq: int, type: string, data: array<string, mixed>}>
      */
-    public function read(string $searchId, int $after = 0): array;
+    public function read(string $searchId): array;
 }

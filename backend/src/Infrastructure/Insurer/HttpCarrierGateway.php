@@ -21,12 +21,13 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  */
 final readonly class HttpCarrierGateway implements CarrierGateway
 {
+    private const float BUDGET_SECONDS = 2.5;
+
     public function __construct(
         private HttpClientInterface $client,
         private CircuitBreaker $breaker,
         private CarrierReplyCache $cache,
         private string $carriersUrl,
-        private float $budgetSeconds = 2.5,
     ) {
     }
 
@@ -53,8 +54,8 @@ final readonly class HttpCarrierGateway implements CarrierGateway
             $pending[$carrier] = $tariffs;
             $responses[] = $this->client->request('POST', "{$this->carriersUrl}/sim/{$carrier}/quote", [
                 'json' => ['risk' => $risk->toPayload(), 'tariffs' => array_map(static fn (TariffSpec $t): string => $t->tariffId, $tariffs)],
-                'timeout' => $this->budgetSeconds,
-                'max_duration' => $this->budgetSeconds + 0.5,
+                'timeout' => self::BUDGET_SECONDS,
+                'max_duration' => self::BUDGET_SECONDS + 0.5,
                 'user_data' => $carrier,
             ]);
         }
@@ -62,8 +63,8 @@ final readonly class HttpCarrierGateway implements CarrierGateway
         // The idle timeout is per response: one that stays silent for the whole budget gets a timeout
         // chunk and is cancelled, while the others' chunks keep arriving. The deadline also catches a
         // carrier that trickles bytes to stay "active".
-        $deadline = hrtime(true) + (int) ($this->budgetSeconds * 1e9);
-        foreach ($this->client->stream($responses, $this->budgetSeconds) as $response => $chunk) {
+        $deadline = hrtime(true) + (int) (self::BUDGET_SECONDS * 1e9);
+        foreach ($this->client->stream($responses, self::BUDGET_SECONDS) as $response => $chunk) {
             $carrier = self::carrierOf($response);
             if (!isset($pending[$carrier])) {
                 continue;

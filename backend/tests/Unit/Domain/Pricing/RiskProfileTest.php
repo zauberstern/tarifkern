@@ -42,14 +42,6 @@ final class RiskProfileTest extends TestCase
         self::assertMatchesRegularExpression('/\A[0-9a-f]{64}\z/', $a->canonicalKey());
     }
 
-    public function testChangingTheDeductibleKeepsEverythingElse(): void
-    {
-        $risk = Sample::hausratRisk()->withDeductible(Cents::of(30_000));
-
-        self::assertSame(['deductible' => 30_000] + Sample::hausratRisk()->toPayload(), ['deductible' => 30_000] + $risk->toPayload());
-        self::assertSame(30_000, $risk->deductible->value);
-    }
-
     public function testWohngebaeudeIsRatedOnAreaAndBuildYear(): void
     {
         $risk = RiskProfile::wohngebaeude(Plz::of('80331'), 141, 'vor1949', Cents::of(50_000), 2, true);

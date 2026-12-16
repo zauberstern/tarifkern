@@ -234,7 +234,7 @@ final class CarrierMeshTest extends DatabaseTestCase
         self::assertTrue($breaker->allow('testcarrier'));
     }
 
-    public function testTheEventLogNumbersEventsAndReadsFromAnyPoint(): void
+    public function testTheEventLogNumbersEventsAndExpires(): void
     {
         $log = new ValkeyQuoteEventLog($this->valkey);
         $log->reset('test-log');
@@ -246,8 +246,6 @@ final class CarrierMeshTest extends DatabaseTestCase
             [['seq' => 1, 'type' => 'quote', 'data' => ['tariffId' => 'a', 'text' => 'Wohngebäude']], ['seq' => 2, 'type' => 'quote_complete', 'data' => ['degraded' => []]]],
             $log->read('test-log'),
         );
-        self::assertSame([2], array_column($log->read('test-log', 1), 'seq'));
-        self::assertSame([], $log->read('test-log', 2));
         self::assertSame([], $log->read('test-unknown'));
         self::assertGreaterThan(0, $this->valkey->client()->ttl('quotes:log:test-log'));
 

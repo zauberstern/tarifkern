@@ -20,9 +20,4 @@ final readonly class TaxBreakdown
     ) {
         $this->gross = $net->plus($insuranceTax)->plus($fireTax);
     }
-
-    public function totalTax(): Cents
-    {
-        return $this->insuranceTax->plus($this->fireTax);
-    }
 }

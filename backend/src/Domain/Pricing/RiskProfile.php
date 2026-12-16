@@ -17,6 +17,9 @@ use App\Domain\Shared\Plz;
  */
 final readonly class RiskProfile
 {
+    public const array BUILD_YEAR_CLASSES = ['vor1949', '1949bis1978', '1979bis2000', 'ab2001'];
+    public const array HOUSEHOLDS = ['single', 'paar', 'familie'];
+
     private const int AREA_STEP = 5;
     private const int SUM_STEP = 100_000;
     private const int MAX_AREA = 1_000;
@@ -72,9 +75,6 @@ final readonly class RiskProfile
         return new self(ProductLine::Privathaftpflicht, null, 0, $coverSum, $deductible, $priorClaims, false, $household);
     }
 
-    public const array BUILD_YEAR_CLASSES = ['vor1949', '1949bis1978', '1979bis2000', 'ab2001'];
-    public const array HOUSEHOLDS = ['single', 'paar', 'familie'];
-
     /**
      * @return array{line: string, plz: string, area: int, sum: int, deductible: int, claims: int, elementar: bool, variant: string}
      */
@@ -116,11 +116,6 @@ final readonly class RiskProfile
     public function canonicalKey(): string
     {
         return hash('sha256', CanonicalJson::encode($this->toPayload()));
-    }
-
-    public function withDeductible(Cents $deductible): self
-    {
-        return new self($this->line, $this->plz, $this->livingAreaSqm, $this->sumInsured, $deductible, $this->priorClaims, $this->elementar, $this->variant);
     }
 
     /**

@@ -37,9 +37,9 @@ final class InMemorySearch implements QuoteEventLog, SearchLock, CommandBus, Eve
         return $seq;
     }
 
-    public function read(string $searchId, int $after = 0): array
+    public function read(string $searchId): array
     {
-        return \array_slice($this->log[$searchId] ?? [], $after);
+        return $this->log[$searchId] ?? [];
     }
 
     public function acquire(string $searchId): ?string

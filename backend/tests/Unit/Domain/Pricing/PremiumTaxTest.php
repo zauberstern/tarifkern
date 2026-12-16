@@ -74,7 +74,6 @@ final class PremiumTaxTest extends TestCase
             $fire = $halfEven($total * $share);
             if ($tax->fireTax->value !== $fire
                 || $tax->insuranceTax->value !== $total - $fire
-                || $tax->totalTax()->value !== $total
                 || $tax->gross->value !== $net + $total) {
                 ++$wrong;
             }
