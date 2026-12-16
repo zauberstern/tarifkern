@@ -9,8 +9,6 @@
  * below the ground on both sides.
  */
 export const RIVER = { zNear: -30, zFar: -90, y: -1.5 } as const;
-/** Where the far bank's quay wall faces the river; the city stands beyond it. */
-export const FAR_BANK_Z = RIVER.zFar;
 /** The far bank's top: its quay wall's coping and the flat land behind it. */
 export const HORIZON_Y = 0.5;
 
