@@ -6,9 +6,6 @@ namespace App\Application\Binding;
 
 use App\Domain\Binding\AttemptStatus;
 
-/**
- * A binding attempt as stored.
- */
 final readonly class AttemptView
 {
     public function __construct(

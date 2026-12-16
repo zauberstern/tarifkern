@@ -8,12 +8,12 @@ use Symfony\Contracts\Service\ResetInterface;
 
 final class ValkeyConnection implements ResetInterface
 {
+    private const int PORT = 6379;
+
     private ?\Redis $client = null;
 
-    public function __construct(
-        private readonly string $host,
-        private readonly int $port = 6379,
-    ) {
+    public function __construct(private readonly string $host)
+    {
     }
 
     /**
@@ -23,7 +23,7 @@ final class ValkeyConnection implements ResetInterface
     {
         if (null === $this->client) {
             $client = new \Redis();
-            $client->connect($this->host, $this->port, 1.0);
+            $client->connect($this->host, self::PORT, 1.0);
             $this->client = $client;
         }
 
