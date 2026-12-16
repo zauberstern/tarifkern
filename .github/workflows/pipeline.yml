@@ -139,8 +139,8 @@ jobs:
     concurrency:
       group: production
       cancel-in-progress: false
-    env:
-      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+    # DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS (secrets) and DEPLOY_HOST (variable) belong to the
+    # `production` environment, so only this job can read them; steps read them directly.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -150,27 +150,38 @@ jobs:
           name: seed
           path: seed
       - name: SSH key and the server's pinned host key
+        id: ssh
         env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
+          [ -n "$DEPLOY_HOST" ] && [ -n "$DEPLOY_SSH_KEY" ] && [ -n "$DEPLOY_KNOWN_HOSTS" ] \
+            || { echo "::error::DEPLOY_HOST, DEPLOY_SSH_KEY or DEPLOY_KNOWN_HOSTS is not set in the production environment"; exit 1; }
           install -d -m 700 ~/.ssh
           (umask 077 && printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519)
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          printf 'Host %s\n  User deploy\n  BatchMode yes\n  StrictHostKeyChecking yes\n' "$DEPLOY_HOST" > ~/.ssh/config
+          # deploy.sh can be quiet for minutes (health waits): keep the connection alive.
+          printf 'Host %s\n  User deploy\n  BatchMode yes\n  StrictHostKeyChecking yes\n  ServerAliveInterval 30\n' "$DEPLOY_HOST" > ~/.ssh/config
       - name: Copy the stack definition, scripts and seed SQL
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
         run: |
-          rsync -az --relative compose.prod.yaml infra/caddy/Caddyfile.edge infra/postgres/init.sql ops "$DEPLOY_HOST:/srv/tarifkern/"
+          rsync -az --relative compose.prod.yaml infra/caddy/edge/Caddyfile infra/postgres/init.sql ops "$DEPLOY_HOST:/srv/tarifkern/"
           rsync -az --delete seed/ "$DEPLOY_HOST:/srv/tarifkern/seed/"
       - name: Deploy by digest (seed, smoke test, roll back on failure)
         env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           IMAGE_REF: ${{ needs.image.outputs.ref }}
           PULL_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           [[ $IMAGE_REF =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]  # only a digest reaches the remote shell
-          # The run's token expires with the job; the server holds no registry credential afterwards.
           printf '%s' "$PULL_TOKEN" | ssh -- "$DEPLOY_HOST" docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          status=0
-          ssh -- "$DEPLOY_HOST" /srv/tarifkern/ops/deploy.sh "$IMAGE_REF" || status=$?
-          ssh -- "$DEPLOY_HOST" docker logout ghcr.io
-          exit "$status"
+          ssh -- "$DEPLOY_HOST" /srv/tarifkern/ops/deploy.sh "$IMAGE_REF"
+      # Also after a failed, cancelled or timed-out deploy. The token dies with the job anyway;
+      # this leaves no credential on the server even until then.
+      - name: Registry logout on the server
+        if: always() && steps.ssh.outcome == 'success'
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+        run: ssh -- "$DEPLOY_HOST" docker logout ghcr.io

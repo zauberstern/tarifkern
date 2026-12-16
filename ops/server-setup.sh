@@ -3,8 +3,9 @@
 #   scp ops/server-setup.sh root@<ip>:/root/
 #   ssh root@<ip> bash /root/server-setup.sh 89-167-59-30.sslip.io < deploy_key.pub
 #
-# Docker Engine and the compose plugin from Docker's apt repository; a `deploy` user in
-# the docker group whose authorized_keys is what arrives on stdin; SSH by key only;
+# Docker Engine and the compose plugin from Docker's apt repository; rsync (the deploy job
+# copies with it); a `deploy` user in the docker group whose authorized_keys is what
+# arrives on stdin; SSH by key only (refused unless root can already log in with a key);
 # unattended security upgrades; 2 GB swap; /srv/tarifkern owned by deploy; and, if it
 # does not exist yet, /srv/tarifkern/.env.prod with fresh random secrets that never
 # leave the server.
@@ -15,10 +16,17 @@ public_host=${1:?usage: server-setup.sh <public-host> < authorized_keys}
 [ ! -t 0 ] || { echo "server-setup: pipe the deploy user's authorized_keys on stdin" >&2; exit 1; }
 keys=$(cat)
 grep -qE '^(ssh-|ecdsa-|sk-)' <<<"$keys" || { echo "server-setup: stdin holds no public key" >&2; exit 1; }
+# Password login is switched off below. The deploy user's key is CI's, and deploy cannot
+# become root, so root must already have a key of its own or nobody could administer the
+# server any more.
+grep -qE '^[^#]*(ssh-|ecdsa-|sk-)' /root/.ssh/authorized_keys 2>/dev/null || {
+  echo "server-setup: /root/.ssh/authorized_keys holds no key; add yours first, password login is about to be disabled" >&2
+  exit 1
+}
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -y -q ca-certificates curl openssl unattended-upgrades
+apt-get install -y -q ca-certificates curl openssl rsync unattended-upgrades
 
 # --- Docker Engine + compose plugin (Docker's repository, not Ubuntu's docker.io) ----
 install -m 0755 -d /etc/apt/keyrings
@@ -57,7 +65,8 @@ KbdInteractiveAuthentication no
 PermitRootLogin prohibit-password
 EOF
 sshd -t
-systemctl reload ssh
+# Ubuntu starts sshd by socket activation; reload-or-restart works with and without it.
+systemctl reload-or-restart ssh
 
 # --- unattended security upgrades -------------------------------------------------------
 cat > /etc/apt/apt.conf.d/20auto-upgrades <<'EOF'
@@ -95,7 +104,10 @@ if [ ! -f "$env_file" ]; then
   )
   echo "server-setup: wrote $env_file (secrets generated here, not shown)"
 else
-  echo "server-setup: $env_file exists, kept"
+  kept_host=$(sed -n 's/^PUBLIC_HOST=//p' "$env_file")
+  echo "server-setup: $env_file exists, kept (PUBLIC_HOST=$kept_host)"
+  [ "$kept_host" = "$public_host" ] \
+    || echo "server-setup: ignoring the host argument $public_host; edit PUBLIC_HOST in $env_file to change it"
 fi
 chown deploy:deploy "$env_file"
 chmod 600 "$env_file"
