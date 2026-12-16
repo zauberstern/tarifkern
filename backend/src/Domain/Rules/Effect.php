@@ -9,11 +9,14 @@ use App\Domain\Shared\Cents;
 /** What a rule does to the amount once its condition holds. */
 final readonly class Effect
 {
+    /**
+     * @param int $cap cents for CapCents, percent of the sum insured for CapPercentOfSum
+     */
     private function __construct(
         public EffectType $type,
-        public int $amount = 0,
-        public string $numerator = '',
-        public string $denominator = '',
+        private int $cap = 0,
+        private string $numerator = '',
+        private string $denominator = '',
     ) {
     }
 
@@ -49,8 +52,8 @@ final readonly class Effect
     public function apply(Cents $amount, array $facts): Cents
     {
         return match ($this->type) {
-            EffectType::CapCents => Cents::of(min($amount->value, $this->amount)),
-            EffectType::CapPercentOfSum => Cents::of(min($amount->value, intdiv(self::amountFact($facts, 'sumInsuredCents') * $this->amount, 100))),
+            EffectType::CapCents => Cents::of(min($amount->value, $this->cap)),
+            EffectType::CapPercentOfSum => Cents::of(min($amount->value, intdiv(self::amountFact($facts, 'sumInsuredCents') * $this->cap, 100))),
             // Rounded down: the model never promises a cent the formula does not give.
             EffectType::Proportional => Cents::of(min($amount->value, intdiv(
                 $amount->value * self::amountFact($facts, $this->numerator),
@@ -64,8 +67,8 @@ final readonly class Effect
     public function figure(): ?string
     {
         return match ($this->type) {
-            EffectType::CapCents => number_format(intdiv($this->amount, 100), 0, ',', '.').' Euro',
-            EffectType::CapPercentOfSum => "{$this->amount} Prozent",
+            EffectType::CapCents => number_format(intdiv($this->cap, 100), 0, ',', '.').' Euro',
+            EffectType::CapPercentOfSum => "{$this->cap} Prozent",
             default => null,
         };
     }

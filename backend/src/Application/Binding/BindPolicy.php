@@ -73,14 +73,14 @@ final readonly class BindPolicy
                 return $this->receipt($known->attemptId, $known->policyholderId, $known->status, $known->failureReason, $known->policyNumber, true);
             }
 
-            return $this->open($idempotencyKey, $payloadHash, $body, $returningHolder);
+            return $this->recordAttempt($idempotencyKey, $payloadHash, $body, $returningHolder);
         });
     }
 
     /**
      * @param array<array-key, mixed> $body
      */
-    private function open(string $idempotencyKey, string $payloadHash, array $body, ?string $returningHolder): BindingReceipt
+    private function recordAttempt(string $idempotencyKey, string $payloadHash, array $body, ?string $returningHolder): BindingReceipt
     {
         $now = $this->clock->now();
         try {

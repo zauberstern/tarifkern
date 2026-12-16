@@ -39,7 +39,7 @@ final class ReplyAssembler
 
         $outcomes = [];
         foreach ($reply['offers'] as $offer) {
-            $tariff = self::claim($byId, $offer['tariffId']);
+            $tariff = self::takeAsked($byId, $offer['tariffId']);
             $steps = [];
             foreach (\is_array($offer['steps']) ? $offer['steps'] : throw new MalformedReply('Steps missing.') as $step) {
                 if (!\is_array($step) || !\is_string($step[0] ?? null)) {
@@ -59,7 +59,7 @@ final class ReplyAssembler
             ));
         }
         foreach ($reply['declined'] as $entry) {
-            $tariff = self::claim($byId, $entry['tariffId']);
+            $tariff = self::takeAsked($byId, $entry['tariffId']);
             if (!\is_string($entry['reason']) || 1 !== preg_match('/\A[a-z_]{1,40}\z/', $entry['reason'])) {
                 throw new MalformedReply('Decline without a reason code.');
             }
@@ -77,7 +77,7 @@ final class ReplyAssembler
      *
      * @param array<string, TariffSpec> $byId
      */
-    private static function claim(array &$byId, mixed $tariffId): TariffSpec
+    private static function takeAsked(array &$byId, mixed $tariffId): TariffSpec
     {
         if (!\is_string($tariffId) || !isset($byId[$tariffId])) {
             throw new MalformedReply('Answer for a tariff that was not asked for, or answered twice.');

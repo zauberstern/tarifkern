@@ -12,6 +12,8 @@ namespace App\Domain\Binding;
 final readonly class SigningKeys
 {
     /**
+     * Ids are stored as "k:<id>": PHP would turn a numeric id such as "1" into an integer key.
+     *
      * @param non-empty-array<string, string> $secrets key id => secret, signing key first
      */
     private function __construct(private array $secrets)

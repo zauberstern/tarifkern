@@ -16,8 +16,8 @@ final readonly class PgAdvisoryLog implements AdvisoryLog
     public function append(string $sessionId, \Closure $next): AdvisoryEvent
     {
         $pdo = $this->connection->pdo();
-        $own = !$pdo->inTransaction();
-        if ($own) {
+        $ownTransaction = !$pdo->inTransaction();
+        if ($ownTransaction) {
             $pdo->beginTransaction();
         }
         try {
@@ -39,13 +39,13 @@ final readonly class PgAdvisoryLog implements AdvisoryLog
                     'hash' => $event->eventHashHex,
                 ],
             );
-            if ($own) {
+            if ($ownTransaction) {
                 $pdo->commit();
             }
 
             return $event;
         } catch (\Throwable $failure) {
-            if ($own) {
+            if ($ownTransaction) {
                 $pdo->rollBack();
             }
             throw $failure;
