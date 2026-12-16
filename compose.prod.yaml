@@ -10,7 +10,7 @@ x-backend: &backend
   # Read-only root: only the app cache pool (var/share), logs and Caddy state are writable, in memory.
   read_only: true
   tmpfs: ["/tmp", "/app/var/log:uid=10001", "/app/var/share:uid=10001"]
-  environment: &backend-env
+  environment:
     APP_ENV: prod
     APP_DEBUG: "0"
     APP_SECRET: ${APP_SECRET:?set APP_SECRET}

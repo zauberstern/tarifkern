@@ -30,9 +30,6 @@ def raw(source_id: str):
     return RAW / source_id / MANIFEST_DATA[source_id]["file"]
 
 
-# --------------------------------------------------------------------------- SQL output
-
-
 def sql_literal(value) -> str:
     if value is None:
         return "NULL"
@@ -62,8 +59,6 @@ def stage(name: str, frame: pl.DataFrame) -> pl.DataFrame:
     return frame
 
 
-# --------------------------------------------------------------------------- BaFin
-
 BAFIN_SHEETS = {"Hausrat": "hausrat", "Gebäude": "wohngebaeude", "Haftpflicht": "privathaftpflicht"}
 
 
@@ -86,8 +81,6 @@ def bafin_complaints() -> pl.DataFrame:
     return pl.concat(frames).unique(subset=["year", "line", "insurer_no"], keep="first").sort("line", "insurer_no")
 
 
-# --------------------------------------------------------------------------- BKA
-
 BURGLARY_KEY = "435*00"  # Wohnungseinbruchdiebstahl
 
 
@@ -106,9 +99,6 @@ def bka_burglary() -> pl.DataFrame:
         )
         .sort("district_key")
     )
-
-
-# --------------------------------------------------------------------------- PLZ centroids
 
 
 def ring_centroid(ring: list) -> tuple[float, float, float]:
@@ -132,19 +122,22 @@ def geometry_centroid(geometry: dict) -> tuple[float, float]:
     return lon, lat
 
 
-def plz_centroids() -> pl.DataFrame:
+def plz_features():
+    """(PLZ, GeoJSON geometry) of every feature that carries a five-digit code."""
     collection = json.loads(brotli.decompress(raw("plz_geometry").read_bytes()))
-    rows = []
     for feature in collection["features"]:
         plz = next((str(v) for v in feature["properties"].values() if re.fullmatch(r"\d{5}", str(v))), None)
-        if plz is None:
-            continue
-        lon, lat = geometry_centroid(feature["geometry"])
+        if plz is not None:
+            yield plz, feature["geometry"]
+
+
+def plz_centroids() -> pl.DataFrame:
+    rows = []
+    for plz, geometry in plz_features():
+        lon, lat = geometry_centroid(geometry)
         rows.append((plz, lon, lat))
     return pl.DataFrame(rows, schema=["plz", "lon", "lat"], orient="row").unique(subset="plz", keep="first").sort("plz")
 
-
-# --------------------------------------------------------------------------- KOSTRA
 
 KOSTRA_MISSING = -99.0
 
@@ -185,8 +178,6 @@ def plz_rain(centroids: pl.DataFrame, cells: pl.DataFrame) -> pl.DataFrame:
         (pl.col("mm_60min_100y").rank("ordinal") * 4 / (pl.len() + 1)).floor().cast(pl.Int16).add(1).alias("rain_class")
     ).sort("plz")
 
-
-# --------------------------------------------------------------------------- GDV wordings
 
 GDV_DOCUMENTS = {"gdv_vhb_2022": "VHB 2022", "gdv_vgb_2022": "VGB 2022", "gdv_avb_phv": "AVB PHV"}
 HEADING = re.compile(r"^(?P<ref>[AB] ?\d{1,2}(?:-\d{1,2})?)(?:\s+(?P<title>[A-ZÄÖÜ].*))?$")
@@ -273,9 +264,6 @@ def gdv_chunks(sections: pl.DataFrame) -> pl.DataFrame:
     return frame.with_columns(pl.Series("embedding", embed(contexts)))
 
 
-# --------------------------------------------------------------------------- Zensus
-
-
 def zensus_1km(source_id: str) -> pl.DataFrame:
     with zipfile.ZipFile(raw(source_id)) as archive:
         member = next(n for n in archive.namelist() if "1km" in n.lower() and n.lower().endswith(".csv"))
@@ -287,9 +275,6 @@ def zensus_1km(source_id: str) -> pl.DataFrame:
             infer_schema_length=10_000,
             encoding="utf8-lossy",
         )
-
-
-# --------------------------------------------------------------------------- PLZ profile
 
 
 def plz_district(centroids: pl.DataFrame, district_keys: set[str]) -> pl.DataFrame:
@@ -325,13 +310,10 @@ def plz_district(centroids: pl.DataFrame, district_keys: set[str]) -> pl.DataFra
 
 
 def plz_polygons() -> tuple[list[str], np.ndarray]:
-    collection = json.loads(brotli.decompress(raw("plz_geometry").read_bytes()))
     codes, shapes = [], []
-    for feature in collection["features"]:
-        plz = next((str(v) for v in feature["properties"].values() if re.fullmatch(r"\d{5}", str(v))), None)
-        if plz is not None:
-            codes.append(plz)
-            shapes.append(shapely.make_valid(shapely.geometry.shape(feature["geometry"])))
+    for plz, geometry in plz_features():
+        codes.append(plz)
+        shapes.append(shapely.make_valid(shapely.geometry.shape(geometry)))
     return codes, np.array(shapes, dtype=object)
 
 
@@ -424,8 +406,6 @@ def write_plz_bin(rain: pl.DataFrame) -> int:
     PLZ_BIN.write_bytes(bytes(out))
     return len(out)
 
-
-# --------------------------------------------------------------------------- Building index
 
 # Only broker pages publish these; no GDV or Destatis page was found (2026-12-13).
 BUILDING_INDEX_SOURCE = "https://www.richter-kaaden.de/indexwerte-zur-wohngebaeudeversicherung"

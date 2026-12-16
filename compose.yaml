@@ -6,7 +6,7 @@ x-backend: &backend
     context: .
     dockerfile: infra/docker/backend.Dockerfile
   image: tarifkern-backend:dev
-  environment: &backend-env
+  environment:
     APP_ENV: ${APP_ENV:-dev}
     APP_SECRET: dev-only-app-secret-0123456789abcdef
     DATABASE_DSN: pgsql:host=db;port=5432;dbname=tarifkern

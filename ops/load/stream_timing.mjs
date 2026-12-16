@@ -15,7 +15,6 @@ const accept = [];
 const firstQuote = [];
 const fanOut = [];
 let failed = 0;
-let incomplete = 0;
 let degraded = 0;
 
 async function search() {
@@ -120,7 +119,7 @@ for (let i = 0; i < RATE * DURATION_S; i += 1) {
   running.push(search());
 }
 await Promise.all(running);
-incomplete = RATE * DURATION_S - fanOut.length - failed;
+const incomplete = RATE * DURATION_S - fanOut.length - failed;
 console.log(
   JSON.stringify({ script: "stream", rate: RATE, searches: RATE * DURATION_S, failed, incomplete, degraded, accept: stats(accept), firstQuote: stats(firstQuote), fanOut: stats(fanOut) }),
 );

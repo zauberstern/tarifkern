@@ -6,6 +6,17 @@ type Perils = &'static [(f64, f64, f64)];
 type Case = (u64, Perils, &'static [f64], u32);
 type YearCase = (u64, Perils, u32);
 
+fn typed(perils: Perils) -> Vec<Peril> {
+    perils
+        .iter()
+        .map(|&(claims_per_year, mean_claim_cents, shape)| Peril {
+            claims_per_year,
+            mean_claim_cents,
+            shape,
+        })
+        .collect()
+}
+
 fn main() {
     let cases: [Case; 3] = [
         // A Hausrat household: burglary, tap water, fire.
@@ -35,17 +46,21 @@ fn main() {
         ),
     ];
     let list = |values: Vec<String>| format!("[{}]", values.join(", "));
+    let perils_json = |perils: Perils| {
+        list(
+            perils
+                .iter()
+                .map(|(r, m, s)| format!("[{r}, {m}, {s}]"))
+                .collect(),
+        )
+    };
     let rendered: Vec<String> = cases
         .iter()
         .map(|&(seed, perils, deductibles, paths)| {
-            let typed: Vec<Peril> = perils
-                .iter()
-                .map(|&(claims_per_year, mean_claim_cents, shape)| Peril { claims_per_year, mean_claim_cents, shape })
-                .collect();
-            let losses = simulate_menu(seed, &typed, deductibles, paths);
+            let losses = simulate_menu(seed, &typed(perils), deductibles, paths);
             format!(
                 "    {{\"seed\": {seed}, \"perils\": {}, \"deductibles\": {}, \"paths\": {paths}, \"expected\": {}}}",
-                list(perils.iter().map(|(r, m, s)| format!("[{r}, {m}, {s}]")).collect()),
+                perils_json(perils),
                 list(deductibles.iter().map(f64::to_string).collect()),
                 list(losses.iter().map(|l| format!("[{}, {}, {}]", l.mean_cents, l.var95_cents, l.cvar95_cents)).collect()),
             )
@@ -67,23 +82,10 @@ fn main() {
     let years: Vec<String> = year_cases
         .iter()
         .map(|&(seed, perils, years)| {
-            let typed: Vec<Peril> = perils
-                .iter()
-                .map(|&(claims_per_year, mean_claim_cents, shape)| Peril {
-                    claims_per_year,
-                    mean_claim_cents,
-                    shape,
-                })
-                .collect();
-            let events = simulate_years(seed, &typed, years);
+            let events = simulate_years(seed, &typed(perils), years);
             format!(
                 "    {{\"seed\": {seed}, \"perils\": {}, \"years\": {years}, \"expected\": {}}}",
-                list(
-                    perils
-                        .iter()
-                        .map(|(r, m, s)| format!("[{r}, {m}, {s}]"))
-                        .collect()
-                ),
+                perils_json(perils),
                 list(
                     events
                         .iter()
