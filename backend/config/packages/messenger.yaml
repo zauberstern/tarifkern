@@ -9,6 +9,7 @@ framework:
                     consumer: '%env(default:consumer_default:HOSTNAME)%'
         routing:
             App\Application\QuoteSearch\RunQuoteSearch: async
-    # Fallback for processes without HOSTNAME (tests, CLI on a host).
+
 parameters:
+    # For processes without HOSTNAME (tests, CLI on a host).
     consumer_default: consumer
