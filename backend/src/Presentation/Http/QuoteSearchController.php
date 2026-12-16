@@ -34,16 +34,17 @@ final readonly class QuoteSearchController
      * The response carries a cookie that lets this browser subscribe to this
      * search's topic and nothing else. Quotes arrive as events; the event
      * log at `eventsUrl` holds the same events for late joiners (ADR 0009).
+     * The caller's own fault switches (if any) travel with the search.
      */
     #[Route('/api/v1/quotes/searches', methods: ['POST'])]
-    public function start(Request $request, StartQuoteSearch $start, Wallet $wallet, AdvisoryRecord $advisory): JsonResponse
+    public function start(Request $request, StartQuoteSearch $start, Wallet $wallet, AdvisoryRecord $advisory, VisitorChaos $chaos): JsonResponse
     {
         try {
             $input = $request->toArray();
         } catch (JsonException) {
             throw Failure::invalid('INVALID_RISK_PROFILE', 'The request body must be a JSON object.');
         }
-        $search = $start($input);
+        $search = $start($input, $chaos->profileOf($request));
         $advisory->noteRiskIntake($request->headers->get(AdvisoryController::SESSION_HEADER), $search->searchId, $search->risk);
 
         // A browser that already has a wallet keeps hearing about its contracts.

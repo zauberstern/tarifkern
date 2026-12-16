@@ -12,22 +12,26 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * Fault switches for the simulated carriers. Answers 404 unless APP_CHAOS=1.
+ * Fault switches for the simulated carriers, each visitor their own (the
+ * `tk_visitor` cookie). Answers 404 unless APP_CHAOS=1.
  */
 final readonly class ChaosController
 {
     public function __construct(
         private ChaosSwitchboard $chaos,
+        private VisitorChaos $visitors,
         #[Autowire(env: 'bool:APP_CHAOS')] private bool $enabled,
     ) {
     }
 
     #[Route('/api/v1/chaos', methods: ['GET'])]
-    public function show(): JsonResponse
+    public function show(Request $request): JsonResponse
     {
         $this->guard();
+        $response = new JsonResponse(headers: ['Cache-Control' => 'no-store']);
+        $visitor = $this->visitors->enrol($request, $response);
 
-        return new JsonResponse(['modes' => ChaosSwitchboard::MODES, 'active' => (object) $this->chaos->active()]);
+        return $response->setData(['modes' => ChaosSwitchboard::MODES, 'active' => (object) $this->chaos->modesFor($visitor)]);
     }
 
     #[Route('/api/v1/chaos/{carrier}', methods: ['PUT'], requirements: ['carrier' => '[a-z]{3,20}'])]
@@ -38,9 +42,11 @@ final readonly class ChaosController
         if (!\in_array($mode, ChaosSwitchboard::MODES, true)) {
             throw Failure::invalid('INVALID_CHAOS_MODE', 'mode must be one of: '.implode(', ', ChaosSwitchboard::MODES).'.');
         }
-        $this->chaos->set($carrier, $mode);
+        $response = new JsonResponse(headers: ['Cache-Control' => 'no-store']);
+        $visitor = $this->visitors->enrol($request, $response);
+        $this->chaos->set($visitor, $carrier, $mode);
 
-        return $this->show();
+        return $response->setData(['modes' => ChaosSwitchboard::MODES, 'active' => (object) $this->chaos->modesFor($visitor)]);
     }
 
     private function guard(): void

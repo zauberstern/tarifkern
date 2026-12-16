@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Insurer;
 
+use App\Application\Chaos\ChaosProfile;
+use App\Application\Chaos\ChaosSwitchboard;
 use App\Application\QuoteSearch\CarrierFailed;
 use App\Application\QuoteSearch\CarrierGateway;
 use App\Application\QuoteSearch\Degradation;
@@ -18,6 +20,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 /**
  * All carriers are asked at once on one event loop. Whatever has not
  * answered when the time budget ends is cancelled and reported as timed out.
+ * A carrier under a visitor's chaos switch gets the mode in a header and
+ * stays out of the shared reply cache and circuit breaker.
  */
 final readonly class HttpCarrierGateway implements CarrierGateway
 {
@@ -31,14 +35,15 @@ final readonly class HttpCarrierGateway implements CarrierGateway
     ) {
     }
 
-    public function quoteAll(RiskProfile $risk, array $tariffsByCarrier): iterable
+    public function quoteAll(RiskProfile $risk, array $tariffsByCarrier, ChaosProfile $chaos): iterable
     {
         $riskKey = $risk->canonicalKey();
         $pending = [];
         $responses = [];
 
         foreach ($tariffsByCarrier as $carrier => $tariffs) {
-            $cached = $this->cache->get($carrier, $riskKey);
+            $mode = $chaos->modeFor($carrier);
+            $cached = null === $mode ? $this->cache->get($carrier, $riskKey) : null;
             if (null !== $cached) {
                 try {
                     yield ReplyAssembler::assemble(CarrierDirectory::formatOf($carrier)->decode($cached), $tariffs);
@@ -47,13 +52,14 @@ final readonly class HttpCarrierGateway implements CarrierGateway
                     // A cache entry from an older format: ask the carrier again.
                 }
             }
-            if (!$this->breaker->allow($carrier)) {
+            if (null === $mode && !$this->breaker->allow($carrier)) {
                 yield [new CarrierFailed($carrier, Degradation::CircuitOpen)];
                 continue;
             }
             $pending[$carrier] = $tariffs;
             $responses[] = $this->client->request('POST', "{$this->carriersUrl}/sim/{$carrier}/quote", [
                 'json' => ['risk' => $risk->toPayload(), 'tariffs' => array_map(static fn (TariffSpec $t): string => $t->tariffId, $tariffs)],
+                'headers' => null === $mode ? [] : [ChaosSwitchboard::HEADER => $mode],
                 'timeout' => self::BUDGET_SECONDS,
                 'max_duration' => self::BUDGET_SECONDS + 0.5,
                 'user_data' => $carrier,
@@ -84,8 +90,10 @@ final readonly class HttpCarrierGateway implements CarrierGateway
                 } else {
                     $body = $response->getContent(false);
                     $outcomes = ReplyAssembler::assemble(CarrierDirectory::formatOf($carrier)->decode($body), $pending[$carrier]);
-                    $this->cache->put($carrier, $riskKey, $body);
-                    $this->breaker->recordSuccess($carrier);
+                    if (null === $chaos->modeFor($carrier)) {
+                        $this->cache->put($carrier, $riskKey, $body);
+                        $this->breaker->recordSuccess($carrier);
+                    }
                     unset($pending[$carrier]);
                     yield $outcomes;
                     continue;
@@ -97,7 +105,9 @@ final readonly class HttpCarrierGateway implements CarrierGateway
             }
 
             unset($pending[$carrier]);
-            $this->breaker->recordFailure($carrier);
+            if (null === $chaos->modeFor($carrier)) {
+                $this->breaker->recordFailure($carrier);
+            }
             yield [new CarrierFailed($carrier, $outcome)];
         }
     }

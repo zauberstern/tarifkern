@@ -6,6 +6,7 @@ namespace App\Infrastructure\Insurer;
 
 use App\Application\Binding\CarrierBinder;
 use App\Application\Binding\CarrierUnavailable;
+use App\Application\Chaos\ChaosSwitchboard;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface as HttpClientException;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -17,9 +18,9 @@ final readonly class HttpCarrierBinder implements CarrierBinder
     {
     }
 
-    public function bind(string $carrierCode, string $attemptId, string $tariffId): string
+    public function bind(string $carrierCode, string $attemptId, string $tariffId, ?string $chaosMode): string
     {
-        $reply = $this->post($carrierCode, 'bind', ['attemptId' => $attemptId, 'tariffId' => $tariffId]);
+        $reply = $this->post($carrierCode, 'bind', ['attemptId' => $attemptId, 'tariffId' => $tariffId], $chaosMode);
         try {
             $reference = Json::object($reply)['reference'] ?? null;
         } catch (MalformedReply) {
@@ -34,17 +35,18 @@ final readonly class HttpCarrierBinder implements CarrierBinder
 
     public function cancel(string $carrierCode, string $carrierReference): void
     {
-        $this->post($carrierCode, 'cancel', ['reference' => $carrierReference]);
+        $this->post($carrierCode, 'cancel', ['reference' => $carrierReference], null);
     }
 
     /**
      * @param array<string, string> $body
      */
-    private function post(string $carrierCode, string $action, array $body): string
+    private function post(string $carrierCode, string $action, array $body, ?string $chaosMode): string
     {
         try {
             $response = $this->client->request('POST', "{$this->carriersUrl}/sim/{$carrierCode}/{$action}", [
                 'json' => $body,
+                'headers' => null === $chaosMode ? [] : [ChaosSwitchboard::HEADER => $chaosMode],
                 'timeout' => self::BUDGET_SECONDS,
                 'max_duration' => self::BUDGET_SECONDS,
             ]);

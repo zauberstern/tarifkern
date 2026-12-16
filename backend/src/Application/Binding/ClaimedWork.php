@@ -10,7 +10,8 @@ namespace App\Application\Binding;
 final readonly class ClaimedWork
 {
     /**
-     * @param int $attempts how often this event has been claimed, this time included
+     * @param int         $attempts     how often this event has been claimed, this time included
+     * @param string|null $chaosVisitor the visitor whose fault switches the carrier call obeys, if any
      */
     public function __construct(
         public string $outboxId,
@@ -22,6 +23,7 @@ final readonly class ClaimedWork
         public ?string $carrierReference,
         public int $fencingToken,
         public int $attempts,
+        public ?string $chaosVisitor = null,
     ) {
     }
 }

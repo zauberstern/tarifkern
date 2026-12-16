@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Application\QuoteSearch;
 
 use App\Application\Catalogue\PlzFactsProvider;
+use App\Application\Chaos\ChaosProfile;
 use App\Application\Shared\CommandBus;
 use App\Application\Shared\Failure;
 use App\Domain\Pricing\RiskProfile;
 
 /**
  * Validates a quote request and makes sure exactly one fan-out runs for its
- * canonical risk key. Returns at once; quotes arrive as events.
+ * canonical risk key. Returns at once; quotes arrive as events. A search
+ * with fault switches on is the visitor's own: it gets a fresh id, so it
+ * neither joins nor is joined by anyone else's search.
  */
 final readonly class StartQuoteSearch
 {
@@ -26,7 +29,7 @@ final readonly class StartQuoteSearch
     /**
      * @param array<array-key, mixed> $input
      */
-    public function __invoke(array $input): StartedSearch
+    public function __invoke(array $input, ChaosProfile $chaos): StartedSearch
     {
         try {
             $risk = RiskProfile::fromPayload($input);
@@ -37,12 +40,12 @@ final readonly class StartQuoteSearch
             throw Failure::invalid('UNKNOWN_PLZ', 'This postal code is not in use.');
         }
 
-        $searchId = $risk->canonicalKey();
-        $reusable = SearchEvents::isReusable($this->log->read($searchId));
+        $searchId = $chaos->isEmpty() ? $risk->canonicalKey() : bin2hex(random_bytes(32));
+        $reusable = $chaos->isEmpty() && SearchEvents::isReusable($this->log->read($searchId));
         $lockToken = $reusable ? null : $this->lock->acquire($searchId);
         if (null !== $lockToken) {
             $this->log->reset($searchId);
-            $this->bus->dispatch(new RunQuoteSearch($searchId, $risk->toPayload(), $lockToken));
+            $this->bus->dispatch(new RunQuoteSearch($searchId, $risk->toPayload(), $lockToken, $chaos->modes));
         }
 
         return new StartedSearch($searchId, SearchEvents::topic($searchId), $reusable, $risk->toPayload());

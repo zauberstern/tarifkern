@@ -138,7 +138,11 @@ final readonly class PgBindingLedger implements BindingLedger
 
         $this->connection->run(
             'INSERT INTO outbox_events (aggregate_id, event_type, payload_json) VALUES (:attempt, :type, CAST(:payload AS jsonb))',
-            ['attempt' => $attemptId, 'type' => BindingEvents::SUBMIT, 'payload' => json_encode(['carrierCode' => $carrierCode], self::JSON)],
+            [
+                'attempt' => $attemptId,
+                'type' => BindingEvents::SUBMIT,
+                'payload' => json_encode(['carrierCode' => $carrierCode] + (null === $attempt->chaosVisitor ? [] : ['chaosVisitor' => $attempt->chaosVisitor]), self::JSON),
+            ],
         );
 
         return $attemptId;

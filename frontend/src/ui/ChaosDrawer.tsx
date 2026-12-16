@@ -20,8 +20,8 @@ export function ChaosDrawer({ carriers, modes, active, onSet }: Props) {
         </span>
       </summary>
       <p className="mt-2 max-w-prose text-muted">
-        Nur in der Demo. Die Einstellung gilt für alle Besucher. Antworten werden fünf Minuten gemerkt: Ändern Sie
-        danach eine Angabe (etwa die Wohnfläche), damit die Versicherer neu angefragt werden.
+        Nur in der Demo. Die Einstellung gilt nur in diesem Browser und erlischt nach 30 Minuten. Solange eine Störung
+        eingestellt ist, läuft jeder Vergleich neu, ohne gemerkte Antworten.
       </p>
       <ul className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
         {carriers.map((carrier) => (

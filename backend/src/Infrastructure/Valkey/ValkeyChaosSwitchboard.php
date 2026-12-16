@@ -4,46 +4,45 @@ declare(strict_types=1);
 
 namespace App\Infrastructure\Valkey;
 
+use App\Application\Chaos\ChaosProfile;
 use App\Application\Chaos\ChaosSwitchboard;
 
+/**
+ * One hash per visitor. Every change renews its lifetime, so a demo that is
+ * left alone heals itself.
+ */
 final readonly class ValkeyChaosSwitchboard implements ChaosSwitchboard
 {
-    private const string KEY = 'chaos:modes';
+    private const int TTL_SECONDS = 1_800;
 
     public function __construct(private ValkeyConnection $connection)
     {
     }
 
-    public function mode(string $carrierCode): string
+    public function modesFor(string $visitorId): array
     {
-        $mode = $this->connection->client()->hGet(self::KEY, $carrierCode);
+        $all = $this->connection->client()->hGetAll(self::key($visitorId));
 
-        return \is_string($mode) && \in_array($mode, self::MODES, true) ? $mode : 'off';
+        return ChaosProfile::of(\is_array($all) ? $all : [])->modes;
     }
 
-    public function set(string $carrierCode, string $mode): void
+    public function set(string $visitorId, string $carrierCode, string $mode): void
     {
         if (!\in_array($mode, self::MODES, true)) {
             throw new \InvalidArgumentException('Unknown chaos mode.');
         }
+        $key = self::key($visitorId);
+        $client = $this->connection->client();
         if ('off' === $mode) {
-            $this->connection->client()->hDel(self::KEY, $carrierCode);
+            $client->hDel($key, $carrierCode);
         } else {
-            $this->connection->client()->hSet(self::KEY, $carrierCode, $mode);
+            $client->hSet($key, $carrierCode, $mode);
         }
+        $client->expire($key, self::TTL_SECONDS);
     }
 
-    public function active(): array
+    private static function key(string $visitorId): string
     {
-        $all = $this->connection->client()->hGetAll(self::KEY);
-        $active = [];
-        foreach (\is_array($all) ? $all : [] as $carrier => $mode) {
-            if (\is_string($mode)) {
-                $active[(string) $carrier] = $mode;
-            }
-        }
-        ksort($active);
-
-        return $active;
+        return 'chaos:visitor:'.$visitorId;
     }
 }

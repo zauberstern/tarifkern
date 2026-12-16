@@ -17,6 +17,7 @@ final readonly class NewAttempt
         public TariffSpec $tariff,
         public CoverPeriod $period,
         public string $riskLocationHashHex,
+        public ?string $chaosVisitor = null,
     ) {
     }
 }

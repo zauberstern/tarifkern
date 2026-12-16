@@ -43,9 +43,10 @@ final readonly class BindPolicy
     }
 
     /**
-     * @param array<array-key, mixed> $body quoteToken, person, address, startDate, optional advisorySession
+     * @param array<array-key, mixed> $body         quoteToken, person, address, startDate, optional advisorySession
+     * @param string|null             $chaosVisitor a visitor with fault switches on: the carrier call obeys their switches
      */
-    public function __invoke(string $idempotencyKey, array $body, ?string $walletToken): BindingReceipt
+    public function __invoke(string $idempotencyKey, array $body, ?string $walletToken, ?string $chaosVisitor = null): BindingReceipt
     {
         $idempotencyKey = strtolower($idempotencyKey);
         if (1 !== preg_match(Uuid::PATTERN, $idempotencyKey)) {
@@ -58,7 +59,7 @@ final readonly class BindPolicy
             throw Failure::invalid('INVALID_BINDING_REQUEST', 'The request holds values that are not allowed (numbers must be whole).');
         }
 
-        return $this->ledger->transactional(function () use ($idempotencyKey, $body, $returningHolder, $payloadHash): BindingReceipt {
+        return $this->ledger->transactional(function () use ($idempotencyKey, $body, $returningHolder, $payloadHash, $chaosVisitor): BindingReceipt {
             $this->ledger->serialise($idempotencyKey);
             $known = $this->ledger->attemptByKey($idempotencyKey);
             if (null !== $known) {
@@ -73,14 +74,14 @@ final readonly class BindPolicy
                 return $this->receipt($known->attemptId, $known->policyholderId, $known->status, $known->failureReason, $known->policyNumber, true);
             }
 
-            return $this->recordAttempt($idempotencyKey, $payloadHash, $body, $returningHolder);
+            return $this->recordAttempt($idempotencyKey, $payloadHash, $body, $returningHolder, $chaosVisitor);
         });
     }
 
     /**
      * @param array<array-key, mixed> $body
      */
-    private function recordAttempt(string $idempotencyKey, string $payloadHash, array $body, ?string $returningHolder): BindingReceipt
+    private function recordAttempt(string $idempotencyKey, string $payloadHash, array $body, ?string $returningHolder, ?string $chaosVisitor): BindingReceipt
     {
         $now = $this->clock->now();
         try {
@@ -116,7 +117,7 @@ final readonly class BindPolicy
 
         $snapshot = $this->ledger->saveSnapshot($sealed->tokenHashHex, $sealed->risk, $quote);
         $attemptId = $this->ledger->openAttempt(
-            new NewAttempt($idempotencyKey, $payloadHash, $snapshot, $holder, $tariff, $period, $location),
+            new NewAttempt($idempotencyKey, $payloadHash, $snapshot, $holder, $tariff, $period, $location, $chaosVisitor),
             $tariff->carrierCode,
         );
 

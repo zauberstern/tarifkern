@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Application\QuoteSearch;
 
+use App\Application\Chaos\ChaosProfile;
 use App\Application\QuoteSearch\RunQuoteSearch;
 use App\Application\QuoteSearch\StartQuoteSearch;
 use App\Application\Shared\Failure;
@@ -27,7 +28,7 @@ final class StartQuoteSearchTest extends TestCase
 
     public function testAFirstSearchDispatchesOneFanOut(): void
     {
-        $started = ($this->start)(Sample::hausratRisk()->toPayload());
+        $started = ($this->start)(Sample::hausratRisk()->toPayload(), ChaosProfile::none());
 
         self::assertSame(Sample::hausratRisk()->canonicalKey(), $started->searchId);
         self::assertSame('https://tarifkern.invalid/searches/'.$started->searchId, $started->topic);
@@ -35,12 +36,13 @@ final class StartQuoteSearchTest extends TestCase
         self::assertCount(1, $this->search->dispatched);
         self::assertInstanceOf(RunQuoteSearch::class, $this->search->dispatched[0]);
         self::assertSame(Sample::hausratRisk()->toPayload(), $this->search->dispatched[0]->risk);
+        self::assertSame([], $this->search->dispatched[0]->chaos, 'a search without switches carries none');
     }
 
     public function testASecondIdenticalSearchWhileTheFirstRunsJoinsIt(): void
     {
-        ($this->start)(Sample::hausratRisk()->toPayload());
-        $second = ($this->start)(Sample::hausratRisk(area: 58)->toPayload()); // same 60 m² bucket
+        ($this->start)(Sample::hausratRisk()->toPayload(), ChaosProfile::none());
+        $second = ($this->start)(Sample::hausratRisk(area: 58)->toPayload(), ChaosProfile::none()); // same 60 m² bucket
 
         self::assertCount(1, $this->search->dispatched);
         self::assertFalse($second->complete);
@@ -52,7 +54,7 @@ final class StartQuoteSearchTest extends TestCase
         $this->search->append($id, 'quote', ['tariffId' => 't']);
         $this->search->append($id, 'quote_complete', ['degraded' => []]);
 
-        $started = ($this->start)(Sample::hausratRisk()->toPayload());
+        $started = ($this->start)(Sample::hausratRisk()->toPayload(), ChaosProfile::none());
 
         self::assertTrue($started->complete);
         self::assertSame([], $this->search->dispatched);
@@ -64,7 +66,7 @@ final class StartQuoteSearchTest extends TestCase
         $id = Sample::hausratRisk()->canonicalKey();
         $this->search->append($id, 'quote_complete', ['degraded' => [['carrier' => 'x', 'reason' => 'timeout']]]);
 
-        $started = ($this->start)(Sample::hausratRisk()->toPayload());
+        $started = ($this->start)(Sample::hausratRisk()->toPayload(), ChaosProfile::none());
 
         self::assertFalse($started->complete);
         self::assertCount(1, $this->search->dispatched);
@@ -76,7 +78,7 @@ final class StartQuoteSearchTest extends TestCase
         $id = Sample::hausratRisk()->canonicalKey();
         $this->search->append($id, 'quote', ['tariffId' => 't']);
 
-        ($this->start)(Sample::hausratRisk()->toPayload());
+        ($this->start)(Sample::hausratRisk()->toPayload(), ChaosProfile::none());
 
         self::assertCount(1, $this->search->dispatched);
     }
@@ -84,7 +86,7 @@ final class StartQuoteSearchTest extends TestCase
     public function testAMalformedProfileIsRefusedWithAStableCode(): void
     {
         try {
-            ($this->start)(['line' => 'hausrat', 'plz' => 'abcde']);
+            ($this->start)(['line' => 'hausrat', 'plz' => 'abcde'], ChaosProfile::none());
             self::fail('Accepted a malformed profile.');
         } catch (Failure $failure) {
             self::assertSame('INVALID_RISK_PROFILE', $failure->errorCode);
@@ -95,7 +97,7 @@ final class StartQuoteSearchTest extends TestCase
     public function testAPostalCodeThatIsNotInUseIsRefused(): void
     {
         try {
-            ($this->start)(['plz' => '01001'] + Sample::hausratRisk()->toPayload());
+            ($this->start)(['plz' => '01001'] + Sample::hausratRisk()->toPayload(), ChaosProfile::none());
             self::fail('Accepted an unused postal code.');
         } catch (Failure $failure) {
             self::assertSame('UNKNOWN_PLZ', $failure->errorCode);
@@ -104,16 +106,37 @@ final class StartQuoteSearchTest extends TestCase
 
     public function testLiabilityNeedsNoPostalCode(): void
     {
-        self::assertFalse(($this->start)(Sample::haftpflichtRisk()->toPayload())->complete);
+        self::assertFalse(($this->start)(Sample::haftpflichtRisk()->toPayload(), ChaosProfile::none())->complete);
     }
 
     public function testTheDispatchedRunCarriesTheTokenOfTheLockItWasGiven(): void
     {
-        $started = ($this->start)(Sample::hausratRisk()->toPayload());
+        $started = ($this->start)(Sample::hausratRisk()->toPayload(), ChaosProfile::none());
 
         $message = $this->search->dispatched[0] ?? null;
         self::assertInstanceOf(RunQuoteSearch::class, $message);
         self::assertSame($this->search->locks[$started->searchId], $message->lockToken);
         self::assertTrue($this->search->confirm($started->searchId, $message->lockToken));
+    }
+
+    public function testASearchWithFaultSwitchesOnIsTheVisitorsOwnAndAlwaysRunsFresh(): void
+    {
+        $id = Sample::hausratRisk()->canonicalKey();
+        $this->search->append($id, 'quote_complete', ['degraded' => []]);
+        $chaos = ChaosProfile::of(['nordlicht' => 'flaky', 'elbkiesel' => 'off']);
+
+        $first = ($this->start)(Sample::hausratRisk()->toPayload(), $chaos);
+        $second = ($this->start)(Sample::hausratRisk()->toPayload(), $chaos);
+
+        self::assertFalse($first->complete);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $first->searchId);
+        self::assertNotSame($id, $first->searchId);
+        self::assertNotSame($first->searchId, $second->searchId);
+        self::assertCount(2, $this->search->dispatched);
+        $message = $this->search->dispatched[0];
+        self::assertInstanceOf(RunQuoteSearch::class, $message);
+        self::assertSame($first->searchId, $message->searchId);
+        self::assertSame(['nordlicht' => 'flaky'], $message->chaos);
+        self::assertCount(1, $this->search->log[$id], 'the shared result was touched');
     }
 }

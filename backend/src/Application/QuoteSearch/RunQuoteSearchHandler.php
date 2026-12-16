@@ -6,6 +6,7 @@ namespace App\Application\QuoteSearch;
 
 use App\Application\Catalogue\PlzFactsProvider;
 use App\Application\Catalogue\TariffCatalogue;
+use App\Application\Chaos\ChaosProfile;
 use App\Application\Shared\EventPublisher;
 use App\Domain\Advisory\Dominance;
 use App\Domain\Advisory\ParetoSkylineRanker;
@@ -41,13 +42,13 @@ final readonly class RunQuoteSearchHandler
             return;
         }
         try {
-            $this->run($command->searchId, RiskProfile::fromPayload($command->risk));
+            $this->run($command->searchId, RiskProfile::fromPayload($command->risk), ChaosProfile::of($command->chaos));
         } finally {
             $this->lock->release($command->searchId, $command->lockToken);
         }
     }
 
-    private function run(string $searchId, RiskProfile $risk): void
+    private function run(string $searchId, RiskProfile $risk, ChaosProfile $chaos): void
     {
         $facts = null === $risk->plz ? null : $this->plzFacts->for($risk->plz);
         $tariffsByCarrier = [];
@@ -60,7 +61,7 @@ final readonly class RunQuoteSearchHandler
         $degraded = [];
         $leader = null;
 
-        foreach ($this->gateway->quoteAll($risk, $tariffsByCarrier) as $outcomes) {
+        foreach ($this->gateway->quoteAll($risk, $tariffsByCarrier, $chaos) as $outcomes) {
             $fresh = [];
             try {
                 foreach ($outcomes as $outcome) {
@@ -75,8 +76,11 @@ final readonly class RunQuoteSearchHandler
                     }
                 }
             } catch (InconsistentOffer) {
-                // One figure that does not add up discredits the whole answer of that carrier.
-                $this->gateway->reject($outcome->tariff->carrierCode, $risk);
+                // One figure that does not add up discredits the whole answer of that carrier,
+                // unless the visitor made it so: then the carrier itself is not to blame.
+                if (null === $chaos->modeFor($outcome->tariff->carrierCode)) {
+                    $this->gateway->reject($outcome->tariff->carrierCode, $risk);
+                }
                 $degraded[] = $this->degrade($searchId, $outcome->tariff->carrierCode, Degradation::SchemaRejected);
                 continue;
             }

@@ -3,12 +3,6 @@ import { COMPLETE, fillIntake, randomSumEuro, watch } from "./support";
 
 const DISTURBED = { nordlicht: "slow", elbkiesel: "dirty", kranichfeld: "flaky" } as const;
 
-test.afterEach(async ({ request }) => {
-  for (const carrier of Object.keys(DISTURBED)) {
-    await request.put(`/api/v1/chaos/${carrier}`, { data: { mode: "off" } });
-  }
-});
-
 test("with three carriers disturbed from the drawer, the comparison still completes and says who is missing", async ({
   page,
 }) => {
@@ -32,6 +26,7 @@ test("with three carriers disturbed from the drawer, the comparison still comple
   }
   await expect(page.getByTestId("chaos")).toContainText("3 gestört");
 
+  // The switches belong to this browser (its tk_visitor cookie) and lapse on their own.
   // New figures, so no remembered answer is reused.
   await page.getByRole("link", { name: "Angaben ändern" }).click();
   await fillIntake(page, 70, randomSumEuro() + 500);

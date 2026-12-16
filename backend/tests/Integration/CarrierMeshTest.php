@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration;
 
+use App\Application\Chaos\ChaosProfile;
 use App\Application\QuoteSearch\CarrierFailed;
 use App\Application\QuoteSearch\CarrierOutcome;
 use App\Application\QuoteSearch\Degradation;
@@ -23,6 +24,7 @@ use App\Infrastructure\Valkey\ValkeyChaosSwitchboard;
 use App\Infrastructure\Valkey\ValkeyConnection;
 use App\Infrastructure\Valkey\ValkeyQuoteEventLog;
 use App\Infrastructure\Valkey\ValkeySearchLock;
+use App\Tests\Support\FaultyCarriers;
 use App\Tests\Support\FixedClock;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpClient\HttpClient;
@@ -36,12 +38,14 @@ final class CarrierMeshTest extends DatabaseTestCase
 {
     private ValkeyConnection $valkey;
     private ValkeyChaosSwitchboard $chaos;
+    private FaultyCarriers $carriers;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->valkey = $this->service(ValkeyConnection::class);
         $this->chaos = new ValkeyChaosSwitchboard($this->valkey);
+        $this->carriers = new FaultyCarriers(HttpClient::create());
         $this->wipe();
     }
 
@@ -54,7 +58,7 @@ final class CarrierMeshTest extends DatabaseTestCase
     private function wipe(): void
     {
         $client = $this->valkey->client();
-        foreach (['quotes:reply:*', 'quotes:log:test-*', 'quotes:lock:test-*', 'cb:*', 'chaos:modes'] as $pattern) {
+        foreach (['quotes:reply:*', 'quotes:log:test-*', 'quotes:lock:test-*', 'cb:*', 'chaos:visitor:test-*'] as $pattern) {
             $keys = $client->keys($pattern);
             if (\is_array($keys) && [] !== $keys) {
                 $client->del($keys);
@@ -64,7 +68,7 @@ final class CarrierMeshTest extends DatabaseTestCase
 
     private function gateway(): HttpCarrierGateway
     {
-        return new HttpCarrierGateway(HttpClient::create(), new CircuitBreaker($this->valkey, new SystemClock()), new CarrierReplyCache($this->valkey), 'http://carriers');
+        return new HttpCarrierGateway($this->carriers, new CircuitBreaker($this->valkey, new SystemClock()), new CarrierReplyCache($this->valkey), 'http://carriers');
     }
 
     /**
@@ -93,7 +97,7 @@ final class CarrierMeshTest extends DatabaseTestCase
         $started = hrtime(true);
         $outcomes = [];
         $arrival = [];
-        foreach ($this->gateway()->quoteAll($risk, $this->hausratTariffs()) as $reply) {
+        foreach ($this->gateway()->quoteAll($risk, $this->hausratTariffs(), ChaosProfile::none()) as $reply) {
             $first = $reply[0] ?? null;
             $carrier = $first instanceof Quoted ? $first->tariff->carrierCode : ($first instanceof CarrierFailed ? $first->carrierCode : '?');
             $outcomes[$carrier] = $reply;
@@ -116,7 +120,7 @@ final class CarrierMeshTest extends DatabaseTestCase
 
     public function testASlowCarrierNeverDelaysTheOthersAndIsCutOffAtTheBudget(): void
     {
-        $this->chaos->set('nordlicht', 'slow');
+        $this->carriers->faults['nordlicht'] = 'slow';
 
         [$outcomes, $arrival] = $this->ask(self::risk(65));
 
@@ -132,7 +136,7 @@ final class CarrierMeshTest extends DatabaseTestCase
 
     public function testAFailingCarrierIsReportedThenNoLongerCalled(): void
     {
-        $this->chaos->set('fichtenmoor', 'flaky');
+        $this->carriers->faults['fichtenmoor'] = 'flaky';
 
         for ($call = 0; $call < 3; ++$call) {
             [$outcomes] = $this->ask(self::risk(70 + 5 * $call));
@@ -146,7 +150,7 @@ final class CarrierMeshTest extends DatabaseTestCase
 
     public function testATruncatedAnswerIsASchemaRejection(): void
     {
-        $this->chaos->set('silberdistel', 'dirty');
+        $this->carriers->faults['silberdistel'] = 'dirty';
 
         [$outcomes] = $this->ask(self::risk(95));
 
@@ -155,14 +159,14 @@ final class CarrierMeshTest extends DatabaseTestCase
 
     public function testAGoodAnswerIsServedFromTheCacheAndAFailureNeverIs(): void
     {
-        $this->chaos->set('elbkiesel', 'flaky');
+        $this->carriers->faults['elbkiesel'] = 'flaky';
         [$first] = $this->ask(self::risk(100));
         self::assertInstanceOf(CarrierFailed::class, $first['elbkiesel'][0]);
         self::assertInstanceOf(Quoted::class, $first['nordlicht'][0]);
 
         // Now elbkiesel recovers and nordlicht breaks: the retry reaches elbkiesel, nordlicht comes from the cache.
-        $this->chaos->set('elbkiesel', 'off');
-        $this->chaos->set('nordlicht', 'flaky');
+        unset($this->carriers->faults['elbkiesel']);
+        $this->carriers->faults['nordlicht'] = 'flaky';
         [$second] = $this->ask(self::risk(100));
 
         self::assertInstanceOf(Quoted::class, $second['elbkiesel'][0]);
@@ -175,7 +179,7 @@ final class CarrierMeshTest extends DatabaseTestCase
         self::assertInstanceOf(Quoted::class, $first['mainbogen'][0]);
 
         $this->gateway()->reject('mainbogen', self::risk(105));
-        $this->chaos->set('mainbogen', 'flaky');
+        $this->carriers->faults['mainbogen'] = 'flaky';
         [$second] = $this->ask(self::risk(105));
 
         self::assertEquals([new CarrierFailed('mainbogen', Degradation::Unavailable)], $second['mainbogen'], 'the answer was still in the cache');
@@ -281,16 +285,17 @@ final class CarrierMeshTest extends DatabaseTestCase
         $lock->release('test-lock', $second);
     }
 
-    public function testChaosSwitchesAreSetListedAndCleared(): void
+    public function testChaosSwitchesAreSetListedAndClearedPerVisitor(): void
     {
-        self::assertSame('off', $this->chaos->mode('nordlicht'));
-        $this->chaos->set('nordlicht', 'slow');
-        $this->chaos->set('elbkiesel', 'dirty');
-        self::assertSame(['elbkiesel' => 'dirty', 'nordlicht' => 'slow'], $this->chaos->active());
-        $this->chaos->set('nordlicht', 'off');
-        self::assertSame(['elbkiesel' => 'dirty'], $this->chaos->active());
+        self::assertSame([], $this->chaos->modesFor('test-one'));
+        $this->chaos->set('test-one', 'nordlicht', 'slow');
+        $this->chaos->set('test-one', 'elbkiesel', 'dirty');
+        self::assertSame(['elbkiesel' => 'dirty', 'nordlicht' => 'slow'], $this->chaos->modesFor('test-one'));
+        self::assertSame([], $this->chaos->modesFor('test-other'));
+        $this->chaos->set('test-one', 'nordlicht', 'off');
+        self::assertSame(['elbkiesel' => 'dirty'], $this->chaos->modesFor('test-one'));
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->chaos->set('nordlicht', 'on-fire');
+        $this->chaos->set('test-one', 'nordlicht', 'on-fire');
     }
 }

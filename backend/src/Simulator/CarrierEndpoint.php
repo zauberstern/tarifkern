@@ -25,7 +25,6 @@ final readonly class CarrierEndpoint
     public function __construct(
         private TariffCatalogue $catalogue,
         private PlzFactsProvider $plzFacts,
-        private ChaosSwitchboard $chaos,
     ) {
     }
 
@@ -37,7 +36,7 @@ final readonly class CarrierEndpoint
             return new Response('', Response::HTTP_NOT_FOUND);
         }
 
-        $mode = $this->chaos->mode($carrier);
+        $mode = self::chaosMode($request);
         if ('flaky' === $mode) {
             return new Response('upstream error', Response::HTTP_SERVICE_UNAVAILABLE);
         }
@@ -95,7 +94,7 @@ final readonly class CarrierEndpoint
     #[Route('/sim/{carrier}/bind', methods: ['POST'], requirements: ['carrier' => '[a-z]{3,20}'])]
     public function bind(string $carrier, Request $request): Response
     {
-        $refused = $this->refusal($carrier);
+        $refused = self::refusal($carrier, $request);
         if (null !== $refused) {
             return $refused;
         }
@@ -112,20 +111,31 @@ final readonly class CarrierEndpoint
     }
 
     #[Route('/sim/{carrier}/cancel', methods: ['POST'], requirements: ['carrier' => '[a-z]{3,20}'])]
-    public function cancel(string $carrier): Response
+    public function cancel(string $carrier, Request $request): Response
     {
-        return $this->refusal($carrier) ?? new JsonResponse(['cancelled' => true]);
+        return self::refusal($carrier, $request) ?? new JsonResponse(['cancelled' => true]);
     }
 
     /**
      * An unknown carrier, or one switched to fail, answers nothing else.
      */
-    private function refusal(string $carrier): ?Response
+    private static function refusal(string $carrier, Request $request): ?Response
     {
         if (!isset(Wire::FORMAT_OF[$carrier])) {
             return new Response('', Response::HTTP_NOT_FOUND);
         }
 
-        return 'flaky' === $this->chaos->mode($carrier) ? new Response('upstream error', Response::HTTP_SERVICE_UNAVAILABLE) : null;
+        return 'flaky' === self::chaosMode($request) ? new Response('upstream error', Response::HTTP_SERVICE_UNAVAILABLE) : null;
+    }
+
+    /**
+     * The fault the caller asked this answer to have. Set per request by the
+     * gateway for a visitor who switched it on; there is no shared state.
+     */
+    private static function chaosMode(Request $request): string
+    {
+        $mode = $request->headers->get(ChaosSwitchboard::HEADER);
+
+        return \in_array($mode, ChaosSwitchboard::MODES, true) ? $mode : 'off';
     }
 }

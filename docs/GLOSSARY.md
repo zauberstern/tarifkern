@@ -20,3 +20,5 @@
 | Skyline | Set of tariffs not dominated on all objectives |
 | Rain class | Heavy-rain class per PLZ derived from KOSTRA-DWD-2020 (not ZÜRS) |
 | Carrier | A simulated insurer with a fictional name |
+| Visitor | An opaque random id in the `tk_visitor` cookie; owns its chaos switches, says nothing about the person |
+| Chaos profile | The fault switches (carrier → slow / dirty / flaky) one visitor has on, carried with their searches; empty means a normal, shareable search |

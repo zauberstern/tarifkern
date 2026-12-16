@@ -35,14 +35,15 @@ final readonly class BindingController
      * Idempotency-Key with the same body returns the first result.
      */
     #[Route('/api/v1/bindings', methods: ['POST'])]
-    public function bind(Request $request, BindPolicy $bind): JsonResponse
+    public function bind(Request $request, BindPolicy $bind, VisitorChaos $chaos): JsonResponse
     {
         try {
             $body = $request->toArray();
         } catch (JsonException) {
             throw Failure::invalid('INVALID_BINDING_REQUEST', 'The request body must be a JSON object.');
         }
-        $receipt = $bind($request->headers->get('Idempotency-Key') ?? '', $body, self::walletToken($request));
+        $chaosVisitor = $chaos->profileOf($request)->isEmpty() ? null : $chaos->visitorOf($request);
+        $receipt = $bind($request->headers->get('Idempotency-Key') ?? '', $body, self::walletToken($request), $chaosVisitor);
 
         $response = new JsonResponse(
             [

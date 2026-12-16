@@ -83,6 +83,7 @@ final readonly class PgBindingQueue implements BindingQueue
                     \is_string($payload['carrierReference'] ?? null) ? $payload['carrierReference'] : null,
                     Rows::int($attempt['fencing_token']),
                     Rows::int($event['attempts']),
+                    \is_string($payload['chaosVisitor'] ?? null) ? $payload['chaosVisitor'] : null,
                 );
             }
         });

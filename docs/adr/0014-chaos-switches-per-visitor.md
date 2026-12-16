@@ -1,0 +1,4 @@
+# ADR 0014: Chaos switches belong to the visitor who set them
+Status: accepted (2026-12-16)
+
+The public demo offers the chaos drawer, so a switch must not break the site for anyone else. A visitor is an opaque 128-bit id in the `tk_visitor` cookie (HttpOnly, SameSite=Strict, path `/api`); switches live in Valkey under `chaos:visitor:{id}` and lapse 30 minutes after the last change. A search carries the visitor's switches as a chaos profile; the gateway sends a carrier's mode in the `X-Sim-Chaos` header, and the simulator reads the mode from that header only. A search with any switch on gets a fresh search id (no singleflight, no reuse of a finished result), and a carrier with a mode skips the shared reply cache and the circuit breaker. A bind stores the visitor id in its outbox event; the outbox reads that visitor's switch at each delivery, so turning the fault off lets a pending bind through.

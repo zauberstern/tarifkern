@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Application\QuoteSearch;
 
+use App\Application\Chaos\ChaosProfile;
 use App\Application\QuoteSearch\CarrierFailed;
 use App\Application\QuoteSearch\CarrierGateway;
 use App\Application\QuoteSearch\CarrierOutcome;
@@ -36,43 +37,45 @@ final class RunQuoteSearchHandlerTest extends TestCase
     private InMemorySearch $search;
     private string $token;
     /** @var \ArrayObject<int, string> */
-    private \ArrayObject $rejected;
+    private \ArrayObject $gatewayCalls;
 
     protected function setUp(): void
     {
         $this->search = new InMemorySearch();
         $this->token = (string) $this->search->acquire(self::ID);
-        $this->rejected = new \ArrayObject();
+        $this->gatewayCalls = new \ArrayObject();
     }
 
     /**
      * @param list<list<CarrierOutcome>> $replies one list per carrier, in order of arrival
+     * @param array<string, string>      $chaos   the asking visitor's switches
      */
-    private function search(array $replies): void
+    private function search(array $replies, array $chaos = []): void
     {
-        $gateway = new class($replies, $this->rejected) implements CarrierGateway {
+        $gateway = new class($replies, $this->gatewayCalls) implements CarrierGateway {
             /**
              * @param list<list<CarrierOutcome>> $replies
-             * @param \ArrayObject<int, string>  $rejected
+             * @param \ArrayObject<int, string>  $calls
              */
-            public function __construct(private readonly array $replies, private readonly \ArrayObject $rejected)
+            public function __construct(private readonly array $replies, private readonly \ArrayObject $calls)
             {
             }
 
-            public function quoteAll(RiskProfile $risk, array $tariffsByCarrier): iterable
+            public function quoteAll(RiskProfile $risk, array $tariffsByCarrier, ChaosProfile $chaos): iterable
             {
+                $this->calls->append('asked with '.json_encode($chaos->modes, \JSON_THROW_ON_ERROR));
                 yield from $this->replies;
             }
 
             public function reject(string $carrierCode, RiskProfile $risk): void
             {
-                $this->rejected->append($carrierCode.'@'.$risk->canonicalKey());
+                $this->calls->append($carrierCode.'@'.$risk->canonicalKey());
             }
         };
         $catalogue = new StubCatalogue();
 
         (new RunQuoteSearchHandler($catalogue, $catalogue, $gateway, $this->search, $this->search, $this->search, self::tokens(), new FixedClock()))(
-            new RunQuoteSearch(self::ID, Sample::hausratRisk()->toPayload(), $this->token),
+            new RunQuoteSearch(self::ID, Sample::hausratRisk()->toPayload(), $this->token, $chaos),
         );
     }
 
@@ -159,14 +162,22 @@ final class RunQuoteSearchHandlerTest extends TestCase
         self::assertSame(['carrier_degraded', 'quote', 'pareto_leader_changed', 'quote_complete'], $this->search->types(self::ID));
         self::assertSame(['carrier' => 'sample', 'reason' => 'schema'], $this->search->log[self::ID][0]['data']);
         self::assertSame('other', $this->search->log[self::ID][1]['data']['tariffId']);
-        self::assertSame(['sample@'.Sample::hausratRisk()->canonicalKey()], $this->rejected->getArrayCopy());
+        self::assertSame(['asked with []', 'sample@'.Sample::hausratRisk()->canonicalKey()], $this->gatewayCalls->getArrayCopy());
+    }
+
+    public function testAnAnswerAVisitorMadeDirtyIsDegradedButNotHeldAgainstTheCarrier(): void
+    {
+        $this->search([[self::quoted(Sample::hausratTariff('bad-1', 120), netOffBy: 1)]], ['sample' => 'dirty']);
+
+        self::assertSame(['carrier' => 'sample', 'reason' => 'schema'], $this->search->log[self::ID][0]['data']);
+        self::assertSame(['asked with {"sample":"dirty"}'], $this->gatewayCalls->getArrayCopy());
     }
 
     public function testAnAnswerThatAddsUpIsNotRejected(): void
     {
         $this->search([[self::quoted(Sample::hausratTariff('a', 100))], [new CarrierFailed('slowpoke', Degradation::TimedOut)]]);
 
-        self::assertSame([], $this->rejected->getArrayCopy());
+        self::assertSame(['asked with []'], $this->gatewayCalls->getArrayCopy());
     }
 
     public function testDeclinedTariffsAreListedAtTheEndAndAreNotDegradation(): void
@@ -194,7 +205,7 @@ final class RunQuoteSearchHandlerTest extends TestCase
         $token = (string) $this->search->acquire(self::ID);
         $catalogue = new StubCatalogue();
         $failing = new class implements CarrierGateway {
-            public function quoteAll(RiskProfile $risk, array $tariffsByCarrier): iterable
+            public function quoteAll(RiskProfile $risk, array $tariffsByCarrier, ChaosProfile $chaos): iterable
             {
                 throw new \RuntimeException('boom');
             }

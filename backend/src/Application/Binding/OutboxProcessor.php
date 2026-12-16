@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Application\Binding;
 
+use App\Application\Chaos\ChaosSwitchboard;
 use App\Application\Shared\EventPublisher;
 use App\Domain\Binding\AttemptStatus;
 use App\Domain\Binding\Backoff;
@@ -25,6 +26,7 @@ final readonly class OutboxProcessor
     public function __construct(
         private BindingQueue $queue,
         private CarrierBinder $carriers,
+        private ChaosSwitchboard $chaos,
         private EventPublisher $publisher,
         private ClockPort $clock,
         private \Closure $roll,
@@ -51,7 +53,7 @@ final readonly class OutboxProcessor
     private function submit(ClaimedWork $work): void
     {
         try {
-            $reference = $this->carriers->bind($work->carrierCode, $work->attemptId, $work->tariffId);
+            $reference = $this->carriers->bind($work->carrierCode, $work->attemptId, $work->tariffId, $this->chaosModeFor($work));
         } catch (CarrierUnavailable) {
             if ($this->postpone($work, 'CARRIER_UNAVAILABLE')) {
                 $this->announce($work, AttemptStatus::Failed, 'CARRIER_UNAVAILABLE', null);
@@ -66,6 +68,15 @@ final readonly class OutboxProcessor
             Settlement::Overlap => $this->announce($work, AttemptStatus::Failed, 'DOUBLE_INSURANCE_OVERLAP', null),
             Settlement::Stale => null,
         };
+    }
+
+    /**
+     * The switch is read at each delivery, not when the bind came in: a visitor
+     * who turns the fault off (or lets it lapse) sees the pending bind go through.
+     */
+    private function chaosModeFor(ClaimedWork $work): ?string
+    {
+        return null === $work->chaosVisitor ? null : ($this->chaos->modesFor($work->chaosVisitor)[$work->carrierCode] ?? null);
     }
 
     private function cancel(ClaimedWork $work): void

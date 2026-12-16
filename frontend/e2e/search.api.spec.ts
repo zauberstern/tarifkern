@@ -2,7 +2,9 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 
 /**
  * The quote search over HTTP and the hub, without the UI. Runs once (not per
- * viewport) and serially, because the chaos switches are shared state.
+ * viewport) and serially. Chaos switches belong to one request context (its
+ * tk_visitor cookie): a switch set through `request` acts on searches sent
+ * through `request` only.
  */
 test.describe.configure({ mode: "serial" });
 
@@ -33,12 +35,6 @@ async function eventsWhenComplete(request: APIRequestContext, eventsUrl: string)
 
 const setChaos = (request: APIRequestContext, carrier: string, mode: string) =>
   request.put(`/api/v1/chaos/${carrier}`, { data: { mode } });
-
-test.afterEach(async ({ request }) => {
-  for (const carrier of ["nordlicht", "kranichfeld", "fichtenmoor"]) {
-    await setChaos(request, carrier, "off");
-  }
-});
 
 test("a search returns at once and every carrier's quotes arrive as numbered events", async ({ request }) => {
   const response = await request.post("/api/v1/quotes/searches", { data: freshRisk() });
@@ -105,7 +101,7 @@ test("a slow, a dirty and a failing carrier are reported while the others still 
   }
   const retry = await request.post("/api/v1/quotes/searches", { data: risk });
   expect(retry.status()).toBe(202);
-  const healed = await eventsWhenComplete(request, started.eventsUrl);
+  const healed = await eventsWhenComplete(request, ((await retry.json()) as Started).eventsUrl);
   expect(healed.filter((e) => e.type === "quote")).toHaveLength(24);
 });
 
@@ -121,12 +117,14 @@ test("the hub refuses a subscriber without a token or with a forged one", async 
   await anonymous.dispose();
 });
 
-test("a subscriber receives its own search and nothing of another", async ({ page, request, playwright, baseURL }) => {
+test("a subscriber receives its own search and nothing of another", async ({ page, playwright, baseURL }) => {
   await page.goto("/");
   // One slow carrier keeps both searches publishing for about 2.5 s, long enough to be listening.
-  await setChaos(request, "nordlicht", "slow");
+  // Each side switches it for itself: the page's context and the other context are two visitors.
+  await setChaos(page.request, "nordlicht", "slow");
 
   const other = await playwright.request.newContext(baseURL === undefined ? {} : { baseURL });
+  await setChaos(other, "nordlicht", "slow");
   const theirs = (await (await other.post("/api/v1/quotes/searches", { data: freshRisk() })).json()) as Started;
 
   const counts = await page.evaluate(

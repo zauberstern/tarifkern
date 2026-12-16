@@ -27,6 +27,8 @@ use App\Infrastructure\Postgres\PgPlzFactsProvider;
 use App\Infrastructure\Postgres\PgTariffCatalogue;
 use App\Infrastructure\Postgres\PostgresConnection;
 use App\Infrastructure\Postgres\Rows;
+use App\Infrastructure\Valkey\ValkeyChaosSwitchboard;
+use App\Infrastructure\Valkey\ValkeyConnection;
 use App\Simulator\Rating;
 use App\Tests\Support\FixedClock;
 use App\Tests\Support\InMemorySearch;
@@ -58,6 +60,7 @@ final class BindingTest extends DatabaseTestCase
     private ScriptedCarriers $carriers;
     private InMemorySearch $published;
     private OutboxProcessor $outbox;
+    private ValkeyChaosSwitchboard $chaos;
 
     protected function setUp(): void
     {
@@ -75,7 +78,8 @@ final class BindingTest extends DatabaseTestCase
         $this->bind = new BindPolicy($this->ledger, $this->catalogue, $this->facts, $this->tokens, $this->walletTokens, $this->clock, $this->advisory, 'integration-salt-0123456789');
         $this->carriers = new ScriptedCarriers();
         $this->published = new InMemorySearch();
-        $this->outbox = new OutboxProcessor($this->queue, $this->carriers, $this->published, $this->clock, static fn (): int => 250);
+        $this->chaos = new ValkeyChaosSwitchboard($this->service(ValkeyConnection::class));
+        $this->outbox = new OutboxProcessor($this->queue, $this->carriers, $this->chaos, $this->published, $this->clock, static fn (): int => 250);
         // Work left pending by other runs is none of this test's business.
         $this->pdo()->exec("UPDATE outbox_events SET status = 'PROCESSED' WHERE status = 'PENDING'");
     }
@@ -351,6 +355,27 @@ final class BindingTest extends DatabaseTestCase
         self::assertSame(1, $this->outbox->processBatch(10));
         self::assertSame('BOUND', $this->stored($receipt->attemptId)['status']);
         self::assertSame([], array_filter($this->published->published, static fn (array $p): bool => 'BOUND' !== $p['data']['status']));
+    }
+
+    public function testABindObeysTheFaultSwitchesOfItsVisitorUntilTheyTurnThemOff(): void
+    {
+        $visitor = 'test-'.bin2hex(random_bytes(8));
+        $this->chaos->set($visitor, 'nordlicht', 'flaky');
+        try {
+            $theirs = ($this->bind)(self::KEY_A, $this->body(), null, $visitor);
+            $someoneElses = ($this->bind)(self::KEY_B, $this->body(), null);
+
+            self::assertSame(2, $this->outbox->processBatch(10));
+            self::assertSame('CARRIER_PENDING', $this->stored($theirs->attemptId)['status']);
+            self::assertSame('BOUND', $this->stored($someoneElses->attemptId)['status']);
+
+            $this->chaos->set($visitor, 'nordlicht', 'off');
+            $this->clock->advanceMs(1_001);
+            self::assertSame(1, $this->outbox->processBatch(10));
+            self::assertSame('BOUND', $this->stored($theirs->attemptId)['status']);
+        } finally {
+            $this->service(ValkeyConnection::class)->client()->del('chaos:visitor:'.$visitor);
+        }
     }
 
     public function testAfterFiveFailuresTheAttemptFailsAndANewAttemptForTheSameRiskStillWorks(): void
