@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { formatCents } from "./format";
 import { buttonQuiet } from "./Shell";
-import { ATTEMPT, FAILURE, formatDate, LINE, TIER } from "./text";
+import { ATTEMPT, FAILURE, formatDate, LINE, tierName } from "./text";
 
 type PolicyView = {
   policyNumber: string;
@@ -90,7 +90,7 @@ export function WalletView({ loading, policies, open, personOnFile, erasing, onE
                   <span className="font-medium">
                     {policy.carrierName}{" "}
                     <span className="font-normal text-muted">
-                      · {LINE[policy.line] ?? policy.line} {TIER[policy.tier] ?? policy.tier}
+                      · {LINE[policy.line] ?? policy.line} {tierName(policy.tier)}
                     </span>
                   </span>
                   <span className="font-mono tabular-nums">{formatCents(policy.grossCents)}</span>

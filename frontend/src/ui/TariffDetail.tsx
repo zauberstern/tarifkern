@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { formatCents } from "./format";
 import { ExplainTree, PriceSummary } from "./PriceBreakdown";
 import { buttonPrimary } from "./Shell";
-import { FEATURE, OBJECTIVE, TIER, TRAP_TITLE, trapBody } from "./text";
+import { FEATURE, OBJECTIVE, TRAP_TITLE, tierName, trapBody } from "./text";
 import type { QuoteView } from "./types";
 
 /** `advisor` is the deductible section, placed between the warnings and the cover list; `prover` follows the cover list. */
@@ -38,7 +38,7 @@ export function TariffDetail({
           {quote.best
             ? "Kein anderes Angebot ist in allen Punkten mindestens gleich gut."
             : quote.beatenBy !== null
-              ? `${quote.beatenBy.carrierName} ${TIER[quote.beatenBy.tier] ?? quote.beatenBy.tier} ist besser bei ${quote.beatenBy.betterOn.map((o) => OBJECTIVE[o] ?? o).join(", ")} und nirgends schlechter.`
+              ? `${quote.beatenBy.carrierName} ${tierName(quote.beatenBy.tier)} ist besser bei ${quote.beatenBy.betterOn.map((o) => OBJECTIVE[o] ?? o).join(", ")} und nirgends schlechter.`
               : ""}
         </p>
       </section>

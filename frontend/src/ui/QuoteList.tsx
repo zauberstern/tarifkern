@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { Link } from "react-router";
 import { formatCents } from "./format";
 import { buttonPrimary, buttonQuiet } from "./Shell";
-import { DEGRADED, TIER } from "./text";
+import { DEGRADED, tierName } from "./text";
 import type { DegradedView, QuoteView } from "./types";
 
 export type SortKey = "price" | "coverage";
@@ -117,7 +117,7 @@ export function QuoteList({
 }
 
 function QuoteRow({ quote, onSelect }: { quote: QuoteView; onSelect: (tariffId: string) => void }) {
-  const tier = TIER[quote.tier] ?? quote.tier;
+  const tier = tierName(quote.tier);
   const hints = quote.warnings.length;
 
   return (
@@ -148,7 +148,7 @@ function QuoteRow({ quote, onSelect }: { quote: QuoteView; onSelect: (tariffId: 
         ) : null}
         {quote.beatenBy !== null ? (
           <span className="truncate text-muted">
-            Besser: {quote.beatenBy.carrierName} {TIER[quote.beatenBy.tier] ?? quote.beatenBy.tier}
+            Besser: {quote.beatenBy.carrierName} {tierName(quote.beatenBy.tier)}
           </span>
         ) : null}
       </p>
