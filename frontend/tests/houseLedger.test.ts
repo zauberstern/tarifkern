@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PlaceId } from "../src/kernel/house";
 import { ledger } from "../src/kernel/houseLedger";
-import { houseYearPerils, settle, totals } from "../src/kernel/houseYears";
+import { houseYearPerils, settle } from "../src/kernel/houseYears";
 import { ledgerLine } from "../src/ui/houseLedgerLine";
 
 const perils = houseYearPerils({ sumInsuredCents: 3_900_000, rainClass: 3, burglariesPer100k: 180 });
@@ -21,10 +21,11 @@ const allVerdicts = Object.fromEntries(twelve.map((_, i) => [`e${i}`, paid(60_00
 describe("The ledger", () => {
   it("prices every one of twelve events: the sides add up to the settled totals", () => {
     const col = ledger(twelve, perils, allVerdicts, 30_000, 10, ALL);
-    const t = totals(settle(twelve, allVerdicts));
-    expect(col.insurerCents).toBe(t.insurerCents);
-    expect(col.householdCents).toBe(t.householdCents);
-    expect(col.insurerCents + col.householdCents).toBe(t.claimCents);
+    const settled = settle(twelve, allVerdicts);
+    const sum = (pick: (e: (typeof settled)[number]) => number) => settled.reduce((s, e) => s + pick(e), 0);
+    expect(col.insurerCents).toBe(sum((e) => e.insurerCents));
+    expect(col.householdCents).toBe(sum((e) => e.householdCents));
+    expect(col.insurerCents + col.householdCents).toBe(sum((e) => e.claimCents));
     expect(col.premiumsCents).toBe(300_000);
   });
 

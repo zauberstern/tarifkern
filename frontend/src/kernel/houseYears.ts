@@ -1,12 +1,11 @@
-import type { HouseClaim, PlaceId } from "./house";
-import type { ClaimEvent } from "./kernel";
-import { FLAT, type HouseholdFacts, hausratPerils, type ModelPeril } from "./lossModel";
-
 /**
  * "Zehn Jahre": simulated claim events played back on the house.
  * The events come from the WASM kernel with a stated seed; what the insurer pays for
  * each of them comes from the tariff's rules on the server. Nothing is decided here.
  */
+import type { HouseClaim, PlaceId } from "./house";
+import type { ClaimEvent } from "./kernel";
+import { FLAT, type HouseholdFacts, hausratPerils, type ModelPeril } from "./lossModel";
 
 export const YEARS = 10;
 /** The batch endpoint answers at most this many claims per call; a longer run is asked in chunks. */
@@ -84,21 +83,6 @@ export function settle(
       outcome: verdict?.outcome ?? null,
     };
   });
-}
-
-export function totals(settled: readonly SettledEvent[]): {
-  claimCents: number;
-  householdCents: number;
-  insurerCents: number;
-} {
-  return settled.reduce(
-    (sum, e) => ({
-      claimCents: sum.claimCents + e.claimCents,
-      householdCents: sum.householdCents + e.householdCents,
-      insurerCents: sum.insurerCents + e.insurerCents,
-    }),
-    { claimCents: 0, householdCents: 0, insurerCents: 0 },
-  );
 }
 
 /** A seed from the address bar: a plain whole number the browser can hold exactly. */

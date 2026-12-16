@@ -1,5 +1,5 @@
 import type { PlaceId } from "./house";
-import { PERIL_PLACE } from "./houseYears";
+import { PERIL_PLACE, settle } from "./houseYears";
 import type { ClaimEvent } from "./kernel";
 
 /** What ten simulated years cost one tariff, in cents. */
@@ -33,18 +33,16 @@ export function ledger(
     householdCents: 0,
     unsureCents: 0,
   };
-  events.forEach((event, i) => {
+  for (const event of settle(events, verdicts)) {
     const place = PERIL_PLACE[perils[event.peril]?.code ?? ""];
     if (event.year >= upToYear || (place !== undefined && !owned.has(place))) {
-      return;
+      continue;
     }
-    const verdict = verdicts[`e${i}`];
-    const insurer = verdict === undefined ? 0 : Math.max(0, Math.min(verdict.payoutCents, event.claimCents));
-    col.insurerCents += insurer;
-    col.householdCents += event.claimCents - insurer;
-    if (verdict !== undefined && UNSURE.has(verdict.outcome)) {
-      col.unsureCents += insurer;
+    col.insurerCents += event.insurerCents;
+    col.householdCents += event.householdCents;
+    if (event.outcome !== null && UNSURE.has(event.outcome)) {
+      col.unsureCents += event.insurerCents;
     }
-  });
+  }
   return col;
 }

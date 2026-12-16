@@ -73,6 +73,6 @@ export function sceneLevel(s: Stake): number {
   }
   return lightLevel({
     ...s,
-    kind: (s.payoutCents ?? 0) >= bound(s.amountCents, s.deductibleCents) ? "paid" : "partial",
+    kind: s.payoutCents >= bound(s.amountCents, s.deductibleCents) ? "paid" : "partial",
   });
 }

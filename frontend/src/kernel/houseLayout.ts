@@ -61,9 +61,6 @@ export type HouseLayout = {
 };
 
 const QUARTER = Math.PI / 2;
-const LAPTOP_X = 10.64;
-const LAPTOP_Z = 1.4;
-const LAPTOP_ROT = -QUARTER - 0.25;
 const f = (model: string, x: number, y: number, z: number, rotY = 0): Furniture => ({ model, at: [x, y, z], rotY });
 
 // Heights: cellar -2.3..-0.2, ground 0..2.7, upper 2.9..5.6, attic 5.8 up to the ridge.
@@ -215,7 +212,7 @@ export const ALTBAU: HouseLayout = {
         f("tableRound", 11.0, GROUND, 1.55),
         f("chairRounded", 10.1, GROUND, 1.55, QUARTER),
         // Toward the chair and turned to it, clear of the pole as the camera sees it.
-        f("laptop", LAPTOP_X, 0.7, LAPTOP_Z, LAPTOP_ROT),
+        f("laptop", 10.64, 0.7, 1.4, -QUARTER - 0.25),
         // In the corner by the shopfront, on its own, well clear of the table.
         f("pottedPlant", 12.5, GROUND, 0.55),
       ],
