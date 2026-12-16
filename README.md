@@ -111,7 +111,7 @@ e2e      ─┘
 - `deploy` copies the compose file, the edge config, the schema, `ops/` and the seed SQL to the server over SSH, with the server's host key pinned, then runs `ops/deploy.sh` with the image digest. That script starts the new containers, seeds only when the seed changed, runs `ops/smoke.sh` against the live URL and brings the previous image back if any step fails.
 - Actions are pinned to commit SHAs. Dependabot updates them and the Composer, npm and Cargo dependencies weekly.
 
-The repository holds only the deploy key, the server's host key and two variables (`DEPLOY_HOST`, `PUBLIC_HOST`); the application's secrets are generated on the server and stay there. The server pulls the image without registry credentials, so the GHCR package `zauberstern/tarifkern` is set to public once, in its package settings, after the first push.
+The repository holds only the deploy key, the server's host key and two variables (`DEPLOY_HOST`, `PUBLIC_HOST`); the application's secrets are generated on the server and stay there. The server pulls the image with the deploy run's own short-lived token and logs out afterwards, so it holds no registry credential.
 
 ## What is simulated, and what is not
 

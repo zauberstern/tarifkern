@@ -130,6 +130,9 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read  # the server pulls with this run's token, then logs out
     environment:
       name: production
       url: https://${{ vars.PUBLIC_HOST }}
@@ -162,6 +165,12 @@ jobs:
       - name: Deploy by digest (seed, smoke test, roll back on failure)
         env:
           IMAGE_REF: ${{ needs.image.outputs.ref }}
+          PULL_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           [[ $IMAGE_REF =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]]  # only a digest reaches the remote shell
-          ssh -- "$DEPLOY_HOST" /srv/tarifkern/ops/deploy.sh "$IMAGE_REF"
+          # The run's token expires with the job; the server holds no registry credential afterwards.
+          printf '%s' "$PULL_TOKEN" | ssh -- "$DEPLOY_HOST" docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          status=0
+          ssh -- "$DEPLOY_HOST" /srv/tarifkern/ops/deploy.sh "$IMAGE_REF" || status=$?
+          ssh -- "$DEPLOY_HOST" docker logout ghcr.io
+          exit "$status"
