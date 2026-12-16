@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { Link, NavLink } from "react-router";
+import { lang, switchLang, t } from "../i18n";
 
 const nav = [
-  { to: "/", label: "Vergleich" },
-  { to: "/vertraege", label: "Verträge" },
+  { to: "/", label: t("Vergleich") },
+  { to: "/vertraege", label: t("Verträge") },
 ];
 
-/** Page frame: wordmark, two destinations, and the standing note that this is a demo. */
+/** Page frame: wordmark, two destinations, the language switch, and the standing note that this is a demo. */
 export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-5 sm:px-8">
@@ -14,7 +15,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <Link to="/" className="font-mono text-sm uppercase tracking-[0.18em] text-ink">
           TarifKern
         </Link>
-        <nav aria-label="Hauptnavigation" className="flex gap-5 text-sm">
+        <nav aria-label={t("Hauptnavigation")} className="flex items-baseline gap-5 text-sm">
           {nav.map((item) => (
             <NavLink
               key={item.to}
@@ -27,14 +28,23 @@ export function Shell({ children }: { children: ReactNode }) {
               {item.label}
             </NavLink>
           ))}
+          {/* Names the other language in that language, so a reader who needs it can find it. */}
+          <button
+            type="button"
+            lang={lang === "de" ? "en" : "de"}
+            onClick={() => switchLang(lang === "de" ? "en" : "de")}
+            className="font-mono text-xs uppercase tracking-[0.18em] text-muted underline-offset-4 hover:text-ink hover:underline"
+          >
+            {lang === "de" ? "English" : "Deutsch"}
+          </button>
         </nav>
       </header>
       {/* At least one screen high: the footer starts below the fold, so content that loads later never moves it in view. */}
       <main className="min-h-dvh flex-1 py-8 sm:py-12">{children}</main>
       <footer className="border-t border-line py-5 font-mono text-xs text-muted">
-        Demo mit erfundenen Versicherern · kein Versicherungsvermittler ·{" "}
+        {t("Demo mit erfundenen Versicherern · kein Versicherungsvermittler")} ·{" "}
         <Link to="/status" className="underline underline-offset-4">
-          Systemstatus
+          {t("Systemstatus")}
         </Link>
       </footer>
     </div>

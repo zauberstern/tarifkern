@@ -15,7 +15,8 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: [["list"]],
   // `make prod-e2e` runs against https://localhost, whose certificate comes from the edge's local CA.
-  use: { baseURL: process.env.E2E_BASE_URL ?? "http://localhost:8080", ignoreHTTPSErrors: isLocalTls },
+  // The suite reads the German texts; english.spec.ts switches to English itself.
+  use: { baseURL: process.env.E2E_BASE_URL ?? "http://localhost:8080", ignoreHTTPSErrors: isLocalTls, locale: "de-DE" },
   projects: [
     {
       name: "phone-390",

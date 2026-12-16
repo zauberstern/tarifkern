@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { t } from "../i18n";
 import type { RiskPayload } from "../transport/quoteSearch";
 import { type IntakeErrors, IntakeForm, type IntakeLine, type IntakeValues } from "../ui/IntakeForm";
 import { PageTitle } from "../ui/Shell";
@@ -110,7 +111,7 @@ export function IntakeScreen() {
     <>
       <PageTitle
         eyebrow={line === "privathaftpflicht" ? "Privathaftpflichtversicherung" : `${LINE[line]}versicherung`}
-        title="Acht Versicherer, ein Vergleich, jede Zahl nachgerechnet."
+        title={t("Was Ihre Versicherung zahlt, wissen Sie vorher.")}
         lead="Wenige Angaben genügen. Die Angebote erscheinen, sobald die Versicherer antworten."
       />
       <IntakeForm
