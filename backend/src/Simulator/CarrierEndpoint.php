@@ -95,11 +95,9 @@ final readonly class CarrierEndpoint
     #[Route('/sim/{carrier}/bind', methods: ['POST'], requirements: ['carrier' => '[a-z]{3,20}'])]
     public function bind(string $carrier, Request $request): Response
     {
-        if (!isset(Wire::FORMAT_OF[$carrier])) {
-            return new Response('', Response::HTTP_NOT_FOUND);
-        }
-        if ('flaky' === $this->chaos->mode($carrier)) {
-            return new Response('upstream error', Response::HTTP_SERVICE_UNAVAILABLE);
+        $refused = $this->refusal($carrier);
+        if (null !== $refused) {
+            return $refused;
         }
         try {
             $attemptId = $request->toArray()['attemptId'] ?? null;
@@ -116,13 +114,18 @@ final readonly class CarrierEndpoint
     #[Route('/sim/{carrier}/cancel', methods: ['POST'], requirements: ['carrier' => '[a-z]{3,20}'])]
     public function cancel(string $carrier): Response
     {
+        return $this->refusal($carrier) ?? new JsonResponse(['cancelled' => true]);
+    }
+
+    /**
+     * An unknown carrier, or one switched to fail, answers nothing else.
+     */
+    private function refusal(string $carrier): ?Response
+    {
         if (!isset(Wire::FORMAT_OF[$carrier])) {
             return new Response('', Response::HTTP_NOT_FOUND);
         }
-        if ('flaky' === $this->chaos->mode($carrier)) {
-            return new Response('upstream error', Response::HTTP_SERVICE_UNAVAILABLE);
-        }
 
-        return new JsonResponse(['cancelled' => true]);
+        return 'flaky' === $this->chaos->mode($carrier) ? new Response('upstream error', Response::HTTP_SERVICE_UNAVAILABLE) : null;
     }
 }
