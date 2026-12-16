@@ -16,11 +16,10 @@ final readonly class PgPlzFactsProvider implements PlzFactsProvider
 
     public function for(Plz $plz): ?PlzFacts
     {
-        $statement = $this->connection->pdo()->prepare(
+        $rows = Rows::all($this->connection->run(
             'SELECT rain_class, burglary_quintile, round(share_pre1949 * 1000)::int AS pre1949, round(burglary_per_100k)::int AS burglaries FROM public_reference_plz_profile WHERE plz = :plz',
-        );
-        $statement->execute(['plz' => $plz->value]);
-        $rows = Rows::all($statement);
+            ['plz' => $plz->value],
+        ));
         if (!isset($rows[0])) {
             return null;
         }

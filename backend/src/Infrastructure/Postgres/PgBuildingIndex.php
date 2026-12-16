@@ -14,9 +14,9 @@ final readonly class PgBuildingIndex implements BuildingIndex
 
     public function latestStep(): ?array
     {
-        $rows = Rows::all($this->connection->pdo()->query(
+        $rows = Rows::all($this->connection->run(
             'SELECT year::int AS year, round(anpassungsfaktor * 100)::int AS factor, source_quality, source_url FROM public_reference_building_index ORDER BY year DESC LIMIT 2',
-        ) ?: throw new \RuntimeException('Query failed.'));
+        ));
         if (!isset($rows[0], $rows[1])) {
             return null;
         }

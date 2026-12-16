@@ -26,10 +26,10 @@ final readonly class PgBindingQueue implements BindingQueue
 
     public function claim(\DateTimeImmutable $now, \DateTimeImmutable $leaseUntil): ?ClaimedWork
     {
-        return $this->transactional(function () use ($now, $leaseUntil): ?ClaimedWork {
+        return $this->connection->transactional(function () use ($now, $leaseUntil): ?ClaimedWork {
             // An event whose attempt is already final is closed and the next one tried.
             while (true) {
-                $event = Rows::all($this->run(
+                $event = Rows::all($this->connection->run(
                     <<<'SQL'
                         UPDATE outbox_events SET attempts = attempts + 1, next_attempt_at = :lease
                          WHERE outbox_id = (
@@ -52,7 +52,7 @@ final readonly class PgBindingQueue implements BindingQueue
                 $submit = BindingEvents::SUBMIT === $type;
 
                 $attempt = Rows::all($submit
-                    ? $this->run(
+                    ? $this->connection->run(
                         <<<'SQL'
                             WITH fence AS (SELECT nextval('binding_fencing_seq') AS token)
                             UPDATE policy_binding_attempts a
@@ -64,12 +64,12 @@ final readonly class PgBindingQueue implements BindingQueue
                             SQL,
                         ['attempt' => $attemptId, 'now' => $now->format(self::TIME)],
                     )
-                    : $this->run(
+                    : $this->connection->run(
                         'SELECT fencing_token, policyholder_id, tariff_id FROM policy_binding_attempts WHERE attempt_id = :attempt',
                         ['attempt' => $attemptId],
                     ))[0] ?? null;
                 if (null === $attempt) {
-                    $this->run("UPDATE outbox_events SET status = 'PROCESSED' WHERE outbox_id = :id", ['id' => $outboxId]);
+                    $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED' WHERE outbox_id = :id", ['id' => $outboxId]);
                     continue;
                 }
 
@@ -90,10 +90,10 @@ final readonly class PgBindingQueue implements BindingQueue
 
     public function settle(ClaimedWork $work, string $carrierReference, string $policyNumber, \DateTimeImmutable $now): Settlement
     {
-        return $this->transactional(function () use ($work, $carrierReference, $policyNumber, $now): Settlement {
+        return $this->connection->transactional(function () use ($work, $carrierReference, $policyNumber, $now): Settlement {
             $pdo = $this->connection->pdo();
             $mine = ['attempt' => $work->attemptId, 'token' => $work->fencingToken];
-            $held = Rows::all($this->run(
+            $held = Rows::all($this->connection->run(
                 "SELECT 1 FROM policy_binding_attempts WHERE attempt_id = :attempt AND fencing_token = :token AND status = 'CARRIER_PENDING' FOR UPDATE",
                 $mine,
             ));
@@ -103,7 +103,7 @@ final readonly class PgBindingQueue implements BindingQueue
 
             $pdo->exec('SAVEPOINT ledger_insert');
             try {
-                $this->run(
+                $this->connection->run(
                     <<<'SQL'
                         INSERT INTO active_policies (attempt_id, policyholder_id, risk_location_hash, coverage_line, valid_period,
                                 policy_number, net_cents, vers_tax_cents, fire_tax_cents, gross_cents)
@@ -123,7 +123,7 @@ final readonly class PgBindingQueue implements BindingQueue
                 // The ledger is the final word on § 78 VVG: undo the insert, fail the attempt, withdraw from the carrier.
                 $pdo->exec('ROLLBACK TO SAVEPOINT ledger_insert');
                 $settlement = Settlement::Overlap;
-                $this->run(
+                $this->connection->run(
                     'INSERT INTO outbox_events (aggregate_id, event_type, payload_json) VALUES (:attempt, :type, CAST(:payload AS jsonb))',
                     [
                         'attempt' => $work->attemptId,
@@ -133,7 +133,7 @@ final readonly class PgBindingQueue implements BindingQueue
                 );
             }
 
-            $this->run(
+            $this->connection->run(
                 <<<'SQL'
                     UPDATE policy_binding_attempts
                        SET status = :status, failure_reason = :reason, carrier_reference = :reference, version = version + 1, updated_at = :now
@@ -146,7 +146,7 @@ final readonly class PgBindingQueue implements BindingQueue
                     'now' => $now->format(self::TIME),
                 ],
             );
-            $this->run("UPDATE outbox_events SET status = 'PROCESSED' WHERE outbox_id = :id", ['id' => $work->outboxId]);
+            $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED' WHERE outbox_id = :id", ['id' => $work->outboxId]);
 
             return $settlement;
         });
@@ -154,7 +154,7 @@ final readonly class PgBindingQueue implements BindingQueue
 
     public function retryAt(ClaimedWork $work, \DateTimeImmutable $when): void
     {
-        $this->run(
+        $this->connection->run(
             "UPDATE outbox_events SET next_attempt_at = :at WHERE outbox_id = :id AND status = 'PENDING'",
             ['id' => $work->outboxId, 'at' => $when->format(self::TIME)],
         );
@@ -162,9 +162,9 @@ final readonly class PgBindingQueue implements BindingQueue
 
     public function giveUp(ClaimedWork $work, string $reason, \DateTimeImmutable $now): void
     {
-        $this->transactional(function () use ($work, $reason, $now): void {
+        $this->connection->transactional(function () use ($work, $reason, $now): void {
             if (BindingEvents::SUBMIT === $work->type) {
-                $failed = $this->run(
+                $failed = $this->connection->run(
                     <<<'SQL'
                         UPDATE policy_binding_attempts
                            SET status = 'FAILED', failure_reason = :reason, version = version + 1, updated_at = :now
@@ -177,46 +177,12 @@ final readonly class PgBindingQueue implements BindingQueue
                     return;
                 }
             }
-            $this->run("UPDATE outbox_events SET status = 'DEAD_LETTER' WHERE outbox_id = :id AND status = 'PENDING'", ['id' => $work->outboxId]);
+            $this->connection->run("UPDATE outbox_events SET status = 'DEAD_LETTER' WHERE outbox_id = :id AND status = 'PENDING'", ['id' => $work->outboxId]);
         });
     }
 
     public function done(ClaimedWork $work): void
     {
-        $this->run("UPDATE outbox_events SET status = 'PROCESSED' WHERE outbox_id = :id", ['id' => $work->outboxId]);
-    }
-
-    /**
-     * @template T
-     *
-     * @param \Closure(): T $work
-     *
-     * @return T
-     */
-    private function transactional(\Closure $work): mixed
-    {
-        $pdo = $this->connection->pdo();
-        $nested = $pdo->inTransaction();
-        $nested ? $pdo->exec('SAVEPOINT queue_work') : $pdo->beginTransaction();
-        try {
-            $result = $work();
-            $nested ? $pdo->exec('RELEASE SAVEPOINT queue_work') : $pdo->commit();
-
-            return $result;
-        } catch (\Throwable $failure) {
-            $nested ? $pdo->exec('ROLLBACK TO SAVEPOINT queue_work') : $pdo->rollBack();
-            throw $failure;
-        }
-    }
-
-    /**
-     * @param array<string, int|string|null> $parameters
-     */
-    private function run(string $sql, array $parameters): \PDOStatement
-    {
-        $statement = $this->connection->pdo()->prepare($sql);
-        $statement->execute($parameters);
-
-        return $statement;
+        $this->connection->run("UPDATE outbox_events SET status = 'PROCESSED' WHERE outbox_id = :id", ['id' => $work->outboxId]);
     }
 }

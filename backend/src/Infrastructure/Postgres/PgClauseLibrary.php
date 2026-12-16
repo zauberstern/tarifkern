@@ -62,10 +62,10 @@ final readonly class PgClauseLibrary implements ClauseLibrary
 
     public function rulesOf(string $tariffId): array
     {
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->connection->run(
             'SELECT rule_id, peril_code, kind, condition_ast, effect, citations FROM sbvr_rules WHERE tariff_id = :tariff ORDER BY rule_id',
+            ['tariff' => $tariffId],
         );
-        $statement->execute(['tariff' => $tariffId]);
 
         return array_map(static fn (array $row): Rule => Rule::fromData(
             Rows::string($row['rule_id']),
@@ -82,10 +82,10 @@ final readonly class PgClauseLibrary implements ClauseLibrary
         if ([] === $clauseIds) {
             return [];
         }
-        $statement = $this->connection->pdo()->prepare(
+        $statement = $this->connection->run(
             'SELECT clause_id, document, section_ref, verbatim_text FROM clause_corpus WHERE clause_id = ANY(SELECT jsonb_array_elements_text(:ids::jsonb))',
+            ['ids' => json_encode($clauseIds, \JSON_THROW_ON_ERROR)],
         );
-        $statement->execute(['ids' => json_encode($clauseIds, \JSON_THROW_ON_ERROR)]);
         $clauses = [];
         foreach (Rows::all($statement) as $row) {
             $clause = self::clause($row);

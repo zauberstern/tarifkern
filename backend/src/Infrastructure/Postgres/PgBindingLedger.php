@@ -25,29 +25,17 @@ final readonly class PgBindingLedger implements BindingLedger
 
     public function transactional(\Closure $work): mixed
     {
-        $pdo = $this->connection->pdo();
-        // Inside a caller's transaction (tests) a savepoint gives the same all-or-nothing behaviour.
-        $nested = $pdo->inTransaction();
-        $nested ? $pdo->exec('SAVEPOINT binding_work') : $pdo->beginTransaction();
-        try {
-            $result = $work();
-            $nested ? $pdo->exec('RELEASE SAVEPOINT binding_work') : $pdo->commit();
-
-            return $result;
-        } catch (\Throwable $failure) {
-            $nested ? $pdo->exec('ROLLBACK TO SAVEPOINT binding_work') : $pdo->rollBack();
-            throw $failure;
-        }
+        return $this->connection->transactional($work);
     }
 
     public function serialise(string $idempotencyKey): void
     {
-        $this->run('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', ['key' => 'bind:'.$idempotencyKey]);
+        $this->connection->run('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', ['key' => 'bind:'.$idempotencyKey]);
     }
 
     public function attemptByKey(string $idempotencyKey): ?AttemptView
     {
-        $row = Rows::all($this->run(
+        $row = Rows::all($this->connection->run(
             <<<'SQL'
                 SELECT a.attempt_id, encode(a.payload_hash, 'hex') AS payload_hash, a.policyholder_id, a.status,
                        a.failure_reason, p.policy_number
@@ -70,7 +58,7 @@ final readonly class PgBindingLedger implements BindingLedger
 
     public function savePolicyholder(?string $policyholderId, array $pii): string
     {
-        $row = Rows::all($this->run(
+        $row = Rows::all($this->connection->run(
             <<<'SQL'
                 INSERT INTO policyholders (policyholder_id, pii_json)
                 VALUES (COALESCE(CAST(:id AS uuid), uuidv7()), CAST(:pii AS jsonb))
@@ -85,7 +73,7 @@ final readonly class PgBindingLedger implements BindingLedger
 
     public function overlaps(string $policyholderId, string $riskLocationHashHex, ProductLine $line, CoverPeriod $period): bool
     {
-        return [] !== Rows::all($this->run(
+        return [] !== Rows::all($this->connection->run(
             <<<'SQL'
                 SELECT 1 FROM active_policies
                  WHERE policyholder_id = :holder AND risk_location_hash = decode(:location, 'hex')
@@ -98,7 +86,7 @@ final readonly class PgBindingLedger implements BindingLedger
 
     public function saveSnapshot(string $tokenHashHex, RiskProfile $risk, AuditedQuote $quote): string
     {
-        $row = Rows::all($this->run(
+        $row = Rows::all($this->connection->run(
             <<<'SQL'
                 INSERT INTO quote_snapshots (quote_token_hash, tariff_id, risk_profile_json, net_cents, vers_tax_cents,
                         fire_tax_cents, gross_cents, deductible_cents, explain_tree_json, warnings_json)
@@ -126,7 +114,7 @@ final readonly class PgBindingLedger implements BindingLedger
 
     public function openAttempt(NewAttempt $attempt, string $carrierCode): string
     {
-        $row = Rows::all($this->run(
+        $row = Rows::all($this->connection->run(
             <<<'SQL'
                 INSERT INTO policy_binding_attempts (idempotency_key, payload_hash, snapshot_id, policyholder_id, tariff_id,
                         coverage_line, valid_period, risk_location_hash, status)
@@ -148,7 +136,7 @@ final readonly class PgBindingLedger implements BindingLedger
         ))[0] ?? [];
         $attemptId = Rows::string($row['attempt_id'] ?? null);
 
-        $this->run(
+        $this->connection->run(
             'INSERT INTO outbox_events (aggregate_id, event_type, payload_json) VALUES (:attempt, :type, CAST(:payload AS jsonb))',
             ['attempt' => $attemptId, 'type' => BindingEvents::SUBMIT, 'payload' => json_encode(['carrierCode' => $carrierCode], self::JSON)],
         );
@@ -182,8 +170,8 @@ final readonly class PgBindingLedger implements BindingLedger
      */
     private function readWallet(string $policyholderId): array
     {
-        $person = Rows::all($this->run('SELECT 1 FROM policyholders WHERE policyholder_id = :holder', ['holder' => $policyholderId]));
-        $policies = Rows::all($this->run(
+        $person = Rows::all($this->connection->run('SELECT 1 FROM policyholders WHERE policyholder_id = :holder', ['holder' => $policyholderId]));
+        $policies = Rows::all($this->connection->run(
             <<<'SQL'
                 SELECT p.policy_number AS "policyNumber", t.tariff_id AS "tariffId", t.carrier_name AS "carrierName",
                        p.coverage_line AS line, t.tier, to_char(lower(p.valid_period), 'YYYY-MM-DD') AS "validFrom",
@@ -202,7 +190,7 @@ final readonly class PgBindingLedger implements BindingLedger
                 SQL,
             ['holder' => $policyholderId],
         ));
-        $attempts = Rows::all($this->run(
+        $attempts = Rows::all($this->connection->run(
             <<<'SQL'
                 SELECT a.attempt_id AS "attemptId", a.status, a.failure_reason AS "failureReason", a.tariff_id AS "tariffId",
                        t.carrier_name AS "carrierName", a.coverage_line AS line,
@@ -227,17 +215,6 @@ final readonly class PgBindingLedger implements BindingLedger
 
     public function erasePerson(string $policyholderId): void
     {
-        $this->run('DELETE FROM policyholders WHERE policyholder_id = :holder', ['holder' => $policyholderId]);
-    }
-
-    /**
-     * @param array<string, int|string|null> $parameters
-     */
-    private function run(string $sql, array $parameters): \PDOStatement
-    {
-        $statement = $this->connection->pdo()->prepare($sql);
-        $statement->execute($parameters);
-
-        return $statement;
+        $this->connection->run('DELETE FROM policyholders WHERE policyholder_id = :holder', ['holder' => $policyholderId]);
     }
 }

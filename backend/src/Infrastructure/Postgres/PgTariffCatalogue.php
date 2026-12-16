@@ -27,17 +27,12 @@ final readonly class PgTariffCatalogue implements TariffCatalogue
 
     public function forLine(ProductLine $line): array
     {
-        $statement = $this->connection->pdo()->prepare(self::COLUMNS.' WHERE product_line = :line ORDER BY tariff_id');
-        $statement->execute(['line' => $line->value]);
-
-        return array_map(self::hydrate(...), Rows::all($statement));
+        return array_map(self::hydrate(...), Rows::all($this->connection->run(self::COLUMNS.' WHERE product_line = :line ORDER BY tariff_id', ['line' => $line->value])));
     }
 
     public function byId(string $tariffId): ?TariffSpec
     {
-        $statement = $this->connection->pdo()->prepare(self::COLUMNS.' WHERE tariff_id = :id');
-        $statement->execute(['id' => $tariffId]);
-        $rows = Rows::all($statement);
+        $rows = Rows::all($this->connection->run(self::COLUMNS.' WHERE tariff_id = :id', ['id' => $tariffId]));
 
         return isset($rows[0]) ? self::hydrate($rows[0]) : null;
     }

@@ -22,10 +22,10 @@ final readonly class PgAdvisoryLog implements AdvisoryLog
         }
         try {
             // Held until the transaction ends: appends to one session take turns.
-            $this->run('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', ['key' => 'advisory:'.$sessionId]);
+            $this->connection->run('SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))', ['key' => 'advisory:'.$sessionId]);
             $events = $this->events($sessionId);
             $event = $next($events[\count($events) - 1] ?? null, \count($events));
-            $this->run(
+            $this->connection->run(
                 <<<'SQL'
                     INSERT INTO advisory_audit_events (session_id, seq_no, event_type, payload_json, prev_hash, event_hash)
                     VALUES (:session, :seq, :type, CAST(:payload AS jsonb), decode(:prev, 'hex'), decode(:hash, 'hex'))
@@ -54,7 +54,7 @@ final readonly class PgAdvisoryLog implements AdvisoryLog
 
     public function events(string $sessionId): array
     {
-        $rows = Rows::all($this->run(
+        $rows = Rows::all($this->connection->run(
             <<<'SQL'
                 SELECT seq_no, event_type, payload_json, encode(prev_hash, 'hex') AS prev_hash, encode(event_hash, 'hex') AS event_hash
                   FROM advisory_audit_events WHERE session_id = :session ORDER BY seq_no
@@ -81,16 +81,5 @@ final readonly class PgAdvisoryLog implements AdvisoryLog
                 Rows::string($row['event_hash']),
             );
         }, $rows);
-    }
-
-    /**
-     * @param array<string, int|string> $parameters
-     */
-    private function run(string $sql, array $parameters): \PDOStatement
-    {
-        $statement = $this->connection->pdo()->prepare($sql);
-        $statement->execute($parameters);
-
-        return $statement;
     }
 }
