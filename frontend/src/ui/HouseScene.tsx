@@ -9,7 +9,7 @@ import {
   Vector2,
   Vector3,
 } from "three";
-import { buildHouse, frontOf, type RoomRig } from "./house3d/building";
+import { buildHouse, frontOf, type RoomRig, roofSurface } from "./house3d/building";
 import { framing, orbit, outline, placeLabels, VIEW } from "./house3d/fit";
 import { furnish, loadFurniture } from "./house3d/furnish";
 import { look, type RoomTone, TONE_DOT } from "./house3d/looks";
@@ -21,12 +21,6 @@ import { tweenValue } from "./house3d/tween";
 import type { DrainPath, SceneLayout } from "./house3d/types";
 import { type Actor, actorFor, VIGNETTE_MS } from "./house3d/vignettes";
 
-/**
- * The cut-away Altbau at dusk. Light is cover: insured rooms glow warm, gaps stay dark
- * with the danger in sight. Decoration only (aria-hidden): the buttons beside it carry
- * every fact and action, so a tap on a room does what its button does.
- * Draws only while something moves; pauses off screen; falls back when WebGL fails.
- */
 type HouseSceneProps = {
   layout: SceneLayout;
   /** Places in reading order; also the order the lights change in. */
@@ -79,8 +73,6 @@ export type NoteAnchors = {
   objects: Record<string, NoteBox>;
 };
 
-const YAW = VIEW.yaw;
-const PITCH = VIEW.pitch;
 const ASSETS = "/house/";
 const LIGHT_MS = 600;
 const STAGGER_MS = 180;
@@ -113,6 +105,21 @@ type World = {
   anchorsDue: boolean;
 };
 
+/** The scene box's aspect ratio, never narrower than 0.3. */
+function aspectOf(box: HTMLElement): number {
+  return Math.max(0.3, box.clientWidth / Math.max(1, box.clientHeight));
+}
+
+/** The pixel rectangle around a set of points. */
+function boundsOf(xs: readonly number[], ys: readonly number[]): NoteBox {
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+
+/** `v` as a percentage of `of`, to one decimal. */
+const percent = (v: number, of: number) => Number(((v / of) * 100).toFixed(1));
+
 function levelOf(tone: RoomTone, level: number | undefined): number {
   return level ?? (tone === "good" || tone === "wait" ? 1 : 0);
 }
@@ -138,6 +145,12 @@ function blend(a: Lit, b: Lit, k: number): Lit {
   };
 }
 
+/**
+ * The cut-away Altbau at dusk. Light is cover: insured rooms glow warm, gaps stay dark
+ * with the danger in sight. Decoration only (aria-hidden): the buttons beside it carry
+ * every fact and action, so a tap on a room does what its button does.
+ * Draws only while something moves; pauses off screen; falls back when WebGL fails.
+ */
 export default function HouseScene(props: HouseSceneProps) {
   const { layout, order, tones, labels, focus, play, calm } = props;
   const host = useRef<HTMLDivElement>(null);
@@ -189,8 +202,7 @@ export default function HouseScene(props: HouseSceneProps) {
     Object.assign(key.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 50 });
     stage.scene.add(key, key.target, new HemisphereLight(new Color("#6f86b3"), new Color("#3a3029"), 1.1));
 
-    const aspect = () => Math.max(0.3, box.clientWidth / Math.max(1, box.clientHeight));
-    const first = roomPose(layout, new Map(), null, aspect());
+    const first = roomPose(layout, new Map(), null, aspectOf(box));
     const state: World = {
       stage,
       rooms: new Map(),
@@ -210,51 +222,52 @@ export default function HouseScene(props: HouseSceneProps) {
         state.tilt.yaw = tweenValue(state.tilt.fromYaw, 0, state.tilt.release, SPRING_MS, now);
         state.tilt.pitch = tweenValue(state.tilt.fromPitch, 0, state.tilt.release, SPRING_MS, now);
       }
-      const y = YAW + state.tilt.yaw;
-      const p = PITCH + state.tilt.pitch;
-      stage.camera.position.set(...orbit([target.x, target.y, target.z], distance, y, p));
+      const yaw = VIEW.yaw + state.tilt.yaw;
+      const pitch = VIEW.pitch + state.tilt.pitch;
+      stage.camera.position.set(...orbit([target.x, target.y, target.z], distance, yaw, pitch));
       stage.camera.lookAt(target);
       stage.camera.updateMatrixWorld();
     };
 
     const projected = new Vector3();
+    /** A world point in pixels of the box, through the current camera; `projected` keeps its depth. */
+    const toBox = (x: number, y: number, z: number, width: number, height: number): [number, number] => {
+      projected.set(x, y, z).project(stage.camera);
+      return [((projected.x + 1) / 2) * width, ((1 - projected.y) / 2) * height];
+    };
     const labelAt = new Map<string, { x: number; y: number }>();
-    const pitch = (layout.roofPitchDeg * Math.PI) / 180;
     let reportOutline = false;
     /** A room's outline corners in pixels of the box. */
     const cornersOf = (r: RoomRig["room"], width: number, height: number) => {
-      {
-        // Under the gable a room ends at the roof line, not at its box: its outline follows the slopes.
-        const inside = r.min[0] >= 0 && r.max[0] <= layout.width;
-        const roofAt = (x: number) => building.ridge - Math.abs(x - layout.width / 2) * Math.tan(pitch);
-        const xs =
-          inside && r.min[0] < layout.width / 2 && r.max[0] > layout.width / 2
-            ? [r.min[0], layout.width / 2, r.max[0]]
-            : [r.min[0], r.max[0]];
-        const corners: [number, number][] = [];
-        for (const x of xs) {
-          // A room that reaches the roof owns the roof too: its damage (loose tiles) shows there.
-          const underRoof = inside && roofAt(x) < r.max[1];
-          const top = underRoof ? roofAt(x) + ROOF_DEPTH : r.max[1];
-          // Inside the house a room is seen through its cut face (z = 0): its outline is that face,
-          // so neighbours never share pixels. The roof's top runs back, so it keeps the back edge too;
-          // the café stands alone and keeps its whole box.
-          const front = frontOf(r);
-          const points: [number, number][] = inside
-            ? [[r.min[1], 0], [top, 0], ...(underRoof ? ([[top, r.min[2]]] as [number, number][]) : [])]
-            : [
-                [r.min[1], r.min[2]],
-                [r.min[1], front],
-                [top, r.min[2]],
-                [top, front],
-              ];
-          for (const [y, z] of points) {
-            projected.set(x, y, z).project(stage.camera);
-            corners.push([((projected.x + 1) / 2) * width, ((1 - projected.y) / 2) * height]);
-          }
+      // Under the gable a room ends at the roof line, not at its box: its outline follows the slopes.
+      const inside = r.min[0] >= 0 && r.max[0] <= layout.width;
+      const roofAt = (x: number) => roofSurface(layout, building.ridge, x).inner;
+      const xs =
+        inside && r.min[0] < layout.width / 2 && r.max[0] > layout.width / 2
+          ? [r.min[0], layout.width / 2, r.max[0]]
+          : [r.min[0], r.max[0]];
+      const corners: [number, number][] = [];
+      for (const x of xs) {
+        // A room that reaches the roof owns the roof too: its damage (loose tiles) shows there.
+        const underRoof = inside && roofAt(x) < r.max[1];
+        const top = underRoof ? roofAt(x) + ROOF_DEPTH : r.max[1];
+        // Inside the house a room is seen through its cut face (z = 0): its outline is that face,
+        // so neighbours never share pixels. The roof's top runs back, so it keeps the back edge too;
+        // the café stands alone and keeps its whole box.
+        const front = frontOf(r);
+        const points: [number, number][] = inside
+          ? [[r.min[1], 0], [top, 0], ...(underRoof ? ([[top, r.min[2]]] as [number, number][]) : [])]
+          : [
+              [r.min[1], r.min[2]],
+              [r.min[1], front],
+              [top, r.min[2]],
+              [top, front],
+            ];
+        for (const [y, z] of points) {
+          corners.push(toBox(x, y, z, width, height));
         }
-        return corners;
       }
+      return corners;
     };
     const outlineNow = (): HouseOutline => {
       const width = box.clientWidth;
@@ -268,20 +281,16 @@ export default function HouseScene(props: HouseSceneProps) {
         if (at !== undefined && el !== undefined) {
           // The label's bottom centre: at another size the label keeps its pixels, so its middle
           // and its foot are what the stills place it by, not its corner.
-          labelSpots[place] = [
-            Number((((at.x + el.offsetWidth / 2) / width) * 100).toFixed(1)),
-            Number((((at.y + el.offsetHeight) / height) * 100).toFixed(1)),
-          ];
+          labelSpots[place] = [percent(at.x + el.offsetWidth / 2, width), percent(at.y + el.offsetHeight, height)];
         }
       }
       const notes: Record<string, [number, number]> = {};
       for (const [place, [x, y]] of Object.entries(noteSpots(width, height))) {
-        notes[place] = [Number(((x / width) * 100).toFixed(1)), Number(((y / height) * 100).toFixed(1))];
+        notes[place] = [percent(x, width), percent(y, height)];
       }
-      const pct = (v: number, of: number) => Number(((v / of) * 100).toFixed(1));
       const objects: Record<string, [number, number, number, number]> = {};
       for (const [place, r] of Object.entries(objectRects(width, height))) {
-        objects[place] = [pct(r.x, width), pct(r.y, height), pct(r.w, width), pct(r.h, height)];
+        objects[place] = [percent(r.x, width), percent(r.y, height), percent(r.w, width), percent(r.h, height)];
       }
       return { polygons, labels: labelSpots, notes, objects };
     };
@@ -298,15 +307,13 @@ export default function HouseScene(props: HouseSceneProps) {
         for (const x of [o.min[0], o.max[0]]) {
           for (const y of [o.min[1], o.max[1]]) {
             for (const z of [o.min[2], o.max[2]]) {
-              projected.set(x, y, z).project(stage.camera);
-              xs.push(((projected.x + 1) / 2) * width);
-              ys.push(((1 - projected.y) / 2) * height);
+              const [px, py] = toBox(x, y, z, width, height);
+              xs.push(px);
+              ys.push(py);
             }
           }
         }
-        const x = Math.min(...xs);
-        const y = Math.min(...ys);
-        rects[place] = { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+        rects[place] = boundsOf(xs, ys);
       }
       return rects;
     };
@@ -314,9 +321,9 @@ export default function HouseScene(props: HouseSceneProps) {
     const noteSpots = (width: number, height: number) => {
       const spots: Record<string, [number, number]> = {};
       for (const [place, room] of state.rooms) {
-        projected.set(...room.rig.room.note).project(stage.camera);
+        const spot = toBox(...room.rig.room.note, width, height);
         if (projected.z < 1) {
-          spots[place] = [((projected.x + 1) / 2) * width, ((1 - projected.y) / 2) * height];
+          spots[place] = spot;
         }
       }
       return spots;
@@ -334,11 +341,10 @@ export default function HouseScene(props: HouseSceneProps) {
       const rooms: Record<string, NoteBox> = {};
       for (const [place, room] of state.rooms) {
         const corners = cornersOf(room.rig.room, width, height);
-        const xs = corners.map(([x]) => x);
-        const ys = corners.map(([, y]) => y);
-        const x = Math.min(...xs);
-        const y = Math.min(...ys);
-        rooms[place] = { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+        rooms[place] = boundsOf(
+          corners.map(([x]) => x),
+          corners.map(([, y]) => y),
+        );
       }
       return {
         box: { w: width, h: height },
@@ -360,13 +366,13 @@ export default function HouseScene(props: HouseSceneProps) {
         const r = room.rig.room;
         // At the cut face; a room before the facades (the café) at its own middle.
         const z = r.max[2] > 0 ? (r.min[2] + r.max[2]) / 2 : -0.1;
-        projected.set((r.min[0] + r.max[0]) / 2, r.min[1] + (r.max[1] - r.min[1]) * 0.92, z).project(stage.camera);
+        const [x, y] = toBox((r.min[0] + r.max[0]) / 2, r.min[1] + (r.max[1] - r.min[1]) * 0.92, z, width, height);
         const visible = projected.z < 1 && Math.abs(projected.x) < 1.05 && Math.abs(projected.y) < 1.05;
         el.style.visibility = visible ? "visible" : "hidden";
         boxes.push({
           id: place,
-          x: ((projected.x + 1) / 2) * width,
-          y: ((1 - projected.y) / 2) * height,
+          x,
+          y,
           w: el.offsetWidth,
           h: el.offsetHeight,
         });
@@ -384,14 +390,14 @@ export default function HouseScene(props: HouseSceneProps) {
     stage.onFrame((now) => {
       placeCamera(now);
       for (const room of state.rooms.values()) {
-        const now_ = blend(room.from, room.to, tweenValue(0, 1, room.start, room.duration, now));
+        const current = blend(room.from, room.to, tweenValue(0, 1, room.start, room.duration, now));
         const u = room.rig.uniforms;
-        u.uRoomPower.value = now_.power;
-        u.uRoomFill.value = now_.fill;
-        u.uRoomShade.value = now_.shade;
-        u.uRoomColor.value.copy(now_.color);
+        u.uRoomPower.value = current.power;
+        u.uRoomFill.value = current.fill;
+        u.uRoomShade.value = current.shade;
+        u.uRoomColor.value.copy(current.color);
         for (const m of room.rig.glows as MeshStandardMaterial[]) {
-          m.emissiveIntensity = now_.glow * (m.name === "lamp" ? 2.4 : 1);
+          m.emissiveIntensity = current.glow * (m.name === "lamp" ? 2.4 : 1);
         }
       }
       const v = state.vignette;
@@ -427,7 +433,7 @@ export default function HouseScene(props: HouseSceneProps) {
         return; // hidden (display: none): keep the last size; it is measured again when shown
       }
       stage.resize(box.clientWidth, box.clientHeight);
-      const pose = roomPose(layout, state.rooms, latest.current.focus, aspect());
+      const pose = roomPose(layout, state.rooms, latest.current.focus, aspectOf(box));
       state.pose = { from: pose, to: pose, start: 0, duration: 0 };
       state.anchorsDue = true;
       stage.requestFrame();
@@ -650,8 +656,7 @@ export default function HouseScene(props: HouseSceneProps) {
     if (state === null || box === null || !ready) {
       return;
     }
-    const aspect = Math.max(0.3, box.clientWidth / Math.max(1, box.clientHeight));
-    const to = roomPose(layout, state.rooms, focus, aspect);
+    const to = roomPose(layout, state.rooms, focus, aspectOf(box));
     const now = performance.now();
     const p = state.pose;
     const k = tweenValue(0, 1, p.start, p.duration, now);

@@ -48,6 +48,12 @@ export type Building = { root: Group; rigs: Map<string, RoomRig>; ridge: number;
 /** Where a room's box ends toward the viewer: the cut face (z = 0), or its own front before it. */
 export const frontOf = (room: SceneRoom): number => Math.max(0, room.max[2]);
 
+/** The outer walls' thickness, in metres. */
+const WALL = 0.3;
+
+/** The roof's pitch in radians. */
+const pitchOf = (layout: SceneLayout): number => (layout.roofPitchDeg * Math.PI) / 180;
+
 /** The section ink of the cut faces. */
 export const INK = "#2a2421";
 const SANDSTONE = "#b47a62";
@@ -64,7 +70,7 @@ type Surface = {
   wall: string;
   ceiling: string;
   floorTex: TextureName;
-  wallTex: TextureName;
+  WALLex: TextureName;
   ceilingTex: TextureName;
 };
 const SURFACES: Readonly<Record<string, Surface>> = {
@@ -77,8 +83,8 @@ const SURFACES: Readonly<Record<string, Surface>> = {
   cafe: { floor: "#b9b2a6", wall: "#efe2cf", ceiling: "#f6f1e7", ...dressed("cobbles", "plaster") },
 };
 
-function dressed(floorTex: TextureName, wallTex: TextureName, ceilingTex: TextureName = "plaster") {
-  return { floorTex, wallTex, ceilingTex };
+function dressed(floorTex: TextureName, WALLex: TextureName, ceilingTex: TextureName = "plaster") {
+  return { floorTex, WALLex, ceilingTex };
 }
 
 /** The kitchen's tiled splashback: from the worktop up, around the window. */
@@ -173,14 +179,12 @@ function lining(room: SceneRoom, surface: Surface, own: RoomRig["own"], ink: Mat
   const [x1, y1] = [room.max[0], room.max[1]];
   const t = 0.02;
   const floor = own(standard(surface.floor, 0.75, 0, surface.floorTex));
-  const wall = own(standard(surface.wall, 0.92, 0, surface.wallTex));
+  const wall = own(standard(surface.wall, 0.92, 0, surface.WALLex));
   const ceiling = own(standard(surface.ceiling, 0.95, 0, surface.ceilingTex));
   const parts = [box([x0, y0, z0], [x1, y0 + t, frontOf(room)], cut(floor, ink), false)];
-  if (room.place === "cafe") {
-    return parts;
-  }
-  if (room.place === "dach") {
-    // Under the roof the slopes and the gable are the walls; they are built with the roof.
+  // The café stands in the open; under the roof the slopes and the gable are the walls,
+  // built with the roof.
+  if (room.place === "cafe" || room.place === "dach") {
     return parts;
   }
   const hole = holeFor(room);
@@ -237,8 +241,7 @@ function roofSide(from: Vector3, to: Vector3, depth: number, top: Material, unde
   const g = new Group();
   const length = from.distanceTo(to);
   const angle = Math.atan2(to.y - from.y, to.x - from.x);
-  const thick = ROOF_THICK;
-  const slab = new Mesh(new BoxGeometry(length, thick, depth), [top, top, top, under, ink, top]);
+  const slab = new Mesh(new BoxGeometry(length, ROOF_THICK, depth), [top, top, top, under, ink, top]);
   slab.castShadow = true;
   slab.receiveShadow = true;
   const normal = new Vector3(-Math.sin(angle), Math.cos(angle), 0);
@@ -246,7 +249,7 @@ function roofSide(from: Vector3, to: Vector3, depth: number, top: Material, unde
     .copy(from)
     .add(to)
     .multiplyScalar(0.5)
-    .addScaledVector(normal, thick / 2);
+    .addScaledVector(normal, ROOF_THICK / 2);
   slab.rotation.z = angle;
   // Tile courses run along the eave: u across the roof (z), v down the slope (local x).
   worldUv(slab.geometry, 1);
@@ -263,7 +266,7 @@ function roofSide(from: Vector3, to: Vector3, depth: number, top: Material, unde
     const p = from
       .clone()
       .lerp(to, (i + 0.5) / courses)
-      .addScaledVector(normal, thick + 0.02);
+      .addScaledVector(normal, ROOF_THICK + 0.02);
     batten.setMatrixAt(i, m.compose(p, q, new Vector3(1, 1, 1)));
   }
   batten.castShadow = true;
@@ -330,7 +333,6 @@ export function buildHouse(layout: SceneLayout): Building {
   const frame = standard(FRAME, 0.6);
   const { width: w, depth: d, slab } = layout;
   const back = -d;
-  const wallT = 0.3;
 
   for (const room of layout.rooms) {
     const rig = rigFor(room);
@@ -367,8 +369,8 @@ export function buildHouse(layout: SceneLayout): Building {
   for (const y of levels) {
     root.add(box([0, y - slab, back], [w, y, 0], [plaster, plaster, ink, ink, ink, plaster]));
   }
-  root.add(box([-wallT, bottom, back], [0, attic, 0], cut(stone, ink)));
-  root.add(box([w, bottom, back], [w + wallT, attic, 0], cut(stone, ink)));
+  root.add(box([-WALL, bottom, back], [0, attic, 0], cut(stone, ink)));
+  root.add(box([w, bottom, back], [w + WALL, attic, 0], cut(stone, ink)));
   for (const y of levels) {
     const storeyRooms = layout.rooms.filter((r) => r.min[1] === y && r.place !== "cafe");
     const top = Math.max(...storeyRooms.map((r) => r.max[1]));
@@ -378,7 +380,7 @@ export function buildHouse(layout: SceneLayout): Building {
     });
     if (y !== attic) {
       // Under the roof the gable is the back wall.
-      root.add(...wallWithHoles(-wallT, w + wallT, y, top + slab, back - 0.02, back + 0.25, holes, cut(stone, ink)));
+      root.add(...wallWithHoles(-WALL, w + WALL, y, top + slab, back - 0.02, back + 0.25, holes, cut(stone, ink)));
     }
     const sorted = [...storeyRooms].sort((a, b) => a.min[0] - b.min[0]);
     for (let i = 1; i < sorted.length; i++) {
@@ -400,10 +402,10 @@ export function buildHouse(layout: SceneLayout): Building {
   }
 
   // Gable roof: back gable wall, two tiled slopes; the attic's lining is the underside.
-  const pitch = (layout.roofPitchDeg * Math.PI) / 180;
-  const ridge = attic + (w / 2 + wallT) * Math.tan(pitch);
+  const pitch = pitchOf(layout);
+  const ridge = attic + (w / 2 + WALL) * Math.tan(pitch);
   const gable = new Mesh(
-    new ExtrudeGeometry(gableShape(-wallT, w + wallT, attic, ridge), { depth: 0.25, bevelEnabled: false }),
+    new ExtrudeGeometry(gableShape(-WALL, w + WALL, attic, ridge), { depth: 0.25, bevelEnabled: false }),
     stone,
   );
   gable.position.z = back - 0.02;
@@ -451,8 +453,8 @@ export function buildHouse(layout: SceneLayout): Building {
   // The pavement reaches under the café, which stands before the facades.
   const front = cafe === undefined ? 0 : frontOf(cafe) + 0.3;
   ground.add(box([-4.5, deep, back - 1.5], [14.5, bottom, 0], cut(earth, ink)));
-  ground.add(box([-4.5, bottom, back - 1.5], [-wallT, -0.08, 0], [earth, earth, grass, earth, ink, earth]));
-  ground.add(box([w + wallT, deep, back - 1.5], [14.5, 0, front], [earth, ink, pavement, earth, ink, earth]));
+  ground.add(box([-4.5, bottom, back - 1.5], [-WALL, -0.08, 0], [earth, earth, grass, earth, ink, earth]));
+  ground.add(box([w + WALL, deep, back - 1.5], [14.5, 0, front], [earth, ink, pavement, earth, ink, earth]));
   ground.add(tree(-2.4, -3.6, 4.2), tree(-1.2, -1.6, 2.6));
   root.add(ground);
 
@@ -467,14 +469,13 @@ export const ROOF_THICK = 0.24;
 
 /** The roof's footprint: eave to eave in x, back overhang to front overhang in z. */
 export function roofExtent(layout: SceneLayout): { x0: number; x1: number; z0: number; z1: number } {
-  const wall = 0.3;
   const overhang = 0.55;
-  return { x0: -wall - overhang, x1: layout.width + wall + overhang, z0: -layout.depth - 0.3, z1: 0.3 };
+  return { x0: -WALL - overhang, x1: layout.width + WALL + overhang, z0: -layout.depth - 0.3, z1: 0.3 };
 }
 
 /** Heights of the roof's underside and its top face at x (either slope). */
 export function roofSurface(layout: SceneLayout, ridge: number, x: number): { inner: number; outer: number } {
-  const pitch = (layout.roofPitchDeg * Math.PI) / 180;
+  const pitch = pitchOf(layout);
   const inner = ridge - Math.abs(x - layout.width / 2) * Math.tan(pitch);
   return { inner, outer: inner + ROOF_THICK / Math.cos(pitch) };
 }
@@ -484,7 +485,7 @@ export function roofSurface(layout: SceneLayout, ridge: number, x: number): { in
  * the slope, `normal` points out of the roof, `angle` is its rotation about z.
  */
 export function rightSlope(layout: SceneLayout, ridge: number) {
-  const pitch = (layout.roofPitchDeg * Math.PI) / 180;
+  const pitch = pitchOf(layout);
   return {
     top: new Vector3(layout.width / 2, ridge, 0),
     down: new Vector3(Math.cos(pitch), -Math.sin(pitch), 0),
@@ -532,7 +533,7 @@ function roofFrame(layout: SceneLayout, ridge: number, dach: RoomRig, ink: Mater
   const g = new Group();
   const wood = dach.own(standard("#8a5f40", 0.8, 0, "oak"));
   const wall = dach.own(standard(SURFACES.dach?.wall ?? PLASTER, 0.92, 0, "plaster"));
-  const pitch = (layout.roofPitchDeg * Math.PI) / 180;
+  const pitch = pitchOf(layout);
   const deep = RAFTER_DEPTH;
   const wide = 0.12;
   const plateWidth = 0.25;
