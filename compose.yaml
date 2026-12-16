@@ -49,11 +49,13 @@ services:
   # so the replica count is the number of searches in flight.
   # --sleep: an idle consumer looks for work every 50 ms instead of Symfony's 1 s,
   # which would otherwise be added to the first quote after any quiet moment.
+  # The consumers serve no HTTP; healthy means their console process is still PID 1, which
+  # also gives every compose version something to wait for (some refuse disabled checks).
   worker:
     <<: *backend
     command: ["php", "bin/console", "messenger:consume", "async", "--sleep=0.05", "--time-limit=3600", "--memory-limit=192M"]
     restart: unless-stopped
-    healthcheck: { disable: true }
+    healthcheck: { test: ["CMD-SHELL", "grep -q bin/console /proc/1/cmdline"], interval: 10s, timeout: 3s, start_period: 5s, start_interval: 1s, retries: 3 }
     deploy: { replicas: 4 }
 
   # Sends bind requests to carriers from the transactional outbox and writes the ledger.
@@ -61,7 +63,7 @@ services:
     <<: *backend
     command: ["php", "bin/console", "app:outbox:run", "--time-limit=3600"]
     restart: unless-stopped
-    healthcheck: { disable: true }
+    healthcheck: { test: ["CMD-SHELL", "grep -q bin/console /proc/1/cmdline"], interval: 10s, timeout: 3s, start_period: 5s, start_interval: 1s, retries: 3 }
     deploy: { replicas: 2 }
 
   # The eight fictional carriers, in their own process (ADR 0010).

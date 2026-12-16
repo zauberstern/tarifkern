@@ -90,7 +90,7 @@ services:
   worker:
     <<: *backend
     command: ["php", "bin/console", "messenger:consume", "async", "--sleep=0.05", "--time-limit=3600", "--memory-limit=192M"]
-    healthcheck: { disable: true }
+    healthcheck: { test: ["CMD-SHELL", "grep -q bin/console /proc/1/cmdline"], interval: 10s, timeout: 3s, start_period: 5s, start_interval: 1s, retries: 3 }
     deploy:
       replicas: 3
       resources:
@@ -99,7 +99,7 @@ services:
   outbox:
     <<: *backend
     command: ["php", "bin/console", "app:outbox:run", "--time-limit=3600"]
-    healthcheck: { disable: true }
+    healthcheck: { test: ["CMD-SHELL", "grep -q bin/console /proc/1/cmdline"], interval: 10s, timeout: 3s, start_period: 5s, start_interval: 1s, retries: 3 }
     deploy:
       replicas: 2
       resources:
