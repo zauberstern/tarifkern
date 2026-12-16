@@ -46,6 +46,7 @@ RUN APP_SECRET=build-only DATABASE_DSN=pgsql:host=none DATABASE_USER=none DATABA
     VALKEY_HOST=none MESSENGER_TRANSPORT_DSN=redis://none:6379/none MERCURE_URL=http://none \
     MERCURE_PUBLIC_URL=http://none MERCURE_PUBLIC_PATH=/none MERCURE_JWT_SECRET=build-only MERCURE_COOKIE_NAME=build-only \
     CARRIERS_URL=http://none APP_CHAOS=0 QUOTE_TOKEN_KEYS=k:build-only RISK_LOCATION_SALT=build-only \
+    VALKEY_PASSWORD= TRUSTED_PROXIES= RATE_LIMIT_EXEMPT= \
     php bin/console cache:warmup --no-interaction \
  && test -n "$(ls var/cache/prod/*.preload.php)"
 RUN useradd --system --uid 10001 --no-create-home app \

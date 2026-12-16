@@ -1,6 +1,10 @@
 framework:
     secret: '%env(APP_SECRET)%'
     session: true
+    # Behind the TLS edge (compose.prod.yaml) the client address and scheme come from its
+    # X-Forwarded-For/-Proto, and only from it: TRUSTED_PROXIES is the edge's network.
+    trusted_proxies: '%env(TRUSTED_PROXIES)%'
+    trusted_headers: ['x-forwarded-for', 'x-forwarded-proto']
 
 when@test:
     framework:

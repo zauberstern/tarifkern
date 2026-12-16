@@ -10,6 +10,7 @@ use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 
 /**
  * Every refused request leaves as an RFC 9457 problem document. Anything
@@ -32,6 +33,7 @@ final readonly class ProblemResponder
                 $error->errorCode,
                 $error->getMessage(),
             ],
+            $error instanceof TooManyRequestsHttpException => [429, 'RATE_LIMITED', $error->getMessage()],
             $error instanceof HttpExceptionInterface && $error->getStatusCode() < 500 => [
                 $error->getStatusCode(),
                 'HTTP_'.$error->getStatusCode(),
@@ -43,7 +45,8 @@ final readonly class ProblemResponder
         $event->setResponse(new JsonResponse(
             ['type' => 'about:blank', 'title' => $code, 'status' => $status, 'errorCode' => $code, 'detail' => $detail],
             $status,
-            ['Content-Type' => 'application/problem+json'],
+            // Retry-After of a 429, Allow of a 405: the exception's own headers still go out.
+            ['Content-Type' => 'application/problem+json'] + ($error instanceof HttpExceptionInterface ? $error->getHeaders() : []),
         ));
     }
 }

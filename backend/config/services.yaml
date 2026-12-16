@@ -56,3 +56,11 @@ services:
     App\Infrastructure\Valkey\ValkeyConnection:
         arguments:
             $host: '%env(VALKEY_HOST)%'
+
+    App\Presentation\Http\RateLimitGate:
+        arguments:
+            $bindLimiter: '@limiter.api_bind'
+            $searchLimiter: '@limiter.api_search'
+            $writeLimiter: '@limiter.api_write'
+            $keySecret: '%env(APP_SECRET)%'
+            $exempt: '%env(RATE_LIMIT_EXEMPT)%'

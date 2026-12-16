@@ -30,6 +30,9 @@ x-backend: &backend
     APP_CHAOS: ${APP_CHAOS:-0}
     QUOTE_TOKEN_KEYS: ${QUOTE_TOKEN_KEYS:?set QUOTE_TOKEN_KEYS}
     RISK_LOCATION_SALT: ${RISK_LOCATION_SALT:?set RISK_LOCATION_SALT}
+    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+    # Local runs only (e2e, k6); the server's .env.prod never sets it.
+    RATE_LIMIT_EXEMPT: ${RATE_LIMIT_EXEMPT:-}
   restart: unless-stopped
   depends_on:
     db: { condition: service_healthy }

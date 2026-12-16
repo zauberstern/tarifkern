@@ -1,0 +1,22 @@
+# Per client address, sliding windows in Valkey (App\Presentation\Http\RateLimitGate).
+framework:
+    rate_limiter:
+        api_bind:
+            policy: sliding_window
+            limit: 10
+            interval: '1 minute'
+            storage_service: App\Infrastructure\Valkey\ValkeyRateLimitStorage
+            lock_factory: null
+        api_search:
+            policy: sliding_window
+            limit: 30
+            interval: '1 minute'
+            storage_service: App\Infrastructure\Valkey\ValkeyRateLimitStorage
+            lock_factory: null
+        # Advisory events and clause verdicts: the house page asks for verdicts as the slider moves.
+        api_write:
+            policy: sliding_window
+            limit: 120
+            interval: '1 minute'
+            storage_service: App\Infrastructure\Valkey\ValkeyRateLimitStorage
+            lock_factory: null
