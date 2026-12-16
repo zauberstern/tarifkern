@@ -11,6 +11,16 @@ const BUDGETS = [
 ];
 const dir = new URL("../dist/assets/", import.meta.url);
 const files = readdirSync(dir);
+/** A chunk and, recursively, the chunks named in its static `import … from "./x.js"` statements. */
+function withStaticImports(chunk, seen = new Set()) {
+  if (seen.has(chunk)) {
+    return [];
+  }
+  seen.add(chunk);
+  const code = readFileSync(new URL(chunk, dir), "utf8");
+  const imported = [...code.matchAll(/(?:^|;)\s*import\s*(?:[^"'();]*?from\s*)?["']\.\/([^"']+\.js)["']/g)].map((m) => m[1]);
+  return [chunk, ...imported.flatMap((next) => withStaticImports(next, seen))];
+}
 let failed = false;
 for (const budget of BUDGETS) {
   const matches = files.filter((f) => budget.pattern.test(f));
@@ -19,8 +29,10 @@ for (const budget of BUDGETS) {
     failed = true;
     continue;
   }
-  const source = readFileSync(new URL(matches[0], dir));
-  const size = gzipSync(source, { level: 9 }).length;
+  // The entry counts with every chunk it imports statically: the browser loads them all before the first paint.
+  const loaded = budget.name === "entry" ? withStaticImports(matches[0]) : [matches[0]];
+  const source = Buffer.concat(loaded.map((f) => readFileSync(new URL(f, dir))));
+  const size = loaded.reduce((sum, f) => sum + gzipSync(readFileSync(new URL(f, dir)), { level: 9 }).length, 0);
   const ok = size <= budget.maxGzip;
   console.log(
     `budget: ${budget.name} ${(size / 1000).toFixed(1)} kB gzip (max ${budget.maxGzip / 1000} kB) ${ok ? "ok" : "OVER"}`,

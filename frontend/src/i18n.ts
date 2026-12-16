@@ -1,10 +1,10 @@
-import { EN } from "./en";
-
 /**
  * German is the source language: every text is written in German at the place it is shown,
  * wrapped in t(), and that German text is its own key into the English dictionary (en.ts).
  * A missing entry shows the German. Switching language reloads the page, so texts built
  * once at module load are never stale and nothing has to subscribe to a language state.
+ * Only English readers download the dictionary: the top-level await below holds back every
+ * module that imports t() until it has arrived.
  */
 export type Lang = "de" | "en";
 
@@ -18,8 +18,12 @@ export function pickLang(stored: string | null, browser: string): Lang {
   return browser.toLowerCase().startsWith("de") ? "de" : "en";
 }
 
-export function translate(target: Lang, german: string, values: Record<string, string | number> = {}): string {
-  const text = target === "en" ? (EN[german] ?? german) : german;
+export function translate(
+  dictionary: Record<string, string>,
+  german: string,
+  values: Record<string, string | number> = {},
+): string {
+  const text = dictionary[german] ?? german;
   return text.replace(/\{(\w+)\}/g, (hole, name: string) => (name in values ? String(values[name]) : hole));
 }
 
@@ -33,7 +37,10 @@ function storedLang(): string | null {
 
 export const lang: Lang = pickLang(storedLang(), globalThis.navigator?.language ?? "de");
 
-export const t = (german: string, values?: Record<string, string | number>): string => translate(lang, german, values);
+const dictionary: Record<string, string> = lang === "en" ? (await import("./en")).EN : {};
+
+export const t = (german: string, values?: Record<string, string | number>): string =>
+  translate(dictionary, german, values);
 
 export function switchLang(next: Lang): void {
   try {

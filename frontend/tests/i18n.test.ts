@@ -5,21 +5,21 @@ import { EN } from "../src/en";
 import { pickLang, translate } from "../src/i18n";
 
 describe("translate", () => {
-  it("keeps the German text in German", () => {
-    expect(translate("de", "Ihr Vergleich")).toBe("Ihr Vergleich");
+  it("shows the German text without a dictionary", () => {
+    expect(translate({}, "Ihr Vergleich")).toBe("Ihr Vergleich");
   });
 
   it("looks the German text up in English", () => {
-    expect(translate("en", "Ihr Vergleich")).toBe(EN["Ihr Vergleich"]);
+    expect(translate(EN, "Ihr Vergleich")).toBe(EN["Ihr Vergleich"]);
   });
 
   it("falls back to German when a text has no English yet", () => {
-    expect(translate("en", "Kein Eintrag dafür")).toBe("Kein Eintrag dafür");
+    expect(translate(EN, "Kein Eintrag dafür")).toBe("Kein Eintrag dafür");
   });
 
   it("fills placeholders in either language", () => {
-    expect(translate("de", "{count} Angebote", { count: 24 })).toBe("24 Angebote");
-    expect(translate("en", "{count} Angebote", { count: 24 })).toBe("24 quotes");
+    expect(translate({}, "{count} Angebote", { count: 24 })).toBe("24 Angebote");
+    expect(translate(EN, "{count} Angebote", { count: 24 })).toBe("24 quotes");
   });
 });
 

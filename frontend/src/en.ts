@@ -85,24 +85,24 @@ export const EN: Record<string, string> = {
   "Leistungen und Hinweise": "Cover and warnings",
   Dach: "Roof",
   "Sturm deckt das Dach ab, Regen verdirbt Möbel: 2.500 € Schaden.":
-    "A storm strips the roof and rain ruins the furniture: 2.500 € damage.",
+    "A storm strips the roof and rain ruins the furniture: €2,500 of damage.",
   Wohnzimmer: "Living room",
   "Einbruch durch die Terrassentür, Schmuck gestohlen: 8.000 € Schaden.":
-    "Burglary through the patio door, jewellery stolen: 8.000 € damage.",
+    "Burglary through the patio door, jewellery stolen: €8,000 of damage.",
   Küche: "Kitchen",
   "Herd angelassen und gegangen, die Küche brennt: 6.000 € Schaden.":
-    "The cooker is left on and the kitchen catches fire: 6.000 € damage.",
+    "The cooker is left on and the kitchen catches fire: €6,000 of damage.",
   Flur: "Hallway",
   "Das Fahrrad wird aus dem Hausflur gestohlen: 1.200 € Schaden.":
-    "The bicycle is stolen from the hallway: 1.200 € damage.",
+    "The bicycle is stolen from the hallway: €1,200 of damage.",
   Bad: "Bathroom",
   "Ein Rohr im Bad platzt, Wasser zerstört Hausrat: 4.000 € Schaden.":
-    "A pipe bursts in the bathroom and water destroys home contents: 4.000 € damage.",
+    "A pipe bursts in the bathroom and water destroys home contents: €4,000 of damage.",
   Keller: "Cellar",
-  "Starkregen flutet den Keller: 5.000 € Schaden.": "Heavy rain floods the cellar: 5.000 € damage.",
+  "Starkregen flutet den Keller: 5.000 € Schaden.": "Heavy rain floods the cellar: €5,000 of damage.",
   Café: "Café",
   "Unterwegs wird Ihnen der Laptop entrissen: 1.500 € Schaden.":
-    "Your laptop is snatched while you are out: 1.500 € damage.",
+    "Your laptop is snatched while you are out: €1,500 of damage.",
   bezahlt: "paid",
   Grenze: "limit",
   Kürzung: "reduction",
@@ -117,7 +117,7 @@ export const EN: Record<string, string> = {
   "Sieben Schäden, wie sie oft vorkommen. Ob und wie viel gezahlt wird, steht in den Bedingungen des Tarifs; jede Antwort zeigt den Satz, auf dem sie beruht.":
     "Seven kinds of damage that often happen. Whether and how much is paid is set out in the plan's terms; each answer shows the sentence it is based on.",
   "Erscheint, sobald alle Angebote da sind.": "Appears as soon as all quotes are in.",
-  "Die Prüfung der Bedingungen ist gerade nicht erreichbar.": "The check of the terms is not available right now.",
+  "Die Prüfung der Bedingungen ist gerade nicht erreichbar.": "The terms check is not available right now.",
   "Bedingungen werden geprüft …": "Checking the terms …",
   "{good} von {total} Schäden bezahlt, {wait} begrenzt oder mit möglicher Kürzung, {bad} nicht versichert.":
     "{good} of {total} claims paid, {wait} limited or with a possible reduction, {bad} not covered.",
@@ -141,7 +141,7 @@ export const EN: Record<string, string> = {
   "Ihre Angaben werden nur für diesen Vertrag gespeichert und lassen sich unter „Verträge“ jederzeit löschen.":
     "Your details are stored only for this policy and can be deleted at any time under “Policies”.",
   "Wird gesendet …": "Sending …",
-  "Zahlungspflichtig abschließen (Demo)": "Purchase with obligation to pay (demo)",
+  "Zahlungspflichtig abschließen (Demo)": "Buy now (demo)",
   "{first} und {last}": "{first} and {last}",
   "Kein Vergleich gewählt.": "No comparison chosen.",
   "Kein anderer Tarif deckt mehr ab, ohne woanders weniger zu zahlen.":
@@ -166,7 +166,7 @@ export const EN: Record<string, string> = {
   "Wieder Ihr Tarif": "Back to your plan",
   "Vergleich ansehen": "View comparison",
   "Ein möglicher Verlauf für Ihren Haushalt, gerechnet mit dem Schadenmodell aus den {link}. Was der Tarif zahlt, entscheiden seine Bedingungen. Meist passiert in zehn Jahren wenig; genau das ist normal.":
-    "One possible course for your household, calculated with the loss model from the {link}. What the plan pays is decided by its terms. In ten years usually little happens; that is normal.",
+    "One possible course for your household, calculated with the loss model from the {link}. What the plan pays is decided by its terms. Over ten years little usually happens, and that is normal.",
   "Zehn Jahre, Jahr für Jahr": "Ten years, year by year",
   "Die Simulation ist gerade nicht verfügbar.": "The simulation is not available right now.",
   Abspielen: "Play",
@@ -184,7 +184,7 @@ export const EN: Record<string, string> = {
   "{count} Schäden": "{count} claims",
   "Jahr {year}, {day}: {place}": "Year {year}, {day}: {place}",
   ", Schaden {amount}": ", damage {amount}",
-  "{outcome}: Versicherer {insurer}, Sie selbst {household}": "{outcome}: insurer {insurer}, you yourself {household}",
+  "{outcome}: Versicherer {insurer}, Sie selbst {household}": "{outcome}: insurer {insurer}, you {household}",
   "Ohne Antwort der Bedingungen": "No answer from the terms",
   "Über 20.000 gerechnete Jahre tragen Sie mit diesem Tarif im Mittel {expected} im Jahr selbst, in einem schlechten Jahr (die schlimmsten 5 %, bei vorsichtigen Annahmen) {bad}. Gezählt sind Selbstbeteiligung und nicht versicherte Schäden; Höchstgrenzen und Kürzungen zeigen die Orte oben.":
     "Over 20,000 simulated years, with this plan you bear on average {expected} a year yourself, and {bad} in a bad year (the worst 5%, on cautious assumptions). The figures count the excess and uninsured damage; caps and reductions are shown in the places above.",
@@ -351,7 +351,7 @@ export const EN: Record<string, string> = {
   "Für dieses Risiko besteht im gewählten Zeitraum bereits ein Vertrag (§ 78 VVG).":
     "A policy already exists for this risk in the chosen period (§ 78 VVG).",
   "Der Versicherer war mehrfach nicht erreichbar. Bitte versuchen Sie es später erneut.":
-    "The insurer could not be reached several times. Please try again later.",
+    "The insurer could not be reached after several attempts. Please try again later.",
   "Das Angebot ist nicht mehr gültig. Bitte vergleichen Sie erneut.":
     "The quote is no longer valid. Please compare again.",
   "Dieser Antrag wurde bereits mit anderen Angaben gesendet. Bitte laden Sie die Seite neu.":
@@ -382,7 +382,7 @@ export const EN: Record<string, string> = {
   "Der Tarif verzichtet erst ab {required} auf die Anrechnung einer Unterversicherung. Mit Ihrer Summe würde ein Schaden nur zu etwa {percent} % ersetzt (§ 75 VVG).":
     "The plan waives the underinsurance deduction only from {required}. With your sum, a loss would be paid at only about {percent}% (§ 75 VVG).",
   "Der Tarif verzichtet nicht auf den Einwand der groben Fahrlässigkeit. Nach einem gekippten Fenster oder einer unbeaufsichtigten Kerze darf der Versicherer die Leistung kürzen (§ 81 VVG).":
-    "The plan does not waive the objection of gross negligence. After a window left tilted open or an unattended candle, the insurer may reduce the payment (§ 81 VVG).",
+    "The plan does not waive the gross negligence defence. After a window left tilted open or an unattended candle, the insurer may reduce the payment (§ 81 VVG).",
   "Wer die jährliche Anpassung der Versicherungssumme ablehnt, verliert den Unterversicherungsverzicht.":
     "Anyone who declines the annual adjustment of the sum insured loses the waiver of the underinsurance deduction.",
   "An diesem Ort ist die Starkregengefahr erhöht, Überschwemmung und Rückstau sind in dieser Auswahl aber nicht versichert.":
