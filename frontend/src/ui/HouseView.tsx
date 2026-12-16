@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect } from "react";
+import { t } from "../i18n";
 import { type ProverVerdict, VerdictCard } from "./VerdictCard";
 
 type HouseTone = "good" | "wait" | "bad" | "none";
@@ -44,10 +45,10 @@ const DOT: Record<HouseTone, string> = {
   none: "bg-line",
 };
 const LEGEND: [HouseTone, string][] = [
-  ["good", "bezahlt"],
-  ["wait", "begrenzt oder Kürzung möglich"],
-  ["bad", "nicht versichert"],
-  ["none", "offen"],
+  ["good", t("bezahlt")],
+  ["wait", t("begrenzt oder Kürzung möglich")],
+  ["bad", t("nicht versichert")],
+  ["none", t("offen")],
 ];
 
 export function HouseView({
@@ -88,18 +89,19 @@ export function HouseView({
   return (
     <section aria-labelledby="house-heading" data-testid="house" className="mt-12 min-h-[34rem]">
       <h2 id="house-heading" className="text-lg font-semibold">
-        Was zahlt welcher Tarif in Ihrem Zuhause?
+        {t("Was zahlt welcher Tarif in Ihrem Zuhause?")}
       </h2>
       <p className="mt-1 max-w-prose text-sm text-muted">
-        Sieben Schäden, wie sie oft vorkommen. Ob und wie viel gezahlt wird, steht in den Bedingungen des Tarifs; jede
-        Antwort zeigt den Satz, auf dem sie beruht.
+        {t(
+          "Sieben Schäden, wie sie oft vorkommen. Ob und wie viel gezahlt wird, steht in den Bedingungen des Tarifs; jede Antwort zeigt den Satz, auf dem sie beruht.",
+        )}
       </p>
 
       {status === "waiting" ? (
-        <p className="mt-6 text-sm text-muted">Erscheint, sobald alle Angebote da sind.</p>
+        <p className="mt-6 text-sm text-muted">{t("Erscheint, sobald alle Angebote da sind.")}</p>
       ) : status === "failed" ? (
         <p role="alert" className="mt-6 text-sm text-bad">
-          Die Prüfung der Bedingungen ist gerade nicht erreichbar.
+          {t("Die Prüfung der Bedingungen ist gerade nicht erreichbar.")}
         </p>
       ) : (
         <>
@@ -115,10 +117,13 @@ export function HouseView({
             <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
               <p className="text-sm" data-testid="house-tally" aria-live="polite">
                 {status === "loading"
-                  ? "Bedingungen werden geprüft …"
-                  : `${counts.good} von ${used.length} Schäden bezahlt, ${counts.wait} begrenzt oder mit möglicher Kürzung, ${counts.bad} nicht versichert.`}
+                  ? t("Bedingungen werden geprüft …")
+                  : t(
+                      "{good} von {total} Schäden bezahlt, {wait} begrenzt oder mit möglicher Kürzung, {bad} nicht versichert.",
+                      { good: counts.good, total: used.length, wait: counts.wait, bad: counts.bad },
+                    )}
               </p>
-              <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label="Farben">
+              <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted" aria-label={t("Farben")}>
                 {LEGEND.map(([tone, text]) => (
                   <li key={tone} className="flex items-center gap-1.5">
                     <span className={`inline-block size-2.5 rounded-full ${DOT[tone]}`} aria-hidden="true" />
@@ -130,7 +135,7 @@ export function HouseView({
                 ))}
               </ul>
             </div>
-            <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label="Orte im Haus">
+            <ul className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label={t("Orte im Haus")}>
               {places.map((place) => (
                 <li key={place.id}>
                   <button
@@ -145,7 +150,7 @@ export function HouseView({
                     <span className={`size-3 shrink-0 rounded-full ${DOT[place.tone]}`} aria-hidden="true" />
                     <span>
                       <span className="font-medium">{place.label}</span>
-                      <span className="text-muted">: {place.verdictText ?? "wird geprüft"}</span>
+                      <span className="text-muted">: {place.verdictText ?? t("wird geprüft")}</span>
                       {place.note?.map((line) => (
                         <span key={line} className="block text-muted text-xs">
                           {line}
@@ -165,7 +170,9 @@ export function HouseView({
               open === null ? "mt-6" : "mt-6 h-[26rem] overflow-y-auto rounded-lg border border-line p-3 sm:h-96"
             }
             data-testid="house-proof"
-            {...(open === null ? {} : { tabIndex: 0, role: "region", "aria-label": `Begründung: ${open.label}` })}
+            {...(open === null
+              ? {}
+              : { tabIndex: 0, role: "region", "aria-label": t("Begründung: {place}", { place: open.label }) })}
           >
             {open === null ? null : (
               <>
@@ -178,10 +185,10 @@ export function HouseView({
                     onClick={onClear}
                     className="min-h-9 shrink-0 rounded-md border border-line px-3 text-sm hover:border-ink"
                   >
-                    Ganzes Haus
+                    {t("Ganzes Haus")}
                   </button>
                 </div>
-                {asking ? <p className="mt-2 text-sm text-muted">Bedingungen werden geprüft …</p> : null}
+                {asking ? <p className="mt-2 text-sm text-muted">{t("Bedingungen werden geprüft …")}</p> : null}
                 {problem === null ? null : <p className="mt-2 text-sm text-bad">{problem}</p>}
                 {verdict === null ? null : (
                   <div className="mt-3">

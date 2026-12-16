@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { formatCents } from "./format";
 
 export type ProverStep = {
@@ -25,18 +26,18 @@ export type ProverVerdict = {
 };
 
 export const OUTCOME: Record<string, { title: string; tone: string }> = {
-  COVERED: { title: "Versichert", tone: "border-good/40 bg-good/8" },
-  LIMITED: { title: "Versichert, aber begrenzt", tone: "border-wait/40 bg-wait/8" },
-  REDUCTION_POSSIBLE: { title: "Versichert, Kürzung möglich", tone: "border-wait/40 bg-wait/8" },
-  NOT_COVERED: { title: "Nicht versichert", tone: "border-bad/40 bg-bad/8" },
-  UNDETERMINED: { title: "Dazu sagen die Bedingungen nichts Eindeutiges", tone: "border-line bg-card" },
+  COVERED: { title: t("Versichert"), tone: "border-good/40 bg-good/8" },
+  LIMITED: { title: t("Versichert, aber begrenzt"), tone: "border-wait/40 bg-wait/8" },
+  REDUCTION_POSSIBLE: { title: t("Versichert, Kürzung möglich"), tone: "border-wait/40 bg-wait/8" },
+  NOT_COVERED: { title: t("Nicht versichert"), tone: "border-bad/40 bg-bad/8" },
+  UNDETERMINED: { title: t("Dazu sagen die Bedingungen nichts Eindeutiges"), tone: "border-line bg-card" },
 };
 const STEP: Record<string, string> = {
-  cap_cents: "Höchstbetrag",
-  cap_percent_of_sum: "Grenze in Prozent der Versicherungssumme",
-  proportional: "Kürzung wegen Unterversicherung",
-  open: "Der Versicherer darf je nach Verschulden kürzen",
-  waived: "Auf diese Kürzung verzichtet der Tarif",
+  cap_cents: t("Höchstbetrag"),
+  cap_percent_of_sum: t("Grenze in Prozent der Versicherungssumme"),
+  proportional: t("Kürzung wegen Unterversicherung"),
+  open: t("Der Versicherer darf je nach Verschulden kürzen"),
+  waived: t("Auf diese Kürzung verzichtet der Tarif"),
 };
 
 /** The clause text with the quoted sentence marked; the quote is a verbatim piece of it. */
@@ -65,10 +66,17 @@ export function VerdictCard({ verdict }: { verdict: ProverVerdict }) {
       <p className="font-semibold">{OUTCOME[verdict.outcome]?.title ?? verdict.outcome}</p>
       {verdict.outcome === "NOT_COVERED" || verdict.outcome === "UNDETERMINED" ? null : (
         <p className="mt-1 text-sm" data-testid="payout">
-          {verdict.outcome === "REDUCTION_POSSIBLE" ? "Höchstens " : ""}
-          {formatCents(verdict.payoutCents)} von {formatCents(verdict.claimedCents)}
+          {verdict.outcome === "REDUCTION_POSSIBLE"
+            ? t("Höchstens {payout} von {claimed}", {
+                payout: formatCents(verdict.payoutCents),
+                claimed: formatCents(verdict.claimedCents),
+              })
+            : t("{payout} von {claimed}", {
+                payout: formatCents(verdict.payoutCents),
+                claimed: formatCents(verdict.claimedCents),
+              })}
           {verdict.deductibleAppliedCents > 0
-            ? `, nach ${formatCents(verdict.deductibleAppliedCents)} Selbstbeteiligung`
+            ? t(", nach {amount} Selbstbeteiligung", { amount: formatCents(verdict.deductibleAppliedCents) })
             : ""}
         </p>
       )}
@@ -86,7 +94,7 @@ export function VerdictCard({ verdict }: { verdict: ProverVerdict }) {
         </ol>
       )}
       {verdict.citations.length === 0 ? null : (
-        <ul className="mt-4 space-y-2" aria-label="Zitierte Bedingungen">
+        <ul className="mt-4 space-y-2" aria-label={t("Zitierte Bedingungen")}>
           {verdict.citations.map((citation) => (
             <li
               key={`${citation.ruleId}|${citation.clauseId}`}
@@ -99,7 +107,7 @@ export function VerdictCard({ verdict }: { verdict: ProverVerdict }) {
               <blockquote className="mt-1">„{citation.quote}“</blockquote>
               <details className="mt-1">
                 <summary className="cursor-pointer text-xs text-muted underline underline-offset-4">
-                  Ganzen Abschnitt zeigen
+                  {t("Ganzen Abschnitt zeigen")}
                 </summary>
                 <p className="mt-2 text-xs leading-relaxed">
                   <Marked text={citation.text} quote={citation.quote} />

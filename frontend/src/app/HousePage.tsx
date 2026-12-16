@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router";
+import { t } from "../i18n";
 import { HOUSE_CLAIMS, PLACES, type PlaceId, verdictWord } from "../kernel/house";
 import { ALTBAU } from "../kernel/houseLayout";
 import { type NoteCandidate, notesToShow, placeNotes } from "../kernel/houseNotes";
@@ -176,7 +177,7 @@ export default function HousePage({
   const places: HousePlace[] = PLACES.map((place) => {
     const painted = house.painted[place.id];
     if (!owned.has(place.id)) {
-      return { ...place, tone: painted.tone, verdictText: "nicht genutzt", unused: true };
+      return { ...place, tone: painted.tone, verdictText: t("nicht genutzt"), unused: true };
     }
     // The verdict in a word; what it pays is said once, in the note line below it.
     const title = painted.outcome === null ? null : (OUTCOME[painted.outcome]?.title ?? painted.outcome);
@@ -190,7 +191,7 @@ export default function HousePage({
   const tones = Object.fromEntries(places.map((p) => [p.id, p.tone]));
   // In the picture each room says its verdict in a word, not only by colour.
   const words = Object.fromEntries(
-    PLACES.map((p) => [p.id, owned.has(p.id) ? verdictWord(house.painted[p.id].outcome) : "nicht genutzt"]),
+    PLACES.map((p) => [p.id, owned.has(p.id) ? verdictWord(house.painted[p.id].outcome) : t("nicht genutzt")]),
   );
   const stills = (
     <HouseStills outline={stillsOutline} tones={tones} names={labels} verdicts={words} onAnchors={setAnchors} />
@@ -262,8 +263,8 @@ export default function HousePage({
         )
       }
       legendNotes={[
-        "Beträge: Beispielschaden je Raum",
-        ...(dimmed ? ["Gedämpftes Licht: der Tarif zahlt nur einen Teil"] : []),
+        t("Beträge: Beispielschaden je Raum"),
+        ...(dimmed ? [t("Gedämpftes Licht: der Tarif zahlt nur einen Teil")] : []),
       ]}
       selected={house.place}
       onSelect={openPlace}
@@ -282,7 +283,7 @@ export default function HousePage({
             allShown={years.allShown}
             events={years.events.map((e) => ({
               ...e,
-              place: PLACES.find((p) => p.id === e.place)?.label ?? "Zuhause",
+              place: PLACES.find((p) => p.id === e.place)?.label ?? t("Zuhause"),
             }))}
             landscape={years.landscape}
             onPlay={years.start}

@@ -1,15 +1,16 @@
 export type View = "liste" | "haus";
 
 const OPTIONS: [View, string][] = [
-  ["liste", "Liste"],
-  ["haus", "Ihr Zuhause"],
+  ["liste", t("Liste")],
+  ["haus", t("Ihr Zuhause")],
 ];
 
 /** Two ways to read one comparison: the list to choose from, the house to see what each tariff pays. */
+import { t } from "../i18n";
 export function ViewSwitch({ value, onChange }: { value: View; onChange: (view: View) => void }) {
   return (
     <fieldset data-testid="view-switch" className="mt-6 inline-flex rounded-md border border-line bg-card p-1">
-      <legend className="sr-only">Ansicht</legend>
+      <legend className="sr-only">{t("Ansicht")}</legend>
       {OPTIONS.map(([view, label]) => (
         <button
           key={view}

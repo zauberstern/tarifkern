@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { fieldInput } from "./Shell";
 
 /** What changes from the tariff shown first to the one compared with it (see kernel/houseCompare). */
@@ -14,8 +15,9 @@ type CompareDiff = {
 };
 
 const join = (names: readonly string[]): string =>
-  names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} und ${names.at(-1)}`;
-const verb = (count: number): string => (count === 1 ? "wird" : "werden");
+  names.length <= 1
+    ? (names[0] ?? "")
+    : t("{first} und {last}", { first: names.slice(0, -1).join(", "), last: names.at(-1) ?? "" });
 
 /**
  * One sentence: what the other tariff costs and which rooms it lights up or darkens.
@@ -29,31 +31,54 @@ export function compareLine(
   names: { base: string; rival: string },
 ): string {
   if (diff === "off") {
-    return "Kein Vergleich gewählt.";
+    return t("Kein Vergleich gewählt.");
   }
   if (diff === null) {
-    return "Kein anderer Tarif deckt mehr ab, ohne woanders weniger zu zahlen.";
+    return t("Kein anderer Tarif deckt mehr ab, ohne woanders weniger zu zahlen.");
   }
   const rooms = (ids: readonly string[]) => join(ids.map((id) => labels[id] ?? id));
-  const loss = diff.worsened.length > 0 ? ` Dafür ${verb(diff.worsened.length)} ${rooms(diff.worsened)} dunkler.` : "";
+  const darker = rooms(diff.worsened);
+  const loss =
+    diff.worsened.length === 0
+      ? ""
+      : ` ${diff.worsened.length === 1 ? t("Dafür wird {rooms} dunkler.", { rooms: darker }) : t("Dafür werden {rooms} dunkler.", { rooms: darker })}`;
   if (diff.improved.length === 0) {
     return diff.sameForLess
-      ? `${names.rival} zahlt für das, was Sie haben, genauso viel und kostet ${format(-diff.deltaCents)} weniger im Jahr.`
-      : `Für das, was Sie haben, zahlt ${names.rival} nicht mehr als ${names.base}.${loss}`;
+      ? t("{rival} zahlt für das, was Sie haben, genauso viel und kostet {amount} weniger im Jahr.", {
+          rival: names.rival,
+          amount: format(-diff.deltaCents),
+        })
+      : t("Für das, was Sie haben, zahlt {rival} nicht mehr als {base}.{loss}", {
+          rival: names.rival,
+          base: names.base,
+          loss,
+        });
   }
   const full = diff.improved.filter((id) => diff.full.includes(id));
   const partial = diff.improved.filter((id) => !diff.full.includes(id));
   const gains = [
-    ...(full.length > 0 ? [`${rooms(full)} ${verb(full.length)} hell`] : []),
-    ...(partial.length > 0 ? [`${rooms(partial)} ${verb(partial.length)} teilweise hell`] : []),
+    ...(full.length === 0
+      ? []
+      : [
+          full.length === 1
+            ? t("{rooms} wird hell", { rooms: rooms(full) })
+            : t("{rooms} werden hell", { rooms: rooms(full) }),
+        ]),
+    ...(partial.length === 0
+      ? []
+      : [
+          partial.length === 1
+            ? t("{rooms} wird teilweise hell", { rooms: rooms(partial) })
+            : t("{rooms} werden teilweise hell", { rooms: rooms(partial) }),
+        ]),
   ];
-  const gain = gains.length > 0 ? gains.join(", ") : "kein Raum wird heller";
+  const gain = gains.length > 0 ? gains.join(", ") : t("kein Raum wird heller");
   const price =
     diff.deltaCents > 0
-      ? `+${format(diff.deltaCents)} im Jahr: ${gain}`
+      ? t("+{amount} im Jahr: {gain}", { amount: format(diff.deltaCents), gain })
       : diff.deltaCents < 0
-        ? `${format(-diff.deltaCents)} günstiger im Jahr, und ${gain}`
-        : `Gleicher Preis, und ${gain}`;
+        ? t("{amount} günstiger im Jahr, und {gain}", { amount: format(-diff.deltaCents), gain })
+        : t("Gleicher Preis, und {gain}", { gain });
   return `${price}.${loss}`;
 }
 
@@ -78,7 +103,7 @@ export function HouseCompare({ tariffs, base, rival, showing, canShow, line, onB
     <div data-testid="house-compare" className="mt-5 grid gap-4 sm:grid-cols-2">
       <div>
         <label htmlFor="house-base" className="text-sm font-medium">
-          Ihr Tarif
+          {t("Ihr Tarif")}
         </label>
         <select
           id="house-base"
@@ -86,16 +111,16 @@ export function HouseCompare({ tariffs, base, rival, showing, canShow, line, onB
           onChange={(e) => onBase(e.target.value)}
           className={`${fieldInput} mt-1`}
         >
-          {tariffs.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.label}
+          {tariffs.map((tariff) => (
+            <option key={tariff.id} value={tariff.id}>
+              {tariff.label}
             </option>
           ))}
         </select>
       </div>
       <div>
         <label htmlFor="house-rival" className="text-sm font-medium">
-          Im Vergleich
+          {t("Im Vergleich")}
         </label>
         <select
           id="house-rival"
@@ -103,12 +128,12 @@ export function HouseCompare({ tariffs, base, rival, showing, canShow, line, onB
           onChange={(e) => onRival(e.target.value === "" ? null : e.target.value)}
           className={`${fieldInput} mt-1`}
         >
-          <option value="">Kein Vergleich</option>
+          <option value="">{t("Kein Vergleich")}</option>
           {tariffs
-            .filter((t) => t.id !== base)
-            .map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
+            .filter((tariff) => tariff.id !== base)
+            .map((tariff) => (
+              <option key={tariff.id} value={tariff.id}>
+                {tariff.label}
               </option>
             ))}
         </select>
@@ -122,7 +147,7 @@ export function HouseCompare({ tariffs, base, rival, showing, canShow, line, onB
           onClick={onToggle}
           className="min-h-11 shrink-0 rounded-md border border-ink px-4 text-sm font-medium hover:bg-ink hover:text-paper disabled:border-line disabled:text-muted disabled:hover:bg-transparent aria-pressed:bg-ink aria-pressed:text-paper"
         >
-          {showing === "rival" ? "Wieder Ihr Tarif" : "Vergleich ansehen"}
+          {showing === "rival" ? t("Wieder Ihr Tarif") : t("Vergleich ansehen")}
         </button>
         <p data-testid="compare-line" aria-live="polite" className="text-sm">
           {line}

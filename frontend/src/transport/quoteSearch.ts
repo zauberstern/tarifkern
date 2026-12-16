@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { Sequencer } from "./sequencer";
 
 /** The request shape of POST /api/v1/quotes/searches (RiskProfile::toPayload on the server). */
@@ -109,7 +110,7 @@ export function runQuoteSearch(
   const catchUp = async (eventsUrl: string): Promise<void> => {
     const response = await fetch(eventsUrl, { headers: { Accept: "application/json" } });
     if (!response.ok) {
-      throw new Error(`Ereignisprotokoll antwortet mit ${response.status}.`);
+      throw new Error(t("Ereignisprotokoll antwortet mit {status}.", { status: response.status }));
     }
     const body = (await response.json()) as { events: SearchEvent[] };
     for (const event of body.events) {
@@ -126,7 +127,7 @@ export function runQuoteSearch(
       })
       .catch((error: unknown) => {
         stop();
-        onError(error instanceof Error ? error : new Error("Unbekannter Fehler"));
+        onError(error instanceof Error ? error : new Error(t("Unbekannter Fehler")));
       });
   };
 
@@ -170,7 +171,7 @@ export function runQuoteSearch(
     })
     .catch((error: unknown) => {
       stop();
-      onError(error instanceof Error ? error : new Error("Unbekannter Fehler"));
+      onError(error instanceof Error ? error : new Error(t("Unbekannter Fehler")));
     });
 
   return stop;

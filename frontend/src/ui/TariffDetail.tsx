@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { t } from "../i18n";
 import { formatCents } from "./format";
 import { ExplainTree, PriceSummary } from "./PriceBreakdown";
 import { buttonPrimary } from "./Shell";
@@ -21,7 +22,7 @@ export function TariffDetail({
     <div className="mt-8 space-y-10">
       <section aria-labelledby="price-heading">
         <h2 id="price-heading" className="text-lg font-semibold">
-          Beitrag
+          {t("Beitrag")}
         </h2>
         <div className="mt-3">
           <PriceSummary
@@ -33,12 +34,15 @@ export function TariffDetail({
         </div>
         <p className="mt-2 text-sm text-muted">
           {quote.deductibleCents === 0
-            ? "Ohne Selbstbeteiligung."
-            : `Selbstbeteiligung ${formatCents(quote.deductibleCents)} je Schaden.`}{" "}
+            ? t("Ohne Selbstbeteiligung.")
+            : t("Selbstbeteiligung {amount} je Schaden.", { amount: formatCents(quote.deductibleCents) })}{" "}
           {quote.best
-            ? "Kein anderes Angebot ist in allen Punkten mindestens gleich gut."
+            ? t("Kein anderes Angebot ist in allen Punkten mindestens gleich gut.")
             : quote.beatenBy !== null
-              ? `${quote.beatenBy.carrierName} ${tierName(quote.beatenBy.tier)} ist besser bei ${quote.beatenBy.betterOn.map((o) => OBJECTIVE[o] ?? o).join(", ")} und nirgends schlechter.`
+              ? t("{name} ist besser bei {objectives} und nirgends schlechter.", {
+                  name: `${quote.beatenBy.carrierName} ${tierName(quote.beatenBy.tier)}`,
+                  objectives: quote.beatenBy.betterOn.map((o) => OBJECTIVE[o] ?? o).join(", "),
+                })
               : ""}
         </p>
       </section>
@@ -46,7 +50,7 @@ export function TariffDetail({
       {quote.warnings.length === 0 ? null : (
         <section aria-labelledby="warnings-heading">
           <h2 id="warnings-heading" className="text-lg font-semibold">
-            Hinweise
+            {t("Hinweise")}
           </h2>
           <ul className="mt-3 space-y-3">
             {quote.warnings.map((warning) => (
@@ -68,10 +72,10 @@ export function TariffDetail({
 
       <section aria-labelledby="cover-heading">
         <h2 id="cover-heading" className="text-lg font-semibold">
-          Leistungen
+          {t("Leistungen")}
         </h2>
         <p className="mt-1 text-sm text-muted">
-          Leistungswert {quote.coverageScore} von 100 nach offengelegter Gewichtung.
+          {t("Leistungswert {score} von 100 nach offengelegter Gewichtung.", { score: quote.coverageScore })}
         </p>
         <ul className="mt-3 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
           {quote.features.map((feature) => (
@@ -95,11 +99,12 @@ export function TariffDetail({
 
       <section aria-labelledby="explain-heading">
         <h2 id="explain-heading" className="text-lg font-semibold">
-          So entsteht der Preis
+          {t("So entsteht der Preis")}
         </h2>
         <p className="mt-1 max-w-prose text-sm text-muted">
-          Der Versicherer nennt Grundbeitrag und Faktoren. Wir rechnen jeden Schritt nach und berechnen die Steuer
-          selbst; stimmt eine Zahl nicht, erscheint das Angebot nicht.
+          {t(
+            "Der Versicherer nennt Grundbeitrag und Faktoren. Wir rechnen jeden Schritt nach und berechnen die Steuer selbst; stimmt eine Zahl nicht, erscheint das Angebot nicht.",
+          )}
         </p>
         <div className="mt-3">
           <ExplainTree node={quote.explain} />
@@ -109,7 +114,7 @@ export function TariffDetail({
       {prover}
 
       <button type="button" onClick={onSelect} className={`${buttonPrimary} w-full sm:w-auto`}>
-        Diesen Tarif abschließen
+        {t("Diesen Tarif abschließen")}
       </button>
     </div>
   );

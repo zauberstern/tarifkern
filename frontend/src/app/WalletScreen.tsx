@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { t } from "../i18n";
 import { erasePerson, fetchWallet, type Wallet } from "../transport/binding";
 import { PageTitle } from "../ui/Shell";
 import { WalletView } from "../ui/WalletView";
@@ -55,9 +56,9 @@ export function WalletScreen() {
   return (
     <>
       <PageTitle
-        eyebrow="Verträge"
-        title="Ihre Verträge"
-        lead="Dieser Browser ist Ihr Zugang. Es gibt kein Konto und kein Passwort."
+        eyebrow={t("Verträge")}
+        title={t("Ihre Verträge")}
+        lead={t("Dieser Browser ist Ihr Zugang. Es gibt kein Konto und kein Passwort.")}
       />
       <WalletView
         loading={wallet === null}

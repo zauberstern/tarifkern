@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { t } from "../i18n";
 import { buttonPrimary, buttonQuiet, fieldInput } from "./Shell";
 import { type ProverVerdict, VerdictCard } from "./VerdictCard";
 
@@ -26,32 +27,32 @@ type Props = {
 };
 
 const PERILS: [string, string][] = [
-  ["brand", "Brand, Blitz, Explosion"],
-  ["leitungswasser", "Leitungswasser"],
-  ["einbruchdiebstahl", "Einbruchdiebstahl, Raub"],
-  ["sturm_hagel", "Sturm, Hagel"],
-  ["elementar", "Überschwemmung, Rückstau, Erdbeben"],
-  ["fahrraddiebstahl", "Fahrraddiebstahl"],
-  ["ueberspannung", "Überspannung"],
-  ["glasbruch", "Glasbruch"],
+  ["brand", t("Brand, Blitz, Explosion")],
+  ["leitungswasser", t("Leitungswasser")],
+  ["einbruchdiebstahl", t("Einbruchdiebstahl, Raub")],
+  ["sturm_hagel", t("Sturm, Hagel")],
+  ["elementar", t("Überschwemmung, Rückstau, Erdbeben")],
+  ["fahrraddiebstahl", t("Fahrraddiebstahl")],
+  ["ueberspannung", t("Überspannung")],
+  ["glasbruch", t("Glasbruch")],
 ];
 const ITEMS: [string, string][] = [
-  ["hausrat", "Hausrat"],
-  ["wertsachen", "Schmuck, Wertsachen"],
-  ["bargeld", "Bargeld"],
-  ["fahrrad", "Fahrrad"],
+  ["hausrat", t("Hausrat")],
+  ["wertsachen", t("Schmuck, Wertsachen")],
+  ["bargeld", t("Bargeld")],
+  ["fahrrad", t("Fahrrad")],
 ];
 const NEGLIGENCE: [string, string][] = [
-  ["keine", "Nein"],
-  ["einfach", "Leicht unachtsam"],
-  ["grob", "Grob fahrlässig (z. B. Herd angelassen und gegangen)"],
+  ["keine", t("Nein")],
+  ["einfach", t("Leicht unachtsam")],
+  ["grob", t("Grob fahrlässig (z. B. Herd angelassen und gegangen)")],
 ];
 const CIRCUMSTANCES: [string, string][] = [
-  ["keine", "Nichts davon"],
-  ["offenes_fenster", "Regen kam durch ein offenes Fenster"],
-  ["reinigungswasser", "Wasser beim Putzen verschüttet"],
-  ["ohne_einbruch", "Gestohlen, ohne dass eingebrochen wurde"],
-  ["krieg", "Krieg oder innere Unruhen"],
+  ["keine", t("Nichts davon")],
+  ["offenes_fenster", t("Regen kam durch ein offenes Fenster")],
+  ["reinigungswasser", t("Wasser beim Putzen verschüttet")],
+  ["ohne_einbruch", t("Gestohlen, ohne dass eingebrochen wurde")],
+  ["krieg", t("Krieg oder innere Unruhen")],
 ];
 
 function Select({
@@ -120,18 +121,19 @@ export function ClauseProver({ verdict, asking, problem, onAsk, hits, onSearch }
   return (
     <section aria-labelledby="prover-heading" data-testid="prover">
       <h2 id="prover-heading" className="text-lg font-semibold">
-        Würde dieser Tarif zahlen?
+        {t("Würde dieser Tarif zahlen?")}
       </h2>
       <p className="mt-1 max-w-prose text-sm text-muted">
-        Beschreiben Sie einen Schaden. Die Antwort folgt aus festen Regeln und zitiert die Bedingungen wörtlich; ohne
-        Zitat gibt es keine Antwort. Verbindlich entscheidet der Versicherer im Schadenfall.
+        {t(
+          "Beschreiben Sie einen Schaden. Die Antwort folgt aus festen Regeln und zitiert die Bedingungen wörtlich; ohne Zitat gibt es keine Antwort. Verbindlich entscheidet der Versicherer im Schadenfall.",
+        )}
       </p>
 
       <form onSubmit={ask} className="mt-4 grid gap-4 sm:grid-cols-2">
-        <Select id="peril" label="Was ist passiert?" value={peril} options={PERILS} onChange={setPeril} />
+        <Select id="peril" label={t("Was ist passiert?")} value={peril} options={PERILS} onChange={setPeril} />
         <div>
           <label htmlFor="amount" className="text-sm font-medium">
-            Schadenhöhe in Euro
+            {t("Schadenhöhe in Euro")}
           </label>
           <input
             id="amount"
@@ -142,34 +144,34 @@ export function ClauseProver({ verdict, asking, problem, onAsk, hits, onSearch }
             aria-invalid={!valid}
           />
         </div>
-        <Select id="item" label="Was ist betroffen?" value={itemClass} options={ITEMS} onChange={setItemClass} />
+        <Select id="item" label={t("Was ist betroffen?")} value={itemClass} options={ITEMS} onChange={setItemClass} />
         <Select
           id="where"
-          label="Wo?"
+          label={t("Wo?")}
           value={location}
           options={[
-            ["wohnung", "In der Wohnung"],
-            ["unterwegs", "Unterwegs, außerhalb der Wohnung"],
+            ["wohnung", t("In der Wohnung")],
+            ["unterwegs", t("Unterwegs, außerhalb der Wohnung")],
           ]}
           onChange={setLocation}
         />
         <Select
           id="negligence"
-          label="Haben Sie den Schaden mitverursacht?"
+          label={t("Haben Sie den Schaden mitverursacht?")}
           value={negligence}
           options={NEGLIGENCE}
           onChange={setNegligence}
         />
         <Select
           id="circumstance"
-          label="Trifft etwas davon zu?"
+          label={t("Trifft etwas davon zu?")}
           value={circumstance}
           options={CIRCUMSTANCES}
           onChange={setCircumstance}
         />
         <div>
           <label htmlFor="days" className="text-sm font-medium">
-            Tage, die die Wohnung vorher leer stand
+            {t("Tage, die die Wohnung vorher leer stand")}
           </label>
           <input
             id="days"
@@ -181,7 +183,7 @@ export function ClauseProver({ verdict, asking, problem, onAsk, hits, onSearch }
         </div>
         <div className="flex items-end">
           <button type="submit" className={buttonPrimary} disabled={!valid || asking}>
-            {asking ? "Wird geprüft …" : "Prüfen"}
+            {asking ? t("Wird geprüft …") : t("Prüfen")}
           </button>
         </div>
       </form>
@@ -194,9 +196,11 @@ export function ClauseProver({ verdict, asking, problem, onAsk, hits, onSearch }
       <search className="mt-8 block">
         <form onSubmit={look}>
           <label htmlFor="clause-search" className="text-sm font-medium">
-            In den Bedingungen suchen
+            {t("In den Bedingungen suchen")}
           </label>
-          <p className="text-xs text-muted">Findet Textstellen. Ob gezahlt wird, beantwortet nur die Prüfung oben.</p>
+          <p className="text-xs text-muted">
+            {t("Findet Textstellen. Ob gezahlt wird, beantwortet nur die Prüfung oben.")}
+          </p>
           <div className="mt-2 flex gap-2">
             <input
               id="clause-search"
@@ -204,14 +208,14 @@ export function ClauseProver({ verdict, asking, problem, onAsk, hits, onSearch }
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className={fieldInput}
-              placeholder="z. B. Rohrbruch im Winter"
+              placeholder={t("z. B. Rohrbruch im Winter")}
             />
             <button type="submit" className={buttonQuiet}>
-              Suchen
+              {t("Suchen")}
             </button>
           </div>
           {hits === null ? null : hits.length === 0 ? (
-            <p className="mt-3 text-sm text-muted">Keine passende Stelle gefunden.</p>
+            <p className="mt-3 text-sm text-muted">{t("Keine passende Stelle gefunden.")}</p>
           ) : (
             <ol className="mt-3 space-y-2" data-testid="clause-hits">
               {hits.map((hit) => (

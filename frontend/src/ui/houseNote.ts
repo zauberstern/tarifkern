@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { formatEuros } from "./format";
 import { PERIL_SHORT, PLACE_DAMAGE } from "./text";
 
@@ -13,7 +14,7 @@ type NoteStake = {
  * Places whose example claim reads wrong under its peril's short name: a laptop snatched in
  * a café is insured as theft away from home, not as a break-in.
  */
-const PLACE_HEAD: Readonly<Record<string, string>> = { cafe: "Laptop" };
+const PLACE_HEAD: Readonly<Record<string, string>> = { cafe: t("Laptop") };
 
 /** The note's lines for a place: its own name for the claim where the peril's would mislead. */
 export function placeNoteLines(place: string, peril: string, s: NoteStake): string[] {
@@ -27,18 +28,24 @@ export function noteLines(peril: string, s: NoteStake, name?: string): string[] 
   // What the shown tariff pays, and the deductible it was taken off, when there is one.
   const paysAfter =
     s.deductibleCents > 0
-      ? `${head} · zahlt ${pays} nach ${formatEuros(s.deductibleCents)} Selbstbeteiligung`
-      : `${head} · zahlt ${pays}`;
+      ? t("{head} · zahlt {pays} nach {deductible} Selbstbeteiligung", {
+          head,
+          pays,
+          deductible: formatEuros(s.deductibleCents),
+        })
+      : t("{head} · zahlt {pays}", { head, pays });
   switch (s.kind) {
     case "paid":
     case "partial":
       return [paysAfter];
     case "cut":
-      return [`${head} · zahlt bis ${formatEuros(s.payoutCents ?? s.amountCents)}, Kürzung möglich`];
+      return [
+        t("{head} · zahlt bis {max}, Kürzung möglich", { head, max: formatEuros(s.payoutCents ?? s.amountCents) }),
+      ];
     case "none":
-      return [`${head} · zahlt ${formatEuros(0)}`];
+      return [t("{head} · zahlt {pays}", { head, pays: formatEuros(0) })];
     case "open":
-      return [`${head} · nicht entschieden`];
+      return [t("{head} · nicht entschieden", { head })];
   }
 }
 
@@ -51,8 +58,10 @@ const signed = (cents: number) => (cents > 0 ? `+${formatEuros(cents)}` : format
  * compare line says it). A possible cut is never shown as full payment.
  */
 export function otherNoteLine(name: string, payoutCents: number, cut: boolean, deltaCents: number | null): string {
-  const pays = `${name}: zahlt ${cut ? "bis " : ""}${formatEuros(payoutCents)}`;
-  return deltaCents === null ? pays : `${pays} · ${signed(deltaCents)} im Jahr`;
+  const pays = cut
+    ? t("{name}: zahlt bis {amount}", { name, amount: formatEuros(payoutCents) })
+    : t("{name}: zahlt {amount}", { name, amount: formatEuros(payoutCents) });
+  return deltaCents === null ? pays : t("{pays} · {delta} im Jahr", { pays, delta: signed(deltaCents) });
 }
 
 /** Structurally the kernel's CoverDiff, as far as the caption reads it. */
@@ -73,6 +82,11 @@ export function captionText(diff: CaptionDiff | null | "off", rival: string): st
     return null;
   }
   return diff.deltaCents > 0
-    ? `Zehn Jahre Aufpreis (${formatEuros(10 * diff.deltaCents)}) gegen einen ${PLACE_DAMAGE[place] ?? "Schaden"} (${formatEuros(amountCents)}).`
-    : `${rival} spart in zehn Jahren ${formatEuros(-10 * diff.deltaCents)}.`;
+    ? t("Zehn Jahre Aufpreis ({extra}) gegen einen {damage} ({amount}).", {
+        extra: formatEuros(10 * diff.deltaCents),
+        // In German the article is in the sentence ("einen"); in English it is part of the noun phrase.
+        damage: PLACE_DAMAGE[place] ?? t("Schaden"),
+        amount: formatEuros(amountCents),
+      })
+    : t("{rival} spart in zehn Jahren {amount}.", { rival, amount: formatEuros(-10 * diff.deltaCents) });
 }

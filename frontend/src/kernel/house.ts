@@ -25,18 +25,39 @@ type Place = {
 };
 
 /** In the order a screen reader meets them: top to bottom, left to right, then outside. */
+import { t } from "../i18n";
 export const PLACES: readonly Place[] = [
-  { id: "dach", label: "Dach", scenario: "Sturm deckt das Dach ab, Regen verdirbt Möbel: 2.500 € Schaden." },
+  {
+    id: "dach",
+    label: t("Dach"),
+    scenario: t("Sturm deckt das Dach ab, Regen verdirbt Möbel: 2.500 € Schaden."),
+  },
   {
     id: "terrasse",
-    label: "Wohnzimmer",
-    scenario: "Einbruch durch die Terrassentür, Schmuck gestohlen: 8.000 € Schaden.",
+    label: t("Wohnzimmer"),
+    scenario: t("Einbruch durch die Terrassentür, Schmuck gestohlen: 8.000 € Schaden."),
   },
-  { id: "kueche", label: "Küche", scenario: "Herd angelassen und gegangen, die Küche brennt: 6.000 € Schaden." },
-  { id: "flur", label: "Flur", scenario: "Das Fahrrad wird aus dem Hausflur gestohlen: 1.200 € Schaden." },
-  { id: "bad", label: "Bad", scenario: "Ein Rohr im Bad platzt, Wasser zerstört Hausrat: 4.000 € Schaden." },
-  { id: "keller", label: "Keller", scenario: "Starkregen flutet den Keller: 5.000 € Schaden." },
-  { id: "cafe", label: "Café", scenario: "Unterwegs wird Ihnen der Laptop entrissen: 1.500 € Schaden." },
+  {
+    id: "kueche",
+    label: t("Küche"),
+    scenario: t("Herd angelassen und gegangen, die Küche brennt: 6.000 € Schaden."),
+  },
+  {
+    id: "flur",
+    label: t("Flur"),
+    scenario: t("Das Fahrrad wird aus dem Hausflur gestohlen: 1.200 € Schaden."),
+  },
+  {
+    id: "bad",
+    label: t("Bad"),
+    scenario: t("Ein Rohr im Bad platzt, Wasser zerstört Hausrat: 4.000 € Schaden."),
+  },
+  { id: "keller", label: t("Keller"), scenario: t("Starkregen flutet den Keller: 5.000 € Schaden.") },
+  {
+    id: "cafe",
+    label: t("Café"),
+    scenario: t("Unterwegs wird Ihnen der Laptop entrissen: 1.500 € Schaden."),
+  },
 ];
 
 export const HOUSE_CLAIMS: Readonly<Record<PlaceId, HouseClaim>> = {
@@ -89,12 +110,12 @@ export function tally(painted: Readonly<Record<PlaceId, Painted>>): Record<Tone,
 }
 
 const WORD: Readonly<Record<string, string>> = {
-  COVERED: "bezahlt",
-  LIMITED: "Grenze",
-  REDUCTION_POSSIBLE: "Kürzung",
-  NOT_COVERED: "nicht versichert",
+  COVERED: t("bezahlt"),
+  LIMITED: t("Grenze"),
+  REDUCTION_POSSIBLE: t("Kürzung"),
+  NOT_COVERED: t("nicht versichert"),
 };
 
 /** The verdict in one or two words, for a room's label in the picture. */
 export const verdictWord = (outcome: string | null): string =>
-  outcome !== null && Object.hasOwn(WORD, outcome) ? (WORD[outcome] as string) : "offen";
+  outcome !== null && Object.hasOwn(WORD, outcome) ? (WORD[outcome] as string) : t("offen");

@@ -4,7 +4,6 @@ import { t } from "../i18n";
 import type { RiskPayload } from "../transport/quoteSearch";
 import { type IntakeErrors, IntakeForm, type IntakeLine, type IntakeValues } from "../ui/IntakeForm";
 import { PageTitle } from "../ui/Shell";
-import { LINE } from "../ui/text";
 import { recallRisk, rememberRisk } from "./session";
 import { usePlzTable } from "./usePlzTable";
 
@@ -19,6 +18,12 @@ const DEDUCTIBLES: Record<IntakeLine, readonly number[]> = {
 };
 const MIN_AREA: Record<IntakeLine, number> = { hausrat: 10, wohngebaeude: 30, privathaftpflicht: 0 };
 const COVERS = [500_000_000, 1_000_000_000, 2_000_000_000, 5_000_000_000] as const;
+
+const EYEBROW: Record<IntakeLine, string> = {
+  hausrat: t("Hausratversicherung"),
+  wohngebaeude: t("Wohngebäudeversicherung"),
+  privathaftpflicht: t("Privathaftpflichtversicherung"),
+};
 
 const EMPTY: IntakeValues = {
   line: "hausrat",
@@ -81,16 +86,16 @@ export function IntakeScreen() {
     const found: IntakeErrors = {};
     if (line !== "privathaftpflicht") {
       if (!/^\d{5}$/.test(values.plz)) {
-        found.plz = "Bitte fünf Ziffern eingeben.";
+        found.plz = t("Bitte fünf Ziffern eingeben.");
       } else if (rain === "unknown") {
-        found.plz = "Diese Postleitzahl ist nicht vergeben.";
+        found.plz = t("Diese Postleitzahl ist nicht vergeben.");
       }
       if (!(area >= MIN_AREA[line] && area <= 1000)) {
-        found.area = `Bitte ${MIN_AREA[line]} bis 1.000 m² angeben.`;
+        found.area = t("Bitte {min} bis 1.000 m² angeben.", { min: MIN_AREA[line] });
       }
     }
     if (line === "hausrat" && !(sumCents >= 500_000 && sumCents <= 100_000_000)) {
-      found.sumEuro = "Bitte 5.000 bis 1.000.000 Euro angeben.";
+      found.sumEuro = t("Bitte 5.000 bis 1.000.000 Euro angeben.");
     }
     setErrors(found);
     if (Object.keys(found).length > 0) {
@@ -110,9 +115,9 @@ export function IntakeScreen() {
   return (
     <>
       <PageTitle
-        eyebrow={line === "privathaftpflicht" ? "Privathaftpflichtversicherung" : `${LINE[line]}versicherung`}
+        eyebrow={EYEBROW[line]}
         title={t("Was Ihre Versicherung zahlt, wissen Sie vorher.")}
-        lead="Wenige Angaben genügen. Die Angebote erscheinen, sobald die Versicherer antworten."
+        lead={t("Wenige Angaben genügen. Die Angebote erscheinen, sobald die Versicherer antworten.")}
       />
       <IntakeForm
         values={values}

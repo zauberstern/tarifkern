@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
+import { t } from "../i18n";
 import { ApiProblem } from "../transport/api";
 import { bindPolicy } from "../transport/binding";
 import { type CheckoutErrors, CheckoutForm, type CheckoutValues } from "../ui/CheckoutForm";
@@ -12,15 +13,15 @@ const isoDay = (offsetDays: number): string =>
   new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
 
 const required: [keyof CheckoutValues, string][] = [
-  ["firstName", "Bitte Vornamen angeben."],
-  ["lastName", "Bitte Nachnamen angeben."],
-  ["birthDate", "Bitte Geburtsdatum angeben."],
-  ["email", "Bitte E-Mail-Adresse angeben."],
-  ["street", "Bitte Straße angeben."],
-  ["houseNumber", "Bitte Hausnummer angeben."],
-  ["plz", "Bitte Postleitzahl angeben."],
-  ["city", "Bitte Ort angeben."],
-  ["startDate", "Bitte Beginn wählen."],
+  ["firstName", t("Bitte Vornamen angeben.")],
+  ["lastName", t("Bitte Nachnamen angeben.")],
+  ["birthDate", t("Bitte Geburtsdatum angeben.")],
+  ["email", t("Bitte E-Mail-Adresse angeben.")],
+  ["street", t("Bitte Straße angeben.")],
+  ["houseNumber", t("Bitte Hausnummer angeben.")],
+  ["plz", t("Bitte Postleitzahl angeben.")],
+  ["city", t("Bitte Ort angeben.")],
+  ["startDate", t("Bitte Beginn wählen.")],
 ];
 
 function validate(values: CheckoutValues): CheckoutErrors {
@@ -31,16 +32,16 @@ function validate(values: CheckoutValues): CheckoutErrors {
     }
   }
   if (errors.email === undefined && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(values.email)) {
-    errors.email = "Das ist keine E-Mail-Adresse.";
+    errors.email = t("Das ist keine E-Mail-Adresse.");
   }
   if (errors.houseNumber === undefined && !/^[1-9][0-9]{0,3} ?[a-zA-Z]?$/.test(values.houseNumber.trim())) {
-    errors.houseNumber = "Zahl, optional mit einem Buchstaben.";
+    errors.houseNumber = t("Zahl, optional mit einem Buchstaben.");
   }
   if (errors.plz === undefined && !/^\d{5}$/.test(values.plz)) {
-    errors.plz = "Bitte fünf Ziffern eingeben.";
+    errors.plz = t("Bitte fünf Ziffern eingeben.");
   }
   if (errors.birthDate === undefined && values.birthDate > isoDay(-18 * 365.25)) {
-    errors.birthDate = "Sie müssen volljährig sein.";
+    errors.birthDate = t("Sie müssen volljährig sein.");
   }
   return errors;
 }
@@ -102,9 +103,9 @@ function Checkout({ selection: { quote, risk } }: { selection: Selection }) {
   return (
     <>
       <PageTitle
-        eyebrow="Abschluss"
+        eyebrow={t("Abschluss")}
         title={`${quote.carrierName} · ${tierName(quote.tier)}`}
-        lead="Der Preis unten ist verbindlich für 15 Minuten ab dem Vergleich."
+        lead={t("Der Preis unten ist verbindlich für 15 Minuten ab dem Vergleich.")}
       />
       <div className="mt-8 grid gap-10 sm:grid-cols-[1fr_16rem]">
         <div className="sm:order-2">
@@ -116,7 +117,7 @@ function Checkout({ selection: { quote, risk } }: { selection: Selection }) {
           />
           <p className="mt-3 text-sm">
             <Link to={`/tarif/${quote.tariffId}`} className="underline underline-offset-4">
-              Leistungen und Hinweise
+              {t("Leistungen und Hinweise")}
             </Link>
           </p>
         </div>

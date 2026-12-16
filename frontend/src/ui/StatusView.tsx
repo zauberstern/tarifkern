@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { formatCents } from "./format";
 
 export type CheckState = "pending" | "ok" | "failed";
@@ -17,7 +18,7 @@ type Props = {
   checkedAt: string | null;
 };
 
-const stateText: Record<CheckState, string> = { pending: "prüft", ok: "ok", failed: "Fehler" };
+const stateText: Record<CheckState, string> = { pending: t("prüft"), ok: "ok", failed: t("Fehler") };
 const stateColor: Record<CheckState, string> = {
   pending: "text-wait",
   ok: "text-good",
@@ -30,14 +31,14 @@ export function StatusView({ checks, kernel, checkedAt }: Props) {
   const overall: CheckState = failed > 0 ? "failed" : pending > 0 ? "pending" : "ok";
   const headline =
     overall === "ok"
-      ? "Alle Systeme arbeiten."
+      ? t("Alle Systeme arbeiten.")
       : overall === "pending"
-        ? "Prüfung läuft."
-        : `${failed} von ${checks.length} Prüfungen fehlgeschlagen.`;
+        ? t("Prüfung läuft.")
+        : t("{failed} von {total} Prüfungen fehlgeschlagen.", { failed, total: checks.length });
 
   return (
     <main className="mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-16">
-      <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">TarifKern · Gerüst</p>
+      <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">{t("TarifKern · Gerüst")}</p>
       <h1
         data-testid="overall"
         data-state={overall}
@@ -46,8 +47,9 @@ export function StatusView({ checks, kernel, checkedAt }: Props) {
         {headline}
       </h1>
       <p className="mt-3 max-w-prose text-muted">
-        Diese Seite prüft die Laufzeitumgebung von Ende zu Ende. Tarife und Preise folgen mit dem ersten
-        Funktionsschnitt.
+        {t(
+          "Diese Seite prüft die Laufzeitumgebung von Ende zu Ende. Tarife und Preise folgen mit dem ersten Funktionsschnitt.",
+        )}
       </p>
 
       <ul className="mt-10 divide-y divide-line border-y border-line">
@@ -69,22 +71,23 @@ export function StatusView({ checks, kernel, checkedAt }: Props) {
 
       <section className="mt-12" aria-labelledby="kernel-heading">
         <h2 id="kernel-heading" className="text-lg font-semibold">
-          Simulationskern im Browser
+          {t("Simulationskern im Browser")}
         </h2>
         <p className="mt-1 max-w-prose text-sm text-muted">
-          10.000 simulierte Jahre je Zeile, gerechnet in WebAssembly. Das Ergebnis muss mit dem nativen Referenzwert auf
-          den Cent übereinstimmen.
+          {t(
+            "10.000 simulierte Jahre je Zeile, gerechnet in WebAssembly. Das Ergebnis muss mit dem nativen Referenzwert auf den Cent übereinstimmen.",
+          )}
         </p>
         <div className="mt-4 overflow-hidden rounded-lg border border-line bg-card">
           {kernel.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-muted">Kern wird geladen …</p>
+            <p className="px-4 py-3 text-sm text-muted">{t("Kern wird geladen …")}</p>
           ) : (
             <table className="w-full text-sm">
               <thead className="text-left text-muted">
                 <tr className="border-b border-line">
-                  <th className="px-4 py-2.5 font-normal">Szenario</th>
-                  <th className="px-4 py-2.5 text-right font-normal">Schlechteste 5 %</th>
-                  <th className="px-4 py-2.5 text-right font-normal">Referenz</th>
+                  <th className="px-4 py-2.5 font-normal">{t("Szenario")}</th>
+                  <th className="px-4 py-2.5 text-right font-normal">{t("Schlechteste 5 %")}</th>
+                  <th className="px-4 py-2.5 text-right font-normal">{t("Referenz")}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -93,7 +96,7 @@ export function StatusView({ checks, kernel, checkedAt }: Props) {
                     <td className="px-4 py-2.5">{row.label}</td>
                     <td className="px-4 py-2.5 text-right font-mono tabular-nums">{formatCents(row.cvar95Cents)}</td>
                     <td className={`px-4 py-2.5 text-right font-mono ${row.matches ? "text-good" : "text-bad"}`}>
-                      {row.matches ? "gleich" : "weicht ab"}
+                      {row.matches ? t("gleich") : t("weicht ab")}
                     </td>
                   </tr>
                 ))}
@@ -104,8 +107,10 @@ export function StatusView({ checks, kernel, checkedAt }: Props) {
       </section>
 
       <p className="mt-10 font-mono text-xs text-muted">
-        {checkedAt ? `Stand ${new Date(checkedAt).toLocaleTimeString("de-DE")}` : "Noch kein Ergebnis"} · Demo, kein
-        Versicherungsvermittler
+        {checkedAt
+          ? t("Stand {time}", { time: new Date(checkedAt).toLocaleTimeString("de-DE") })
+          : t("Noch kein Ergebnis")}{" "}
+        · {t("Demo, kein Versicherungsvermittler")}
       </p>
     </main>
   );

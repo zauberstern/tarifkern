@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { lang } from "../i18n";
 
 export type NoteRect = { x: number; y: number; w: number; h: number };
 export type HouseNote = {
@@ -31,12 +32,13 @@ type Props = {
 };
 
 /**
- * "zahlt", "bis" and "nach" never end a row: the amount they name stays beside them, and
- * "Kürzung möglich" stays whole; each part between "·" gets its own row, so a note stays
- * narrow enough to stand in its room.
+ * "zahlt", "bis" and "nach" (English: "pays", "up to", "after") never end a row: the amount they
+ * name stays beside them, and "Kürzung möglich" ("reduction possible") stays whole; each part
+ * between "·" gets its own row, so a note stays narrow enough to stand in its room.
  */
-const keepTogether = (text: string) =>
-  text.replace(/\b(zahlt|bis|nach) /g, "$1\u00a0").replace("Kürzung möglich", "Kürzung\u00a0möglich");
+const LEADS = lang === "de" ? /\b(zahlt|bis|nach) /g : /\b(pays|up to|after) /g;
+const WHOLE = lang === "de" ? "Kürzung möglich" : "reduction possible";
+const keepTogether = (text: string) => text.replace(LEADS, "$1\u00a0").replace(WHOLE, WHOLE.replace(" ", "\u00a0"));
 
 /**
  * Short notes drawn into the picture at the thing at risk, like an architect's annotation:

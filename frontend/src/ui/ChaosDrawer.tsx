@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { CARRIER, CHAOS_MODE } from "./text";
 
 type Props = {
@@ -14,14 +15,15 @@ export function ChaosDrawer({ carriers, modes, active, onSet }: Props) {
   return (
     <details data-testid="chaos" className="mt-10 rounded-lg border border-dashed border-line px-4 py-3 text-sm">
       <summary className="min-h-6 cursor-pointer font-medium">
-        Störungen simulieren{" "}
+        {t("Störungen simulieren")}{" "}
         <span className="font-normal text-muted">
-          · {disturbed === 0 ? "alle Versicherer normal" : `${disturbed} gestört`}
+          · {disturbed === 0 ? t("alle Versicherer normal") : t("{count} gestört", { count: disturbed })}
         </span>
       </summary>
       <p className="mt-2 max-w-prose text-muted">
-        Nur in der Demo. Die Einstellung gilt nur in diesem Browser und erlischt nach 30 Minuten. Solange eine Störung
-        eingestellt ist, läuft jeder Vergleich neu, ohne gemerkte Antworten.
+        {t(
+          "Nur in der Demo. Die Einstellung gilt nur in diesem Browser und erlischt nach 30 Minuten. Solange eine Störung eingestellt ist, läuft jeder Vergleich neu, ohne gemerkte Antworten.",
+        )}
       </p>
       <ul className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
         {carriers.map((carrier) => (

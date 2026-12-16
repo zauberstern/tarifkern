@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { Link } from "react-router";
+import { t } from "../i18n";
 import { formatCents } from "./format";
 import { buttonPrimary, buttonQuiet } from "./Shell";
 import { DEGRADED, tierName } from "./text";
@@ -42,18 +43,18 @@ export function QuoteList({
     <section aria-labelledby="quotes-heading" className="mt-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="quotes-heading" className="text-lg font-semibold">
-          Angebote
+          {t("Angebote")}
         </h2>
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <label className="flex min-h-11 items-center gap-2">
-            <span className="text-muted">Sortieren</span>
+            <span className="text-muted">{t("Sortieren")}</span>
             <select
               value={sort}
               onChange={(e) => onSort(e.target.value === "coverage" ? "coverage" : "price")}
               className="min-h-9 rounded-md border border-line bg-card px-2"
             >
-              <option value="price">Preis</option>
-              <option value="coverage">Leistung</option>
+              <option value="price">{t("Preis")}</option>
+              <option value="coverage">{t("Leistung")}</option>
             </select>
           </label>
           <label className="flex min-h-11 items-center gap-2">
@@ -63,22 +64,22 @@ export function QuoteList({
               onChange={(e) => onOnlyBest(e.target.checked)}
               className="size-5 accent-ink"
             />
-            Nur beste Wahl
+            {t("Nur beste Wahl")}
           </label>
         </div>
       </div>
 
       <p data-testid="quote-progress" aria-live="polite" className="mt-1 min-h-5 text-sm text-muted">
         {streaming
-          ? `${quotes.length} von ${expected} Angeboten eingetroffen …`
-          : `${quotes.length} ${quotes.length === 1 ? "Angebot" : "Angebote"}${onlyBest ? ", von keinem anderen in allen Punkten übertroffen" : ""}`}
+          ? t("{count} von {expected} Angeboten eingetroffen …", { count: quotes.length, expected })
+          : `${quotes.length === 1 ? t("1 Angebot") : t("{count} Angebote", { count: quotes.length })}${onlyBest ? t(", von keinem anderen in allen Punkten übertroffen") : ""}`}
       </p>
 
       {/* Reserved whether or not a carrier failed, so the list below never jumps. */}
       <ul data-testid="degraded" className="mt-2 min-h-6 space-y-0.5 text-sm text-wait">
         {degraded.map((d) => (
           <li key={d.carrier}>
-            {d.carrier} {DEGRADED[d.reason] ?? "konnte nicht angefragt werden"}.
+            {d.carrier} {DEGRADED[d.reason] ?? t("konnte nicht angefragt werden")}.
           </li>
         ))}
       </ul>
@@ -118,6 +119,7 @@ export function QuoteList({
 
 function QuoteRow({ quote, onSelect }: { quote: QuoteView; onSelect: (tariffId: string) => void }) {
   const tier = tierName(quote.tier);
+  const name = `${quote.carrierName} ${tier}`;
   const hints = quote.warnings.length;
 
   return (
@@ -125,8 +127,8 @@ function QuoteRow({ quote, onSelect }: { quote: QuoteView; onSelect: (tariffId: 
       <div className="min-w-0">
         <h3 className="truncate font-medium">{quote.carrierName}</h3>
         <p className="truncate text-sm text-muted">
-          {tier} · Leistung {quote.coverageScore} von 100
-          {quote.deductibleCents > 0 ? ` · ${formatCents(quote.deductibleCents)} SB` : ""}
+          {tier} · {t("Leistung {score} von 100", { score: quote.coverageScore })}
+          {quote.deductibleCents > 0 ? t(" · {amount} SB", { amount: formatCents(quote.deductibleCents) }) : ""}
         </p>
       </div>
 
@@ -134,21 +136,21 @@ function QuoteRow({ quote, onSelect }: { quote: QuoteView; onSelect: (tariffId: 
         <span data-testid="quote-price" className="block font-mono text-lg font-semibold tabular-nums">
           {formatCents(quote.grossCents)}
         </span>
-        <span className="block text-xs text-muted">im Jahr, inkl. Steuer</span>
+        <span className="block text-xs text-muted">{t("im Jahr, inkl. Steuer")}</span>
       </p>
 
       <p className="col-span-2 flex min-w-0 items-center gap-2 text-sm sm:col-span-1 sm:col-start-1 sm:row-start-2">
         {quote.best ? (
-          <span className="shrink-0 rounded-sm bg-good/12 px-1.5 py-0.5 font-medium text-good">Beste Wahl</span>
+          <span className="shrink-0 rounded-sm bg-good/12 px-1.5 py-0.5 font-medium text-good">{t("Beste Wahl")}</span>
         ) : null}
         {hints > 0 ? (
           <span className="shrink-0 text-wait">
-            {hints} {hints === 1 ? "Hinweis" : "Hinweise"}
+            {hints === 1 ? t("1 Hinweis") : t("{count} Hinweise", { count: hints })}
           </span>
         ) : null}
         {quote.beatenBy !== null ? (
           <span className="truncate text-muted">
-            Besser: {quote.beatenBy.carrierName} {tierName(quote.beatenBy.tier)}
+            {t("Besser: {name}", { name: `${quote.beatenBy.carrierName} ${tierName(quote.beatenBy.tier)}` })}
           </span>
         ) : null}
       </p>
@@ -157,17 +159,17 @@ function QuoteRow({ quote, onSelect }: { quote: QuoteView; onSelect: (tariffId: 
         <Link
           to={`/tarif/${quote.tariffId}`}
           className={`${buttonQuiet} min-h-10`}
-          aria-label={`Details zu ${quote.carrierName} ${tier}`}
+          aria-label={t("Details zu {name}", { name })}
         >
-          Details
+          {t("Details")}
         </Link>
         <button
           type="button"
           onClick={() => onSelect(quote.tariffId)}
           className={`${buttonPrimary} min-h-10`}
-          aria-label={`${quote.carrierName} ${tier} wählen`}
+          aria-label={t("{name} wählen", { name })}
         >
-          Wählen
+          {t("Wählen")}
         </button>
       </div>
     </article>

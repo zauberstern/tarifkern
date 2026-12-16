@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { t } from "../i18n";
 import { reportAdvisory } from "../transport/advisory";
 import { type ChaosState, fetchChaos, setChaos } from "../transport/chaos";
 import type { Quote, RiskPayload } from "../transport/quoteSearch";
@@ -89,16 +90,16 @@ function Results({ risk }: { risk: RiskPayload }) {
     <>
       <PageTitle
         eyebrow={describeRisk(risk).eyebrow}
-        title={search.phase === "failed" ? "Der Vergleich ist gescheitert." : "Ihr Vergleich"}
+        title={search.phase === "failed" ? t("Der Vergleich ist gescheitert.") : t("Ihr Vergleich")}
         lead={describeRisk(risk).lead}
       />
       <p className="mt-3 flex flex-wrap gap-3 text-sm">
         <Link to="/" className="underline underline-offset-4">
-          Angaben ändern
+          {t("Angaben ändern")}
         </Link>
         {search.phase !== "complete" || search.degraded.length === 0 ? null : (
           <button type="button" onClick={() => setAttempt(attempt + 1)} className="underline underline-offset-4">
-            Erneut anfragen
+            {t("Erneut anfragen")}
           </button>
         )}
       </p>
@@ -107,9 +108,9 @@ function Results({ risk }: { risk: RiskPayload }) {
 
       {search.phase === "failed" ? (
         <div role="alert" className="mt-8 rounded-lg border border-bad/40 bg-bad/8 px-4 py-3 text-sm">
-          <p className="text-bad">{search.error ?? "Unbekannter Fehler"}</p>
+          <p className="text-bad">{search.error ?? t("Unbekannter Fehler")}</p>
           <button type="button" onClick={() => setAttempt(attempt + 1)} className={`${buttonQuiet} mt-3`}>
-            Erneut versuchen
+            {t("Erneut versuchen")}
           </button>
         </div>
       ) : view === "haus" ? null : (

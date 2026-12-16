@@ -18,8 +18,8 @@ describe("translate", () => {
   });
 
   it("fills placeholders in either language", () => {
-    expect(translate("de", "{n} Angebote", { n: 24 })).toBe("24 Angebote");
-    expect(translate("en", "{n} Angebote", { n: 24 })).toBe("24 offers");
+    expect(translate("de", "{count} Angebote", { count: 24 })).toBe("24 Angebote");
+    expect(translate("en", "{count} Angebote", { count: 24 })).toBe("24 quotes");
   });
 });
 

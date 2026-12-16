@@ -1,4 +1,5 @@
 import type { FormEvent } from "react";
+import { t } from "../i18n";
 import { formatCents } from "./format";
 import { buttonPrimary, fieldInput } from "./Shell";
 import { BUILD_YEAR, HOUSEHOLD, LINE, RAIN } from "./text";
@@ -38,7 +39,7 @@ type Props = {
 const TAB: Record<IntakeLine, string> = {
   hausrat: LINE.hausrat ?? "",
   wohngebaeude: LINE.wohngebaeude ?? "",
-  privathaftpflicht: "Privat\u00ADhaftpflicht",
+  privathaftpflicht: t("Privat\u00ADhaftpflicht"),
 };
 
 const toneClass = { good: "text-good", wait: "text-wait", bad: "text-bad" } as const;
@@ -64,7 +65,7 @@ export function IntakeForm({
   return (
     <form onSubmit={submit} noValidate className="mt-8 space-y-7">
       <fieldset>
-        <legend className="text-sm font-medium">Was möchten Sie versichern?</legend>
+        <legend className="text-sm font-medium">{t("Was möchten Sie versichern?")}</legend>
         <div className="mt-2 grid grid-cols-3 gap-2 text-sm">
           {(Object.keys(LINE) as IntakeLine[]).map((line) => (
             <label
@@ -89,7 +90,7 @@ export function IntakeForm({
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
             <label htmlFor="plz" className="text-sm font-medium">
-              Postleitzahl
+              {t("Postleitzahl")}
             </label>
             <input
               id="plz"
@@ -116,16 +117,16 @@ export function IntakeForm({
               ) : rainInfo !== undefined ? (
                 <span className={toneClass[rainInfo.tone]}>{rainInfo.label}</span>
               ) : rain === "unknown" ? (
-                <span className="text-bad">Diese Postleitzahl ist nicht vergeben.</span>
+                <span className="text-bad">{t("Diese Postleitzahl ist nicht vergeben.")}</span>
               ) : (
-                <span className="text-muted">Fünf Ziffern</span>
+                <span className="text-muted">{t("Fünf Ziffern")}</span>
               )}
             </p>
           </div>
 
           <div>
             <label htmlFor="area" className="text-sm font-medium">
-              {values.line === "wohngebaeude" ? "Wohnfläche des Gebäudes in m²" : "Wohnfläche in m²"}
+              {values.line === "wohngebaeude" ? t("Wohnfläche des Gebäudes in m²") : t("Wohnfläche in m²")}
             </label>
             <input
               id="area"
@@ -141,7 +142,7 @@ export function IntakeForm({
               {errors.area !== undefined ? (
                 <span className="text-bad">{errors.area}</span>
               ) : (
-                <span className="text-muted">{minArea.toLocaleString("de-DE")} bis 1.000 m²</span>
+                <span className="text-muted">{t("{min} bis 1.000 m²", { min: minArea.toLocaleString("de-DE") })}</span>
               )}
             </p>
           </div>
@@ -151,7 +152,7 @@ export function IntakeForm({
       {values.line === "hausrat" ? (
         <div>
           <label htmlFor="sum" className="text-sm font-medium">
-            Versicherungssumme in Euro
+            {t("Versicherungssumme in Euro")}
           </label>
           <input
             id="sum"
@@ -168,13 +169,15 @@ export function IntakeForm({
               <span className="text-bad">{errors.sumEuro}</span>
             ) : recommendedSumCents !== null ? (
               <span className="text-wait">
-                Unter {formatCents(recommendedSumCents)} rechnen die meisten Tarife eine Unterversicherung an.{" "}
+                {t("Unter {amount} rechnen die meisten Tarife eine Unterversicherung an.", {
+                  amount: formatCents(recommendedSumCents),
+                })}{" "}
                 <button type="button" onClick={onUseRecommendedSum} className="underline underline-offset-4">
-                  Übernehmen
+                  {t("Übernehmen")}
                 </button>
               </span>
             ) : (
-              <span className="text-muted">Neuwert Ihres gesamten Hausrats</span>
+              <span className="text-muted">{t("Neuwert Ihres gesamten Hausrats")}</span>
             )}
           </p>
         </div>
@@ -182,7 +185,7 @@ export function IntakeForm({
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
             <label htmlFor="buildYear" className="text-sm font-medium">
-              Baujahr
+              {t("Baujahr")}
             </label>
             <select
               id="buildYear"
@@ -198,13 +201,15 @@ export function IntakeForm({
               ))}
             </select>
           </div>
-          <p className="self-end pb-3 text-sm text-muted">Versichert ist der gleitende Neuwert, ohne feste Summe.</p>
+          <p className="self-end pb-3 text-sm text-muted">
+            {t("Versichert ist der gleitende Neuwert, ohne feste Summe.")}
+          </p>
         </div>
       ) : (
         <div className="grid gap-5 sm:grid-cols-2">
           <div>
             <label htmlFor="household" className="text-sm font-medium">
-              Wer lebt im Haushalt?
+              {t("Wer lebt im Haushalt?")}
             </label>
             <select
               id="household"
@@ -222,7 +227,7 @@ export function IntakeForm({
           </div>
           <div>
             <label htmlFor="cover" className="text-sm font-medium">
-              Deckungssumme
+              {t("Deckungssumme")}
             </label>
             <select
               id="cover"
@@ -233,7 +238,7 @@ export function IntakeForm({
             >
               {covers.map((cents) => (
                 <option key={cents} value={cents}>
-                  {(cents / 100_000_000).toLocaleString("de-DE")} Mio. Euro
+                  {t("{amount} Mio. Euro", { amount: (cents / 100_000_000).toLocaleString("de-DE") })}
                 </option>
               ))}
             </select>
@@ -244,7 +249,7 @@ export function IntakeForm({
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
           <label htmlFor="deductible" className="text-sm font-medium">
-            Selbstbeteiligung je Schaden
+            {t("Selbstbeteiligung je Schaden")}
           </label>
           <select
             id="deductible"
@@ -255,14 +260,14 @@ export function IntakeForm({
           >
             {deductibles.map((cents) => (
               <option key={cents} value={cents}>
-                {cents === 0 ? "keine" : formatCents(cents)}
+                {cents === 0 ? t("keine") : formatCents(cents)}
               </option>
             ))}
           </select>
         </div>
         <div>
           <label htmlFor="claims" className="text-sm font-medium">
-            Schäden in den letzten 3 Jahren
+            {t("Schäden in den letzten 3 Jahren")}
           </label>
           <select
             id="claims"
@@ -273,7 +278,7 @@ export function IntakeForm({
           >
             {[0, 1, 2, 3, 4, 5].map((n) => (
               <option key={n} value={n}>
-                {n === 0 ? "keine" : n === 5 ? "5 oder mehr" : n}
+                {n === 0 ? t("keine") : n === 5 ? t("5 oder mehr") : n}
               </option>
             ))}
           </select>
@@ -290,15 +295,15 @@ export function IntakeForm({
             className="mt-0.5 size-5 shrink-0 accent-ink"
           />
           <span>
-            <span className="font-medium">Elementarschäden mitversichern</span>
-            <span className="block text-muted">Starkregen, Überschwemmung, Rückstau, Erdrutsch</span>
+            <span className="font-medium">{t("Elementarschäden mitversichern")}</span>
+            <span className="block text-muted">{t("Starkregen, Überschwemmung, Rückstau, Erdrutsch")}</span>
           </span>
         </label>
       )}
 
       <div>
         <button type="submit" className={`${buttonPrimary} w-full sm:w-auto`}>
-          Tarife vergleichen
+          {t("Tarife vergleichen")}
         </button>
         <p role="alert" className="mt-2 min-h-5 text-sm text-bad">
           {errors.form ?? ""}

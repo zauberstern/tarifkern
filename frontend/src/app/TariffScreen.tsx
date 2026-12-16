@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
+import { t } from "../i18n";
 import { breakEvenYears, recommend, totalCostCents } from "../kernel/deductibleAdvice";
 import type { RiskPayload } from "../transport/quoteSearch";
 import { ClauseProver } from "../ui/ClauseProver";
@@ -55,13 +56,13 @@ function Tariff({ risk }: { risk: RiskPayload }) {
     return (
       <>
         <PageTitle
-          eyebrow="Tarif"
-          title={search.phase === "streaming" ? "Angebot wird geladen …" : "Dieses Angebot liegt nicht vor."}
-          lead={search.phase === "streaming" ? "" : "Der Versicherer hat für Ihre Angaben kein Angebot abgegeben."}
+          eyebrow={t("Tarif")}
+          title={search.phase === "streaming" ? t("Angebot wird geladen …") : t("Dieses Angebot liegt nicht vor.")}
+          lead={search.phase === "streaming" ? "" : t("Der Versicherer hat für Ihre Angaben kein Angebot abgegeben.")}
         />
         <p className="mt-6 text-sm">
           <Link to="/vergleich" className="underline underline-offset-4">
-            Zurück zum Vergleich
+            {t("Zurück zum Vergleich")}
           </Link>
         </p>
       </>
@@ -72,7 +73,7 @@ function Tariff({ risk }: { risk: RiskPayload }) {
     <>
       <p className="mb-4 text-sm">
         <Link to="/vergleich" className="underline underline-offset-4">
-          Zurück zum Vergleich
+          {t("Zurück zum Vergleich")}
         </Link>
       </p>
       <PageTitle eyebrow={`${LINE[risk.line] ?? risk.line} · ${tierName(view.tier)}`} title={view.carrierName} />

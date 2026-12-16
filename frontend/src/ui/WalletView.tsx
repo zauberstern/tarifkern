@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { t } from "../i18n";
 import { formatCents } from "./format";
 import { buttonQuiet } from "./Shell";
 import { ATTEMPT, FAILURE, formatDate, LINE, tierName } from "./text";
@@ -40,13 +41,13 @@ export function WalletView({ loading, policies, open, personOnFile, erasing, onE
   return (
     <div className="mt-8 space-y-10">
       <p data-testid="wallet-status" aria-live="polite" className="min-h-5 text-sm text-muted">
-        {loading ? "Verträge werden geladen …" : empty ? "Noch kein Vertrag in diesem Browser." : ""}
+        {loading ? t("Verträge werden geladen …") : empty ? t("Noch kein Vertrag in diesem Browser.") : ""}
       </p>
 
       {open.length === 0 ? null : (
         <section aria-labelledby="open-heading">
           <h2 id="open-heading" className="text-lg font-semibold">
-            Anträge
+            {t("Anträge")}
           </h2>
           <ul className="mt-3 space-y-2">
             {open.map((attempt) => (
@@ -63,7 +64,10 @@ export function WalletView({ loading, policies, open, personOnFile, erasing, onE
                   </span>
                 </p>
                 <p className="mt-0.5 text-sm text-muted">
-                  {formatCents(attempt.grossCents)} im Jahr, ab {formatDate(attempt.validFrom)}
+                  {t("{amount} im Jahr, ab {date}", {
+                    amount: formatCents(attempt.grossCents),
+                    date: formatDate(attempt.validFrom),
+                  })}
                   {attempt.failureReason === null
                     ? ""
                     : ` · ${FAILURE[attempt.failureReason] ?? attempt.failureReason}`}
@@ -77,7 +81,7 @@ export function WalletView({ loading, policies, open, personOnFile, erasing, onE
       {policies.length === 0 ? null : (
         <section aria-labelledby="policies-heading">
           <h2 id="policies-heading" className="text-lg font-semibold">
-            Verträge
+            {t("Verträge")}
           </h2>
           <ul className="mt-3 space-y-2">
             {policies.map((policy) => (
@@ -96,18 +100,23 @@ export function WalletView({ loading, policies, open, personOnFile, erasing, onE
                   <span className="font-mono tabular-nums">{formatCents(policy.grossCents)}</span>
                 </p>
                 <p className="mt-0.5 text-sm text-muted">
-                  <span className="font-mono">{policy.policyNumber}</span> · {formatDate(policy.validFrom)} bis{" "}
-                  {formatDate(policy.validUntil)}
-                  {policy.deductibleCents > 0 ? ` · ${formatCents(policy.deductibleCents)} Selbstbeteiligung` : ""}
+                  <span className="font-mono">{policy.policyNumber}</span> ·{" "}
+                  {t("{from} bis {until}", {
+                    from: formatDate(policy.validFrom),
+                    until: formatDate(policy.validUntil),
+                  })}
+                  {policy.deductibleCents > 0
+                    ? ` · ${t("{amount} Selbstbeteiligung", { amount: formatCents(policy.deductibleCents) })}`
+                    : ""}
                 </p>
                 {policy.receiptPath === null ? null : (
                   <p className="mt-1.5 text-sm">
                     <Link
                       to={policy.receiptPath}
                       className="inline-flex min-h-11 items-center underline underline-offset-4"
-                      aria-label={`Beratungsbeleg ansehen zu ${policy.policyNumber}`}
+                      aria-label={t("Beratungsbeleg ansehen zu {number}", { number: policy.policyNumber })}
                     >
-                      Beratungsbeleg ansehen
+                      {t("Beratungsbeleg ansehen")}
                     </Link>
                   </p>
                 )}
@@ -120,11 +129,11 @@ export function WalletView({ loading, policies, open, personOnFile, erasing, onE
       <div className="flex flex-wrap gap-3">
         {personOnFile ? (
           <button type="button" onClick={onErase} disabled={erasing} className={buttonQuiet}>
-            Meine persönlichen Daten löschen
+            {t("Meine persönlichen Daten löschen")}
           </button>
         ) : policies.length > 0 ? (
           <p data-testid="erased-note" className="self-center text-sm text-muted">
-            Persönliche Daten gelöscht. Die Verträge bleiben ohne Namen bestehen.
+            {t("Persönliche Daten gelöscht. Die Verträge bleiben ohne Namen bestehen.")}
           </p>
         ) : null}
       </div>

@@ -1,3 +1,4 @@
+import { lang, t } from "../i18n";
 import { buttonQuiet } from "./Shell";
 import { ADVISORY } from "./text";
 
@@ -7,7 +8,7 @@ export type ChainCheck = { kind: "checking" } | { kind: "intact"; events: number
 
 type Props = { events: readonly ReceiptEventView[]; check: ChainCheck; onDownload: () => void };
 
-const time = new Intl.DateTimeFormat("de-DE", { dateStyle: "medium", timeStyle: "medium" });
+const time = new Intl.DateTimeFormat(lang === "de" ? "de-DE" : "en-GB", { dateStyle: "medium", timeStyle: "medium" });
 
 export function ReceiptView({ events, check, onDownload }: Props) {
   return (
@@ -25,10 +26,12 @@ export function ReceiptView({ events, check, onDownload }: Props) {
         }`}
       >
         {check.kind === "checking"
-          ? "Die Kette wird in Ihrem Browser nachgerechnet …"
+          ? t("Die Kette wird in Ihrem Browser nachgerechnet …")
           : check.kind === "intact"
-            ? `Unverändert: ${check.events} ${check.events === 1 ? "Eintrag" : "Einträge"}, jeder Hash in diesem Browser nachgerechnet.`
-            : `Verändert: Die Kette bricht bei Eintrag ${check.at}.`}
+            ? check.events === 1
+              ? t("Unverändert: 1 Eintrag, jeder Hash in diesem Browser nachgerechnet.")
+              : t("Unverändert: {count} Einträge, jeder Hash in diesem Browser nachgerechnet.", { count: check.events })
+            : t("Verändert: Die Kette bricht bei Eintrag {at}.", { at: check.at })}
       </p>
 
       {check.kind === "checking" ? null : (
@@ -54,7 +57,7 @@ export function ReceiptView({ events, check, onDownload }: Props) {
           </ol>
 
           <button type="button" onClick={onDownload} className={`${buttonQuiet} mt-6`}>
-            Beleg als JSON speichern
+            {t("Beleg als JSON speichern")}
           </button>
         </>
       )}

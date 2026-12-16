@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { t } from "../i18n";
 import { goldenCases, runGoldenCase } from "../kernel/golden";
 import { loadKernel } from "../kernel/kernel";
 import { fetchHealth, type HealthReport } from "../transport/health";
@@ -22,9 +23,9 @@ const SAMPLE_RISK: RiskPayload = {
 };
 
 const PROBES: readonly { id: string; label: string; detail: string }[] = [
-  { id: "postgres", label: "PostgreSQL 18", detail: "Erreichbar, Schema und Zeitraum-Sperre vorhanden" },
-  { id: "valkey", label: "Valkey", detail: "Antwortet auf Ping" },
-  { id: "mercure", label: "Mercure-Hub", detail: "Nimmt Veröffentlichungen an" },
+  { id: "postgres", label: "PostgreSQL 18", detail: t("Erreichbar, Schema und Zeitraum-Sperre vorhanden") },
+  { id: "valkey", label: "Valkey", detail: t("Antwortet auf Ping") },
+  { id: "mercure", label: t("Mercure-Hub"), detail: t("Nimmt Veröffentlichungen an") },
 ];
 
 export function StatusScreen() {
@@ -38,7 +39,7 @@ export function StatusScreen() {
       .then((value) => setHealth({ kind: "ok", value }))
       .catch((error: unknown) => {
         if (!abort.signal.aborted) {
-          setHealth({ kind: "failed", reason: error instanceof Error ? error.message : "Unbekannter Fehler" });
+          setHealth({ kind: "failed", reason: error instanceof Error ? error.message : t("Unbekannter Fehler") });
         }
       });
     return () => abort.abort();
@@ -68,7 +69,13 @@ export function StatusScreen() {
         const rows = goldenCases.map((c) => {
           const { got, matches } = runGoldenCase(c);
           return {
-            label: `${c.perils.length} ${c.perils.length === 1 ? "Gefahr" : "Gefahren"}, ${c.deductibles.length} Selbstbeteiligungen`,
+            label:
+              c.perils.length === 1
+                ? t("1 Gefahr, {deductibles} Selbstbeteiligungen", { deductibles: c.deductibles.length })
+                : t("{perils} Gefahren, {deductibles} Selbstbeteiligungen", {
+                    perils: c.perils.length,
+                    deductibles: c.deductibles.length,
+                  }),
             cvar95Cents: got.at(-1)?.cvar95Cents ?? 0,
             matches,
           };
@@ -77,7 +84,7 @@ export function StatusScreen() {
       })
       .catch(() => {
         if (!cancelled) {
-          setKernel({ kind: "failed", reason: "WebAssembly-Modul konnte nicht geladen werden." });
+          setKernel({ kind: "failed", reason: t("WebAssembly-Modul konnte nicht geladen werden.") });
         }
       });
     return () => {
@@ -96,19 +103,19 @@ export function StatusScreen() {
     stream.kind === "failed"
       ? stream.reason
       : stream.kind === "ok"
-        ? `${stream.value.quotes} Angebote über den Ereignisstrom empfangen`
-        : "Warte auf Angebote der Versicherer";
+        ? t("{quotes} Angebote über den Ereignisstrom empfangen", { quotes: stream.value.quotes })
+        : t("Warte auf Angebote der Versicherer");
 
   const kernelState: CheckState =
     kernel.kind === "ok" ? (kernel.value.every((row) => row.matches) ? "ok" : "failed") : kernel.kind;
 
   const checks: Check[] = [
     ...probeChecks,
-    { id: "stream", label: "Ereignisstrom", detail: streamDetail, state: streamState },
+    { id: "stream", label: t("Ereignisstrom"), detail: streamDetail, state: streamState },
     {
       id: "kernel",
-      label: "Simulationskern",
-      detail: kernel.kind === "failed" ? kernel.reason : "WebAssembly gleich nativem Referenzwert",
+      label: t("Simulationskern"),
+      detail: kernel.kind === "failed" ? kernel.reason : t("WebAssembly gleich nativem Referenzwert"),
       state: kernelState,
     },
   ];

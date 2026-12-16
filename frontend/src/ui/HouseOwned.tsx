@@ -1,7 +1,7 @@
 const SWITCHES: readonly [place: string, label: string][] = [
-  ["flur", "Fahrrad"],
-  ["cafe", "Laptop unterwegs"],
-  ["keller", "Keller genutzt"],
+  ["flur", t("Fahrrad")],
+  ["cafe", t("Laptop unterwegs")],
+  ["keller", t("Keller genutzt")],
 ];
 
 type Props = {
@@ -10,10 +10,11 @@ type Props = {
 };
 
 /** What the household has: rooms it does not use drop out of the tally and the comparison. */
+import { t } from "../i18n";
 export function HouseOwned({ owned, onChange }: Props) {
   return (
     <fieldset data-testid="house-owned" className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1">
-      <legend className="mb-1 text-sm font-medium">Was Sie haben</legend>
+      <legend className="mb-1 text-sm font-medium">{t("Was Sie haben")}</legend>
       {SWITCHES.map(([place, label]) => (
         <label key={place} className="flex min-h-11 items-center gap-2 text-sm">
           <input

@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { formatEuros } from "./format";
 
 /** The money of a run for one tariff (structural: ui does not import the kernel). */
@@ -12,15 +13,24 @@ export function ledgerLine(a: Side, b: Side | null, years: number): string {
   if (years <= 0) {
     return "";
   }
-  const span = `${years} ${years === 1 ? "Jahr" : "Jahre"}`;
+  const span = years === 1 ? t("1 Jahr") : t("{years} Jahre", { years });
   if (b === null) {
-    return `Über ${span}: ${formatEuros(a.col.premiumsCents)} Beiträge, ${formatEuros(a.col.insurerCents)} von der Versicherung, ${formatEuros(a.col.householdCents)} selbst getragen.`;
+    return t("Über {span}: {premiums} Beiträge, {insurer} von der Versicherung, {household} selbst getragen.", {
+      span,
+      premiums: formatEuros(a.col.premiumsCents),
+      insurer: formatEuros(a.col.insurerCents),
+      household: formatEuros(a.col.householdCents),
+    });
   }
   const diff = outlay(a.col) - outlay(b.col);
   // A gap that rounds to "0 €" is no gap.
   if (formatEuros(Math.abs(diff)) === formatEuros(0)) {
-    return `Über ${span} stand der Haushalt mit beiden gleich da.`;
+    return t("Über {span} stand der Haushalt mit beiden gleich da.", { span });
   }
   const better = diff > 0 ? b : a;
-  return `Über ${span} stand der Haushalt mit ${better.label} um ${formatEuros(Math.abs(diff))} besser da.`;
+  return t("Über {span} stand der Haushalt mit {label} um {amount} besser da.", {
+    span,
+    label: better.label,
+    amount: formatEuros(Math.abs(diff)),
+  });
 }

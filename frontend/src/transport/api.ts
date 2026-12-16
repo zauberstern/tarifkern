@@ -12,6 +12,7 @@ export class ApiProblem extends Error {
 type Options = { body?: unknown; headers?: Record<string, string> };
 
 /** JSON in, JSON out, same origin, cookies included. `null` for 204. */
+import { t } from "../i18n";
 export async function api<T>(
   method: "GET" | "POST" | "PUT" | "DELETE",
   url: string,
@@ -30,7 +31,7 @@ export async function api<T>(
       ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
     });
   } catch {
-    throw new ApiProblem(0, "NETWORK", "Keine Verbindung zum Server.");
+    throw new ApiProblem(0, "NETWORK", t("Keine Verbindung zum Server."));
   }
   if (response.status === 204) {
     return null as T;

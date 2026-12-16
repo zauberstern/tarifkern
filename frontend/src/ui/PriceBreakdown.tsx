@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { formatCents } from "./format";
 import { EXPLAIN, formatFactor, SOURCE } from "./text";
 import type { ExplainNodeView } from "./types";
@@ -15,9 +16,9 @@ export function PriceSummary({
   gross: number;
 }) {
   const rows: [string, number][] = [
-    ["Nettobeitrag", net],
-    ["Versicherungsteuer", insuranceTax],
-    ...(fireTax > 0 ? ([["Feuerschutzsteuer", fireTax]] as [string, number][]) : []),
+    [t("Nettobeitrag"), net],
+    [t("Versicherungsteuer"), insuranceTax],
+    ...(fireTax > 0 ? ([[t("Feuerschutzsteuer"), fireTax]] as [string, number][]) : []),
   ];
   return (
     <dl data-testid="price-summary" className="divide-y divide-line rounded-lg border border-line bg-card text-sm">
@@ -28,7 +29,7 @@ export function PriceSummary({
         </div>
       ))}
       <div className="flex justify-between gap-4 px-4 py-3 font-semibold">
-        <dt>Jahresbeitrag</dt>
+        <dt>{t("Jahresbeitrag")}</dt>
         <dd data-testid="price-gross" className="font-mono tabular-nums">
           {formatCents(gross)}
         </dd>
