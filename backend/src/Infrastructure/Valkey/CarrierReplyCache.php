@@ -19,18 +19,23 @@ final readonly class CarrierReplyCache
 
     public function get(string $carrierCode, string $riskKey): ?string
     {
-        $body = $this->connection->client()->get("quotes:reply:{$carrierCode}:{$riskKey}");
+        $body = $this->connection->client()->get(self::key($carrierCode, $riskKey));
 
         return \is_string($body) ? $body : null;
     }
 
     public function put(string $carrierCode, string $riskKey, string $body): void
     {
-        $this->connection->client()->setex("quotes:reply:{$carrierCode}:{$riskKey}", self::TTL_SECONDS, $body);
+        $this->connection->client()->setex(self::key($carrierCode, $riskKey), self::TTL_SECONDS, $body);
     }
 
     public function forget(string $carrierCode, string $riskKey): void
     {
-        $this->connection->client()->del("quotes:reply:{$carrierCode}:{$riskKey}");
+        $this->connection->client()->del(self::key($carrierCode, $riskKey));
+    }
+
+    private static function key(string $carrierCode, string $riskKey): string
+    {
+        return "quotes:reply:{$carrierCode}:{$riskKey}";
     }
 }

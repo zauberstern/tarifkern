@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Advisory;
 
+use App\Domain\Shared\Uuid;
+
 /**
  * The steps of an advisory session that go on record (modelled on the
  * documentation duty of § 61 VVG). Each type has a fixed set of fields;
@@ -19,7 +21,6 @@ enum AdvisoryEventType: string
     case BindDecision = 'BIND_DECISION';
 
     private const string HEX64 = '/^[0-9a-f]{64}$/D';
-    private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D';
     private const string CODE = '/^[A-Za-z0-9_-]{1,80}$/D';
     private const string CODE_OR_EMPTY = '/^[A-Za-z0-9_-]{0,80}$/D';
 
@@ -37,7 +38,7 @@ enum AdvisoryEventType: string
             self::TrapWarningShown => ['tariffId' => self::CODE, 'code' => self::CODE],
             self::DeductibleAdvice => ['tariffId' => self::CODE, 'chosenCents' => 'int', 'recommendedCents' => 'int'],
             self::ClauseVerdict => ['tariffId' => self::CODE, 'outcome' => self::CODE, 'verdictDigest' => self::HEX64],
-            self::BindDecision => ['attemptId' => self::UUID, 'tariffId' => self::CODE, 'grossCents' => 'int', 'quoteTokenHash' => self::HEX64],
+            self::BindDecision => ['attemptId' => Uuid::PATTERN, 'tariffId' => self::CODE, 'grossCents' => 'int', 'quoteTokenHash' => self::HEX64],
         };
     }
 

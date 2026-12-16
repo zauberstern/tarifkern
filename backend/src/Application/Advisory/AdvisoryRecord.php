@@ -12,6 +12,7 @@ use App\Domain\Advisory\AdvisoryEvent;
 use App\Domain\Advisory\AdvisoryEventType;
 use App\Domain\Shared\CanonicalJson;
 use App\Domain\Shared\ClockPort;
+use App\Domain\Shared\Uuid;
 
 /**
  * Writes and reads the advisory record of a session. The session id is a
@@ -21,7 +22,6 @@ use App\Domain\Shared\ClockPort;
 final readonly class AdvisoryRecord
 {
     public const int MAX_EVENTS = 200;
-    private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D';
     /** What a browser may report itself; the rest is recorded where it happens on the server. */
     private const array FROM_BROWSER = [
         AdvisoryEventType::QuotesPresented,
@@ -35,7 +35,7 @@ final readonly class AdvisoryRecord
 
     public static function isSessionId(?string $sessionId): bool
     {
-        return null !== $sessionId && 1 === preg_match(self::UUID, $sessionId);
+        return null !== $sessionId && 1 === preg_match(Uuid::PATTERN, $sessionId);
     }
 
     /**
@@ -52,22 +52,15 @@ final readonly class AdvisoryRecord
     }
 
     /**
+     * Records a search request. Every request adds one, so they count towards
+     * the cap; a full session records no further searches and the search itself
+     * goes ahead.
+     *
      * @param array<string, bool|int|string> $risk
      */
     public function noteRiskIntake(?string $sessionId, string $riskKey, array $risk): void
     {
-        if (!self::isSessionId($sessionId)) {
-            return;
-        }
-        try {
-            $this->append((string) $sessionId, AdvisoryEventType::RiskIntake, ['riskKey' => $riskKey] + $risk, capped: true);
-        } catch (Failure $failure) {
-            // Every search request adds one, so they count towards the cap; a full session
-            // records no further searches and the search itself goes ahead.
-            if ('ADVISORY_SESSION_FULL' !== $failure->errorCode) {
-                throw $failure;
-            }
-        }
+        $this->noteUnlessFull($sessionId, AdvisoryEventType::RiskIntake, ['riskKey' => $riskKey] + $risk);
     }
 
     /**
@@ -78,16 +71,7 @@ final readonly class AdvisoryRecord
      */
     public function noteVerdict(?string $sessionId, array $summary): void
     {
-        if (!self::isSessionId($sessionId)) {
-            return;
-        }
-        try {
-            $this->append((string) $sessionId, AdvisoryEventType::ClauseVerdict, $summary, capped: true);
-        } catch (Failure $failure) {
-            if ('ADVISORY_SESSION_FULL' !== $failure->errorCode) {
-                throw $failure;
-            }
-        }
+        $this->noteUnlessFull($sessionId, AdvisoryEventType::ClauseVerdict, $summary);
     }
 
     /**
@@ -127,6 +111,23 @@ final readonly class AdvisoryRecord
             'events' => array_map(static fn (AdvisoryEvent $event): array => $event->toPayload(), $events),
             'brokenAt' => AdvisoryChain::firstBreak($sessionId, $events),
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function noteUnlessFull(?string $sessionId, AdvisoryEventType $type, array $data): void
+    {
+        if (!self::isSessionId($sessionId)) {
+            return;
+        }
+        try {
+            $this->append((string) $sessionId, $type, $data, capped: true);
+        } catch (Failure $failure) {
+            if ('ADVISORY_SESSION_FULL' !== $failure->errorCode) {
+                throw $failure;
+            }
+        }
     }
 
     /**

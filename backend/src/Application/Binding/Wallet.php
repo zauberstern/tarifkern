@@ -20,7 +20,7 @@ final readonly class Wallet
      */
     public function topicFor(?string $walletToken): ?string
     {
-        $holder = null === $walletToken ? null : $this->tokens->open($walletToken);
+        $holder = $this->holder($walletToken);
 
         return null === $holder ? null : BindingEvents::walletTopic($holder);
     }
@@ -30,7 +30,7 @@ final readonly class Wallet
      */
     public function contents(?string $walletToken): array
     {
-        $holder = null === $walletToken ? null : $this->tokens->open($walletToken);
+        $holder = $this->holder($walletToken);
 
         return null === $holder ? ['personOnFile' => false, 'policies' => [], 'attempts' => []] : $this->ledger->wallet($holder);
     }
@@ -40,9 +40,14 @@ final readonly class Wallet
      */
     public function erasePerson(?string $walletToken): void
     {
-        $holder = null === $walletToken ? null : $this->tokens->open($walletToken);
+        $holder = $this->holder($walletToken);
         if (null !== $holder) {
             $this->ledger->erasePerson($holder);
         }
+    }
+
+    private function holder(?string $walletToken): ?string
+    {
+        return null === $walletToken ? null : $this->tokens->open($walletToken);
     }
 }

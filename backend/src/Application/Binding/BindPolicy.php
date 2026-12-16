@@ -21,6 +21,7 @@ use App\Domain\Pricing\PricingKernel;
 use App\Domain\Pricing\ProductLine;
 use App\Domain\Shared\CanonicalJson;
 use App\Domain\Shared\ClockPort;
+use App\Domain\Shared\Uuid;
 
 /**
  * Accepts a request to take out the quoted contract. Everything happens in
@@ -29,8 +30,6 @@ use App\Domain\Shared\ClockPort;
  */
 final readonly class BindPolicy
 {
-    private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D';
-
     public function __construct(
         private BindingLedger $ledger,
         private TariffCatalogue $catalogue,
@@ -49,7 +48,7 @@ final readonly class BindPolicy
     public function __invoke(string $idempotencyKey, array $body, ?string $walletToken): BindingReceipt
     {
         $idempotencyKey = strtolower($idempotencyKey);
-        if (1 !== preg_match(self::UUID, $idempotencyKey)) {
+        if (1 !== preg_match(Uuid::PATTERN, $idempotencyKey)) {
             throw Failure::invalid('INVALID_IDEMPOTENCY_KEY', 'The Idempotency-Key header must be a UUID.');
         }
         $returningHolder = null === $walletToken ? null : $this->wallets->open($walletToken);

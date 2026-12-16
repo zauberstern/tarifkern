@@ -6,9 +6,10 @@ namespace App\Application\QuoteSearch;
 
 final readonly class StartedSearch
 {
-    public function __construct(public string $searchId, public string $topic, public bool $complete,
-        /** @var array<string, bool|int|string> the risk as it was understood, bucketed */
-        public array $risk = [])
+    /**
+     * @param array<string, bool|int|string> $risk the risk as it was understood, rounded to the grid
+     */
+    public function __construct(public string $searchId, public string $topic, public bool $complete, public array $risk)
     {
     }
 }

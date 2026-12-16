@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Binding;
 
+use App\Domain\Shared\Uuid;
+
 /**
  * Proof that a browser holds a given policyholder's wallet: the id and a
  * MAC over it. It names no person; it is the only thing that links two
@@ -14,7 +16,6 @@ namespace App\Domain\Binding;
 final readonly class WalletToken
 {
     private const string PURPOSE = 'wallet';
-    private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D';
 
     public function __construct(private SigningKeys $keys)
     {
@@ -22,7 +23,7 @@ final readonly class WalletToken
 
     public function issue(string $policyholderId): string
     {
-        if (1 !== preg_match(self::UUID, $policyholderId)) {
+        if (1 !== preg_match(Uuid::PATTERN, $policyholderId)) {
             throw new \InvalidArgumentException('A wallet belongs to a policyholder id.');
         }
         $keyId = $this->keys->currentId();
@@ -36,7 +37,7 @@ final readonly class WalletToken
     public function open(string $token): ?string
     {
         $parts = explode('.', $token);
-        if (3 !== \count($parts) || 1 !== preg_match(self::UUID, $parts[0])) {
+        if (3 !== \count($parts) || 1 !== preg_match(Uuid::PATTERN, $parts[0])) {
             return null;
         }
         $expected = $this->keys->mac($parts[1], self::PURPOSE, $parts[0]);
