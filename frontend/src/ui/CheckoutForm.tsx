@@ -82,6 +82,10 @@ export function CheckoutForm({
 
   return (
     <form onSubmit={submit} noValidate className="space-y-2">
+      <p role="note" className="mb-4 rounded-md border border-line bg-card px-3 py-2 text-sm">
+        Dies ist eine Demonstration mit erfundenen Versicherern: Es kommt kein Vertrag zustande. Bitte geben Sie keine
+        echten Daten ein.
+      </p>
       <div className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
         {fields.map((f) => input(f.name, f.label, f.type, f.autoComplete))}
         {plzFixed ? (

@@ -66,6 +66,9 @@ test("from four answers to a contract and a verifiable receipt", async ({ page }
   await expect(page.getByTestId("price-gross")).toHaveText(listPrice);
   await page.getByRole("button", { name: /abschließen/ }).click();
   await expect(page.getByText("Bitte Vornamen angeben.")).toBeVisible();
+  // Where personal data is typed, the page says plainly that nothing real happens here.
+  await expect(page.getByRole("note")).toContainText("Demonstration mit erfundenen Versicherern");
+  await expect(page.getByRole("note")).toContainText("keine echten Daten");
   await page.getByLabel("Vorname").fill("Erika");
   await page.getByLabel("Nachname").fill("Mustermann");
   await page.getByLabel("Geburtsdatum").fill("1990-04-12");
