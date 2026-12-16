@@ -1,7 +1,7 @@
 # TARIFKERN — Architecture & Engineering Specification
 
 **Designation:** `TARIFKERN-NG-2026` — German P&C tariff comparison, progressive quote streaming and verifiable advisory record
-**Revision:** 4 (2026-12-13; amendments in ADRs 0007–0011). Revision 2 was reviewed against primary sources; the review record is in `docs/history/`, the decisions in `docs/adr/`.
+**Revision:** 4 (2026-12-13; amendments in ADRs 0007–0011). Revision 2 was reviewed against primary sources; the decisions are in `docs/adr/`.
 **Pinned baseline:** PHP `8.5.13`, Symfony `7.4 LTS`, FrankenPHP `1.14.1` (bundled Mercure `1.1.7`), PostgreSQL `18` + pgvector `0.8.7`, Valkey `8.1.13`, Rust stable (`wasm32-unknown-unknown` + native), React `19`, Vite `8`, Tailwind `4`
 **Scope:** German *Sachversicherung* triad — *Hausrat*, *Wohngebäude*, *Privathaftpflicht*
 
