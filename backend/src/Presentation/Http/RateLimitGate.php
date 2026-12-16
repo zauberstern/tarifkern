@@ -17,8 +17,10 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
  * clause verdicts) loosest. Reads are free. Behind the TLS edge the client
  * address is the forwarded one (framework.trusted_proxies).
  *
- * RATE_LIMIT_EXEMPT lists address ranges that are never limited: the local
- * development, test and load-test networks. The server never sets it.
+ * RATE_LIMIT_EXEMPT lists address ranges that are never limited: everything
+ * on the dev stack and on local runs of the production stack (e2e, k6),
+ * where Docker Desktop can show host traffic from any address. The server
+ * never sets it.
  */
 final readonly class RateLimitGate
 {

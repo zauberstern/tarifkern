@@ -1,0 +1,56 @@
+# The TLS edge in front of the app (compose.prod.yaml, service `edge`). It terminates
+# HTTPS for PUBLIC_HOST (Let's Encrypt for a public name, Caddy's internal CA for
+# localhost), redirects HTTP, adds HSTS and compression, and proxies to app:80. The app
+# reads the client address and scheme from X-Forwarded-For/-Proto (TRUSTED_PROXIES);
+# Caddy replaces whatever a client sends in those headers.
+
+{$PUBLIC_HOST} {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# Quote and wallet streams (Mercure, inside the app's FrankenPHP): every event goes
+	# out as it arrives, and no timeout ends a long subscription. Not compressed here.
+	@mercure path /.well-known/mercure /.well-known/mercure/*
+	handle @mercure {
+		reverse_proxy app:80 {
+			flush_interval -1
+			transport http {
+				read_timeout 0
+				write_timeout 0
+			}
+		}
+	}
+
+	handle {
+		# The app compresses text itself; this catches what it leaves as is: the house
+		# model (GLB, about 10:1), the sky (HDR), plz.bin. Images are compressed already.
+		encode {
+			zstd
+			gzip
+			match {
+				header Content-Type text/*
+				header Content-Type application/json*
+				header Content-Type application/javascript*
+				header Content-Type application/wasm*
+				header Content-Type image/svg+xml*
+				header Content-Type model/gltf-binary*
+				header Content-Type image/vnd.radiance*
+				header Content-Type application/octet-stream*
+			}
+		}
+
+		# Vite names everything under /assets/ by content hash: cache for good. The house
+		# files keep their names across releases, so they are cached for a day and then
+		# revalidated (ETag); the page itself is always revalidated.
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		@house path /house/*
+		header @house Cache-Control "public, max-age=86400"
+		@page not path /assets/* /house/* /api/* /.well-known/*
+		header @page Cache-Control "no-cache"
+
+		reverse_proxy app:80
+	}
+}

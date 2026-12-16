@@ -3,6 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 /** Specs that must not run beside the screens: HTTP-only ones and those that flip shared switches. */
 const API_SPECS = /\.(api|serial)\.spec\.ts$/;
 
+const isLocalTls = /^https:\/\/localhost(:\d+)?\/?$/.test(process.env.E2E_BASE_URL ?? "");
+
 /** Runs against the Compose stack, which serves the built frontend on :8080. */
 export default defineConfig({
   testDir: "e2e",
@@ -12,7 +14,8 @@ export default defineConfig({
   // The whole Compose stack shares one laptop with four browsers; 5 s is too tight under that load.
   expect: { timeout: 10_000 },
   reporter: [["list"]],
-  use: { baseURL: process.env.E2E_BASE_URL ?? "http://localhost:8080" },
+  // `make prod-e2e` runs against https://localhost, whose certificate comes from the edge's local CA.
+  use: { baseURL: process.env.E2E_BASE_URL ?? "http://localhost:8080", ignoreHTTPSErrors: isLocalTls },
   projects: [
     {
       name: "phone-390",

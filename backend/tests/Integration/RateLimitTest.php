@@ -14,18 +14,47 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Needs Valkey. Every changing API call is limited per client address; reads
  * are not. Each test uses addresses from the documentation ranges no one
- * else uses, so earlier runs leave nothing behind that counts. Behind the
- * TLS edge (TRUSTED_PROXIES, 192.0.2.10 in compose.yaml) the forwarded client
- * is the one counted, and the forwarded scheme decides cookie security.
+ * else uses, so earlier runs leave nothing behind that counts. The kernel
+ * runs as on the server: behind a TLS edge (TRUSTED_PROXIES, played from
+ * TEST-NET-1), where the forwarded client is the one counted and the
+ * forwarded scheme decides cookie security, and with only 127.0.0.1 exempt
+ * (the dev stack exempts everyone).
  */
 #[Group('integration')]
 final class RateLimitTest extends KernelTestCase
 {
     private const string EDGE = '192.0.2.10';
+    private const array SERVER_LIKE = ['TRUSTED_PROXIES' => self::EDGE, 'RATE_LIMIT_EXEMPT' => '127.0.0.1'];
+
+    /** @var array<string, array{mixed, mixed}> */
+    private array $saved = [];
 
     protected function setUp(): void
     {
+        foreach (self::SERVER_LIKE as $name => $value) {
+            $this->saved[$name] = [$_ENV[$name] ?? null, $_SERVER[$name] ?? null];
+            $_ENV[$name] = $_SERVER[$name] = $value;
+        }
         self::bootKernel();
+    }
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+        foreach ($this->saved as $name => [$env, $server]) {
+            if (null === $env) {
+                unset($_ENV[$name]);
+            } else {
+                $_ENV[$name] = $env;
+            }
+            if (null === $server) {
+                unset($_SERVER[$name]);
+            } else {
+                $_SERVER[$name] = $server;
+            }
+        }
+        // Request keeps trusted proxies in static state; leave none behind for other tests.
+        Request::setTrustedProxies([], Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
     }
 
     public function testThe31stSearchWithinAMinuteFromOneAddressIsRefusedAsAProblemWithRetryAfter(): void
@@ -82,7 +111,7 @@ final class RateLimitTest extends KernelTestCase
 
     public function testExemptAddressesAreNotLimited(): void
     {
-        // 127.0.0.1 is exempt in the test and dev environments (RATE_LIMIT_EXEMPT); never on the server.
+        // Exempt here by RATE_LIMIT_EXEMPT, as the dev stack and local runs exempt their clients.
         for ($i = 1; $i <= 35; ++$i) {
             self::assertSame(422, $this->invalidSearch('127.0.0.1')->getStatusCode());
         }

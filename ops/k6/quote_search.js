@@ -2,22 +2,25 @@
 // takes the singleflight lock, queues the fan-out and answers 202 without waiting for any
 // carrier (DESIGN.md, capacity model). What a browser then waits for is measured on the
 // Mercure stream by ops/load/stream_timing.mjs; k6 has no EventSource.
-//   RATE=250 DURATION=30s BASE=http://host.docker.internal:8090 k6 run quote_search.js
+//   RATE=250 DURATION=30s BASE=https://localhost k6 run quote_search.js
 // Every search is a household no one asked for before (random area and sum), so none is
 // answered from the result cache. Above the consumers' capacity the queue grows: run this
 // last, and wait for the queue to drain before measuring anything else.
 import http from "k6/http";
 import { Counter, Trend } from "k6/metrics";
 
-const BASE = __ENV.BASE || "http://host.docker.internal:8090";
-// k6 runs in Docker, but the hub cookie is issued for the public host: send that name.
-const HOST = { Host: __ENV.PUBLIC_HOST || "localhost:8090" };
+// run.sh starts k6 in the edge container's network, so localhost is the edge.
+const BASE = __ENV.BASE || "https://localhost";
+// The edge serves and the hub cookie is issued for the public host: send that name.
+// The local edge's certificate comes from its own CA, hence no TLS check.
+const HOST = { Host: __ENV.PUBLIC_HOST || "localhost" };
 const RATE = Number(__ENV.RATE || 50);
 
 const accept = new Trend("search_accept_ms", true);
 const refused = new Counter("searches_refused");
 
 export const options = {
+  insecureSkipTLSVerify: true,
   summaryTrendStats: ["med", "p(95)", "p(99)", "max", "count"],
   scenarios: {
     searches: {

@@ -89,7 +89,7 @@ Reproduce: `make prod-up`, then `ops/k6/run.sh` (k6 1.4.2 runs in Docker; the st
 
 ## Production
 
-`make prod-secrets` writes random secrets to `.env.prod` (gitignored); `make prod-up` builds and starts the stack on :8090; `make prod-e2e` runs the browser suite against it. The image has no dev dependencies, pcov, FFI or Composer. It runs as an unprivileged user with a read-only root filesystem and takes every secret from the environment, so a missing secret stops it instead of falling back to a default. Behind TLS, set `MERCURE_COOKIE_NAME=__Secure-mercure_access_token` and add HSTS at the proxy.
+`make prod-secrets` writes random secrets to `.env.prod` (gitignored); `make prod-up` builds and starts the stack behind a Caddy TLS edge at https://localhost (Caddy's local CA; ports 80 and 443) and seeds it; `make prod-smoke` runs the live check; `make prod-e2e` runs the browser suite against it. The image has no dev dependencies, pcov, FFI or Composer. It runs as an unprivileged user with a read-only root filesystem and takes every secret from the environment, so a missing secret stops it instead of falling back to a default. On a server, `ops/server-setup.sh` prepares the machine and generates the secrets there, and `ops/deploy.sh <image>` deploys, seeds when the seed files changed, smoke-tests over HTTPS and rolls back to the previous image on any failure.
 
 A CI workflow is in `.github/workflows/verify.yml`. It runs once the repository has a GitHub remote.
 

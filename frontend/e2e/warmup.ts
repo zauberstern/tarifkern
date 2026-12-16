@@ -9,7 +9,9 @@ import { request } from "@playwright/test";
  * over from an interrupted run.
  */
 export default async function warmUp(): Promise<void> {
-  const api = await request.newContext({ baseURL: process.env.E2E_BASE_URL ?? "http://localhost:8080" });
+  const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:8080";
+  // The production stack on localhost: the edge's certificate comes from its local CA.
+  const api = await request.newContext({ baseURL, ignoreHTTPSErrors: baseURL.startsWith("https://localhost") });
   const risk = {
     line: "hausrat",
     plz: "60311",

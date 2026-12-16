@@ -2,10 +2,10 @@
 // subscribed to its Mercure topic exactly as the frontend does (EventSource on the hub,
 // plus one catch-up read of the event log once the stream is open). Times are taken when
 // the event arrives on the stream, so they include the hub and are not limited by polling.
-//   node ops/load/stream_timing.mjs RATE=20 DURATION=30 BASE=http://localhost:8090
+//   node ops/load/stream_timing.mjs RATE=20 DURATION=30 BASE=https://localhost
 // k6 has no EventSource; it measures the plain request/response paths (ops/k6).
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.split("=")));
-const BASE = args.BASE ?? "http://localhost:8090";
+const BASE = args.BASE ?? "https://localhost";
 const RATE = Number(args.RATE ?? 10);
 const DURATION_S = Number(args.DURATION ?? 30);
 const GIVE_UP_MS = 4_000;

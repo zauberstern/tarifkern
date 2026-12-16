@@ -56,6 +56,7 @@ services:
     App\Infrastructure\Valkey\ValkeyConnection:
         arguments:
             $host: '%env(VALKEY_HOST)%'
+            $password: '%env(VALKEY_PASSWORD)%'
 
     App\Presentation\Http\RateLimitGate:
         arguments:

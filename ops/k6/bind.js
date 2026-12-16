@@ -1,20 +1,23 @@
 // Bind acceptance under a constant arrival rate: the synchronous part of taking out a
 // contract (token check, ledger insert, outbox entry). The carrier call happens later
 // in the outbox workers and is not timed here.
-//   RATE=15 DURATION=30s BASE=http://host.docker.internal:8090 k6 run bind.js
+//   RATE=15 DURATION=30s BASE=https://localhost k6 run bind.js
 // Each bind is a new person (no wallet cookie), so the § 78 guard never refuses one.
 import http from "k6/http";
 import { sleep } from "k6";
 import { Trend, Counter } from "k6/metrics";
 
-const BASE = __ENV.BASE || "http://host.docker.internal:8090";
-// k6 runs in Docker, but the hub cookie is issued for the public host: send that name.
-const HOST = { Host: __ENV.PUBLIC_HOST || "localhost:8090" };
+// run.sh starts k6 in the edge container's network, so localhost is the edge.
+const BASE = __ENV.BASE || "https://localhost";
+// The edge serves and the hub cookie is issued for the public host: send that name.
+// The local edge's certificate comes from its own CA, hence no TLS check.
+const HOST = { Host: __ENV.PUBLIC_HOST || "localhost" };
 const RATE = Number(__ENV.RATE || 15);
 const accept = new Trend("bind_accept_ms", true);
 const refused = new Counter("binds_refused");
 
 export const options = {
+  insecureSkipTLSVerify: true,
   summaryTrendStats: ["med", "p(95)", "p(99)", "max", "count"],
   scenarios: {
     binds: {

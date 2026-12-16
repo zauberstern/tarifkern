@@ -13,6 +13,7 @@ x-backend: &backend
     DATABASE_USER: tarifkern
     DATABASE_PASSWORD: dev-only-password
     VALKEY_HOST: valkey
+    VALKEY_PASSWORD: ""
     MESSENGER_TRANSPORT_DSN: redis://valkey:6379/tarifkern-messages
     MERCURE_URL: http://app/.well-known/mercure
     MERCURE_PUBLIC_URL: http://localhost:8080/.well-known/mercure
@@ -21,10 +22,8 @@ x-backend: &backend
     MERCURE_JWT_SECRET: dev-only-mercure-secret-0123456789abcdef0123456789abcdef
     CARRIERS_URL: http://carriers
     APP_CHAOS: ${APP_CHAOS:-1}
-    # The e2e suite and local tinkering are never rate-limited; the server sets no exemption.
-    RATE_LIMIT_EXEMPT: 127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1,fc00::/7
-    # No edge in front here. RateLimitTest plays one from TEST-NET-1, an address nothing real has.
-    TRUSTED_PROXIES: 192.0.2.10
+    # Development and the e2e suite are never rate-limited (RateLimitTest sets its own exemption).
+    RATE_LIMIT_EXEMPT: 0.0.0.0/0,::/0
     QUOTE_TOKEN_KEYS: k1:dev-only-quote-token-secret-0123456789abcdef
     RISK_LOCATION_SALT: dev-only-risk-location-salt-0123456789
   volumes:

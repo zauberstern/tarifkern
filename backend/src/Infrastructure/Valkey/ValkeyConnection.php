@@ -12,7 +12,10 @@ final class ValkeyConnection implements ResetInterface
 
     private ?\Redis $client = null;
 
-    public function __construct(private readonly string $host)
+    /**
+     * @param string $password empty when Valkey asks for none (development)
+     */
+    public function __construct(private readonly string $host, #[\SensitiveParameter] private readonly string $password = '')
     {
     }
 
@@ -24,6 +27,9 @@ final class ValkeyConnection implements ResetInterface
         if (null === $this->client) {
             $client = new \Redis();
             $client->connect($this->host, self::PORT, 1.0);
+            if ('' !== $this->password) {
+                $client->auth($this->password);
+            }
             $this->client = $client;
         }
 

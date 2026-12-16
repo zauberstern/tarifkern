@@ -4,7 +4,7 @@ APP := $(DC) exec -T app
 FE  := cd frontend &&
 RK  := cd rust-kernel &&
 
-.PHONY: prod-secrets prod-build prod-up prod-e2e prod-down bootstrap up down arch static test-fast test mutation gates audit invariants wasm e2e verify data seed db-reset spike-ffi
+.PHONY: prod-secrets prod-build prod-up prod-smoke prod-e2e prod-down bootstrap up down arch static test-fast test mutation gates audit invariants wasm e2e verify data seed db-reset spike-ffi
 
 bootstrap:            ## one-time setup: deps, plugins, WASM, frontend build
 	scripts/bootstrap.sh
@@ -82,7 +82,9 @@ db-reset:             ## drop the database volume, recreate the schema, reload s
 spike-ffi: up         ## non-gating: does FFI preload work under worker mode? (ADR 0002)
 	scripts/spike_ffi.sh
 
-PROD := docker compose -f compose.prod.yaml --env-file .env.prod
+# .deployed (written by ops/deploy.sh) names the image that is serving, if a deploy ran here.
+PROD := docker compose -f compose.prod.yaml --env-file .env.prod $(if $(wildcard .deployed),--env-file .deployed)
+PUBLIC_HOST ?= localhost
 
 prod-secrets:         ## write random local secrets to .env.prod (never committed)
 	@test ! -f .env.prod || { echo ".env.prod exists already; keep it or move it away first"; exit 1; }
@@ -92,19 +94,28 @@ prod-secrets:         ## write random local secrets to .env.prod (never committe
 	  echo "MERCURE_JWT_SECRET=$$(openssl rand -hex 32)"; \
 	  echo "QUOTE_TOKEN_KEYS=k1:$$(openssl rand -hex 32)"; \
 	  echo "RISK_LOCATION_SALT=$$(openssl rand -hex 32)"; \
-	  echo "PUBLIC_ORIGIN=http://localhost:8090"; echo "PORT=8090"; echo "APP_CHAOS=$${APP_CHAOS:-0}"; \
+	  echo "VALKEY_PASSWORD=$$(openssl rand -hex 32)"; \
+	  echo "PUBLIC_HOST=$(PUBLIC_HOST)"; \
+	  echo "MERCURE_COOKIE_NAME=__Secure-mercure_access_token"; \
+	  echo "APP_CHAOS=$${APP_CHAOS:-0}"; \
+	  echo "# A local run: the browser suite and k6 must not be throttled. Docker Desktop may show host"; \
+	  echo "# traffic from any address, so nothing is limited here. Never set on a server."; \
+	  echo "RATE_LIMIT_EXEMPT=0.0.0.0/0,::/0"; \
 	} > .env.prod; echo "wrote .env.prod"
 
 prod-build: wasm      ## build the frontend and the production image
 	$(FE) pnpm build
 	docker build -f infra/docker/prod.Dockerfile -t tarifkern-backend:prod .
 
-prod-up: prod-build   ## start the production-shaped stack on :8090 and seed it
+prod-up: prod-build   ## start the production stack behind the TLS edge (https://$PUBLIC_HOST) and seed it
 	$(PROD) up -d --wait
-	$(MAKE) seed DC="$(PROD)"
+	ops/seed.sh
+
+prod-smoke:           ## the live check a deploy must pass
+	ops/smoke.sh https://$(PUBLIC_HOST)
 
 prod-e2e:             ## the browser suite against the production stack (needs APP_CHAOS=1 in .env.prod)
-	$(FE) E2E_BASE_URL=http://localhost:8090 pnpm exec playwright test
+	$(FE) E2E_BASE_URL=https://$(PUBLIC_HOST) pnpm exec playwright test
 
 prod-down:            ## stop the production stack and drop its data volume
 	$(PROD) down -v

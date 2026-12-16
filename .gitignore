@@ -13,5 +13,7 @@ __pycache__/
 .claude/settings.local.json
 .env.local
 .env.prod
+# ops/deploy.sh: the image ref that is serving
+.deployed
 backend/.deptrac.cache
 frontend/tsconfig.tsbuildinfo

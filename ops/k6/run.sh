@@ -4,8 +4,11 @@
 # leave a queue behind, so the stream timing runs first and the overload step last.
 set -eu
 cd "$(dirname "$0")"
-BASE=${BASE:-http://localhost:8090}
-K6="docker run --rm -i -v $PWD:/scripts:ro grafana/k6:${K6_VERSION:-1.4.2}"
+BASE=${BASE:-https://localhost}
+# The local edge's certificate comes from its own CA.
+case "$BASE" in https://localhost*) export NODE_TLS_REJECT_UNAUTHORIZED=0 ;; esac
+# k6 joins the TLS edge's network namespace: https://localhost is the edge, as for a browser.
+K6="docker run --rm -i --network container:tarifkern-prod-edge-1 -v $PWD:/scripts:ro grafana/k6:${K6_VERSION:-1.4.2}"
 DURATION=${DURATION:-30}
 
 for rate in ${STREAM_RATES:-5 10 20 30 40}; do
