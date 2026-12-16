@@ -14,3 +14,4 @@ __pycache__/
 .env.local
 .env.prod
 backend/.deptrac.cache
+frontend/tsconfig.tsbuildinfo

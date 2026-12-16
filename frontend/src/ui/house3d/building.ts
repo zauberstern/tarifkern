@@ -71,7 +71,7 @@ type Surface = {
   wall: string;
   ceiling: string;
   floorTex: TextureName;
-  WALLex: TextureName;
+  wallTex: TextureName;
   ceilingTex: TextureName;
 };
 const SURFACES: Readonly<Record<string, Surface>> = {
@@ -84,8 +84,8 @@ const SURFACES: Readonly<Record<string, Surface>> = {
   cafe: { floor: "#b9b2a6", wall: "#efe2cf", ceiling: "#f6f1e7", ...dressed("cobbles", "plaster") },
 };
 
-function dressed(floorTex: TextureName, WALLex: TextureName, ceilingTex: TextureName = "plaster") {
-  return { floorTex, WALLex, ceilingTex };
+function dressed(floorTex: TextureName, wallTex: TextureName, ceilingTex: TextureName = "plaster") {
+  return { floorTex, wallTex, ceilingTex };
 }
 
 /** The kitchen's tiled splashback: from the worktop up, around the window. */
@@ -180,7 +180,7 @@ function lining(room: SceneRoom, surface: Surface, own: RoomRig["own"], ink: Mat
   const [x1, y1] = [room.max[0], room.max[1]];
   const t = 0.02;
   const floor = own(standard(surface.floor, 0.75, 0, surface.floorTex));
-  const wall = own(standard(surface.wall, 0.92, 0, surface.WALLex));
+  const wall = own(standard(surface.wall, 0.92, 0, surface.wallTex));
   const ceiling = own(standard(surface.ceiling, 0.95, 0, surface.ceilingTex));
   const parts = [box([x0, y0, z0], [x1, y0 + t, frontOf(room)], cut(floor, ink), false)];
   // The café stands in the open; under the roof the slopes and the gable are the walls,

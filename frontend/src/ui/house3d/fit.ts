@@ -7,7 +7,7 @@ export type Vec3 = readonly [number, number, number];
  * view's target (metres), so the lower look keeps the house where it sat in the frame.
  * `near`/`far`: the camera's clip planes; far reaches past the ground's end and the towers
  * beyond the far bank. `tilt`: how far a mouse drag may turn the view, yaw either way, pitch
- * down and up; down stops just above level, where it stopped before.
+ * down and up; down stops just above level.
  */
 export const VIEW = {
   fovDeg: 30,
