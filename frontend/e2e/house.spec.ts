@@ -558,6 +558,10 @@ test("on a phone, a swipe on the house scrolls the page and a tap opens a room",
   await compare(page);
   const scene = page.getByTestId("house-scene");
   await expect(scene).toHaveAttribute("data-ready", "true");
+  // Swipe only once the street is drawn and the scene rests: without a GPU, drawing it
+  // keeps the main thread so busy that the browser drops the gesture.
+  await expect(scene).toHaveAttribute("data-street", "true");
+  await framesAtRest(page);
   await scene.scrollIntoViewIfNeeded();
   const box = await scene.boundingBox();
   if (box === null) {
