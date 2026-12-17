@@ -139,7 +139,7 @@ describe("The skyline", () => {
     expect(wrong.slice(0, 5)).toEqual([]);
   });
 
-  it("shows the Commerzbank Tower as itself: sky gardens up the shaft, the yellow logo on the crown, the mast", () => {
+  it("shows the Commerzbank Tower as itself: sky gardens up the shaft, the yellow band on the crown, the mast", () => {
     const tower = (group.getObjectByName("tower-commerzbank") as Object3D).userData.box as Box3;
     const heights = (name: string): number[] => {
       const mesh = group.getObjectByName(`skyline-${name}`) as Mesh | undefined;
@@ -156,8 +156,8 @@ describe("The skyline", () => {
     };
     // At least four gardens, each its own band (a bottom and a top edge per garden).
     expect(heights("garden").length).toBeGreaterThanOrEqual(8);
-    // The logo sits on the crown, above every garden.
-    expect(Math.min(...heights("logo"))).toBeGreaterThan(Math.max(...heights("garden")));
+    // The band sits on the crown, above every garden.
+    expect(Math.min(...heights("crown"))).toBeGreaterThan(Math.max(...heights("garden")));
     // The antenna reaches its real 300 m above the base.
     expect(tower.max.y - tower.min.y).toBeGreaterThan(295);
   });
