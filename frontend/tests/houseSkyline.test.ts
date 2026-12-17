@@ -139,6 +139,29 @@ describe("The skyline", () => {
     expect(wrong.slice(0, 5)).toEqual([]);
   });
 
+  it("shows the Commerzbank Tower as itself: sky gardens up the shaft, the yellow logo on the crown, the mast", () => {
+    const tower = (group.getObjectByName("tower-commerzbank") as Object3D).userData.box as Box3;
+    const heights = (name: string): number[] => {
+      const mesh = group.getObjectByName(`skyline-${name}`) as Mesh | undefined;
+      expect(mesh, name).toBeDefined();
+      const position = (mesh as Mesh).geometry.getAttribute("position");
+      const v = new Vector3();
+      const ys: number[] = [];
+      for (let i = 0; i < position.count; i++) {
+        v.fromBufferAttribute(position, i);
+        expect(tower.containsPoint(v), name).toBe(true);
+        ys.push(Math.round(v.y));
+      }
+      return [...new Set(ys)].sort((a, b) => a - b);
+    };
+    // At least four gardens, each its own band (a bottom and a top edge per garden).
+    expect(heights("garden").length).toBeGreaterThanOrEqual(8);
+    // The logo sits on the crown, above every garden.
+    expect(Math.min(...heights("logo"))).toBeGreaterThan(Math.max(...heights("garden")));
+    // The antenna reaches its real 300 m above the base.
+    expect(tower.max.y - tower.min.y).toBeGreaterThan(295);
+  });
+
   it("draws the whole skyline in at most 8 draw calls", () => {
     const calls = meshesOf(group).reduce((n, m) => n + Math.max(1, m.geometry.groups.length), 0);
     expect(calls).toBeGreaterThan(0);

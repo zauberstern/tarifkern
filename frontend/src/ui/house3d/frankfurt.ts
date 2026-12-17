@@ -291,7 +291,9 @@ type Palette = ReturnType<typeof palette>;
 function streetSign(layout: SceneLayout): Group {
   const { map, aspect } = plate(STREET_NAME, WHITE, FRANKFURT_BLUE);
   const face = drawn("sign-face", map, 0.5);
-  const height = 0.16;
+  // Twice the real 16 cm plate, so the name reads at street-view distance; any taller and it
+  // would crowd the Küche's note standing above it at rest.
+  const height = 0.33;
   const width = height * aspect;
   // On the corner nearest the house, mounted on the sandstone storey band (2.80–2.98 m, its face
   // 0.09 m out), above the ground floor's lintels: low enough that the Küche's note, standing in

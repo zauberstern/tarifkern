@@ -1,7 +1,7 @@
 /**
  * Frankfurt across the Main, as seen from Schweizer Straße at dusk, in its real order from west
  * to east: the Europaturm thin at the left edge, the Messeturm, the banking towers (Westendturm,
- * Opernturm, Main Tower, Commerzbank Tower), the Kaiserdom's spire lower and nearer, the ECB's
+ * Opernturm, Main Tower, the Commerzbank Tower with its sky gardens and yellow crown), the Kaiserdom's spire lower and nearer, the ECB's
  * twin slabs far to the east, and a low city between them. Real heights at real-ish distances
  * (1–2.7 km); the camera's field of view does the rest. The banking towers stand just right of
  * the house's ridge: the one stretch of sky that is open at rest on a desktop, a tall frame and a
@@ -43,6 +43,8 @@ export const TOWER_WINDOW_GLOW = 0.55;
 const WARNING_GLOW = 1.2;
 /** The cathedral's floodlit sandstone, faint. */
 const DOM_GLOW = 0.1;
+const GARDEN_GLOW = 0.16;
+const LOGO_GLOW = 0.9;
 /** The towers' light on the river: additive, warm, in broken dashes. */
 const REFLECTION_OPACITY = 0.6;
 /**
@@ -68,7 +70,7 @@ const TILE = 64;
 const CELL = 4;
 
 type Plan = readonly (readonly [number, number])[];
-type Kind = "facade" | "dark" | "warning" | "dom" | "reflection";
+type Kind = "facade" | "dark" | "warning" | "dom" | "garden" | "logo" | "reflection";
 
 /** A small, repeatable random in 0..1: the same skyline on every build. */
 function seeded(seed: number): () => number {
@@ -342,18 +344,32 @@ const TOWERS: readonly Tower[] = [
   },
   {
     id: "commerzbank",
-    bearing: 14.6,
+    bearing: 15.6,
     distance: 1850,
     build: (c, x, z) => {
-      // A triangular shaft with rounded corners, a stepped crown, and the mast.
+      // The rounded triangle in plan. Offices rise in blocks of eight storeys, each followed by
+      // a four-storey sky garden whose planted glass glows dim green at night: the stacked
+      // bands that make the tower recognisable from across the river. The crown carries the
+      // yellow logo; the antenna reaches 300 m.
       const t = 0.4;
-      c.walls("facade", roundedTriangle(x, z, 60, 10, t), BASE, 215, [0.2, 0.2]);
-      c.cap("dark", roundedTriangle(x, z, 60, 10, t), 215);
-      c.block("facade", roundedTriangle(x, z, 50, 9, t), 215, 228, [0.55, 0.7]);
+      const plan = roundedTriangle(x, z, 60, 10, t);
+      const garden = roundedTriangle(x, z, 57, 9.5, t);
+      const [offices, gardens, crown] = [8 * STOREY, 4 * STOREY, 215];
+      let y = BASE;
+      while (y + offices + gardens <= crown) {
+        c.walls("facade", plan, y, y + offices, [0.2, 0.2]);
+        c.walls("garden", garden, y + offices, y + offices + gardens, [0, 0]);
+        y += offices + gardens;
+      }
+      c.walls("facade", plan, y, crown, [0.2, 0.2]);
+      c.cap("dark", plan, crown);
+      c.block("dark", roundedTriangle(x, z, 50, 9, t), crown, 228, [0, 0]);
+      c.walls("logo", roundedTriangle(x, z, 50.5, 9, t), 216, 227, [0, 0]);
       c.block("dark", roundedTriangle(x, z, 40, 8, t), 228, 238, [0, 0]);
-      c.block("dark", roundedTriangle(x, z, 28, 6, t), 238, 244, [0, 0]);
-      c.block("dark", circle(x, z, 1.5, 6), 244, 259, [0, 0]);
-      c.light(x, 259, z);
+      c.block("dark", roundedTriangle(x, z, 28, 6, t), 238, 259, [0, 0]);
+      c.block("dark", circle(x, z, 1.2, 6), 259, 300, [0, 0]);
+      c.light(x, 300, z);
+      c.light(x, 272, z, 2);
     },
   },
   {
@@ -552,6 +568,20 @@ function materials(random: () => number): Record<Kind, Material> {
     emissiveIntensity: DOM_GLOW,
   });
   dom.name = "tower-dom";
+  // The Commerzbank Tower's sky gardens and its logo: flat glows, no window grid.
+  const garden = new MeshStandardMaterial({
+    color: new Color("#0d1118"),
+    roughness: 1,
+    emissive: new Color("#7fd49a"),
+    emissiveIntensity: GARDEN_GLOW,
+  });
+  garden.name = "tower-garden";
+  const logo = new MeshStandardMaterial({
+    color: new Color("#000000"),
+    emissive: new Color("#ffc800"),
+    emissiveIntensity: LOGO_GLOW,
+  });
+  logo.name = "tower-logo";
   const reflection = new MeshBasicMaterial({
     color: new Color(REFLECTION_COLOR).multiplyScalar(REFLECTION_STRENGTH),
     map: streakMap(random),
@@ -561,7 +591,7 @@ function materials(random: () => number): Record<Kind, Material> {
     depthWrite: false,
   });
   reflection.name = "tower-reflection";
-  return { facade, dark, warning, dom, reflection };
+  return { facade, dark, warning, dom, garden, logo, reflection };
 }
 
 /** A named, empty marker for a tower (`userData.piece`), with the box its geometry fills. */
