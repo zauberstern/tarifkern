@@ -244,7 +244,7 @@ export const EN: Record<string, string> = {
   "Alle Systeme arbeiten.": "All systems working.",
   "Prüfung läuft.": "Check in progress.",
   "{failed} von {total} Prüfungen fehlgeschlagen.": "{failed} of {total} checks failed.",
-  "TarifKern · Gerüst": "TarifKern · Scaffold",
+  "Tarifkern · Systemstatus": "Tarifkern · System status",
   "Diese Seite prüft die Laufzeitumgebung von Ende zu Ende. Tarife und Preise folgen mit dem ersten Funktionsschnitt.":
     "This page checks the runtime environment end to end. Plans and prices follow with the first working slice.",
   "Simulationskern im Browser": "Simulation kernel in the browser",
@@ -527,8 +527,6 @@ export const EN: Record<string, string> = {
   Suchen: "Search",
   "Keine passende Stelle gefunden.": "No matching passage found.",
   "Keine Verbindung zum Server.": "No connection to the server.",
-  "TarifKern · Hausrat, Wohngebäude und Haftpflicht vergleichen":
-    "TarifKern · Compare home contents, buildings and liability insurance",
   Vergleich: "Compare",
   Verträge: "Policies",
   Hauptnavigation: "Main navigation",

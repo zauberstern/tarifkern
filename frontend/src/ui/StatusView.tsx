@@ -38,7 +38,7 @@ export function StatusView({ checks, kernel, checkedAt }: Props) {
 
   return (
     <main className="mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-16">
-      <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">{t("TarifKern · Gerüst")}</p>
+      <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">{t("Tarifkern · Systemstatus")}</p>
       <h1
         data-testid="overall"
         data-state={overall}

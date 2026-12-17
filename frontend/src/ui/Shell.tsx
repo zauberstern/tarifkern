@@ -13,7 +13,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="mx-auto flex min-h-dvh max-w-3xl flex-col px-5 sm:px-8">
       <header className="flex items-baseline justify-between gap-4 border-b border-line py-5">
         <Link to="/" className="font-mono text-sm uppercase tracking-[0.18em] text-ink">
-          TarifKern
+          Tarifkern
         </Link>
         <nav aria-label={t("Hauptnavigation")} className="flex items-baseline gap-5 text-sm">
           {nav.map((item) => (

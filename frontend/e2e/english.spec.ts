@@ -10,7 +10,7 @@ test("the comparison reads in English, the choice is kept, and German comes back
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Know what your policy pays before you need it.");
-  await expect(page).toHaveTitle(/Compare home contents/);
+  await expect(page).toHaveTitle("Tarifkern");
 
   await page.getByLabel("Postcode").fill("60311");
   await page.getByLabel("Living area in m²").fill("60");
