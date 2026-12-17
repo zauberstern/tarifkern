@@ -74,8 +74,12 @@ async function settledWallet(request: APIRequestContext, attempts: number): Prom
   let wallet: Wallet = { personOnFile: false, policies: [], attempts: [] };
   await expect(async () => {
     wallet = (await (await request.get("/api/v1/wallet")).json()) as Wallet;
-    expect(wallet.attempts).toHaveLength(attempts);
-    expect(wallet.attempts.every((a) => a.status === "BOUND" || a.status === "FAILED")).toBe(true);
+    // The wallet goes into the message, so a run that never settles says where it stopped.
+    expect(wallet.attempts, JSON.stringify(wallet.attempts)).toHaveLength(attempts);
+    expect(
+      wallet.attempts.every((a) => a.status === "BOUND" || a.status === "FAILED"),
+      JSON.stringify(wallet.attempts),
+    ).toBe(true);
   }).toPass({ timeout: 10_000, intervals: [100] });
   return wallet;
 }
