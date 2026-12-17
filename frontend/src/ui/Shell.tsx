@@ -42,7 +42,16 @@ export function Shell({ children }: { children: ReactNode }) {
       {/* At least one screen high: the footer starts below the fold, so content that loads later never moves it in view. */}
       <main className="min-h-dvh flex-1 py-8 sm:py-12">{children}</main>
       <footer className="border-t border-line py-5 font-mono text-xs text-muted">
-        {t("Demo mit erfundenen Versicherern · kein Versicherungsvermittler")} ·{" "}
+        {t("Versicherer und Tarife sind erfunden")} · {t("Daten:")}{" "}
+        {SOURCES.map(([short, citation], i) => (
+          <span key={short}>
+            {i === 0 ? "" : ", "}
+            <abbr title={citation} className="cursor-help no-underline">
+              {short}
+            </abbr>
+          </span>
+        ))}{" "}
+        · {t("kein Versicherungsvermittler")} ·{" "}
         <Link to="/status" className="underline underline-offset-4">
           {t("Systemstatus")}
         </Link>
@@ -50,6 +59,17 @@ export function Shell({ children }: { children: ReactNode }) {
     </div>
   );
 }
+
+/** Where the real figures come from: a short name, the full citation on hover. */
+const SOURCES = [
+  ["DWD", t("Deutscher Wetterdienst, Starkregen KOSTRA-DWD-2020 (CC BY 4.0)")],
+  ["BKA", t("Bundeskriminalamt, Polizeiliche Kriminalstatistik 2025, Wohnungseinbruch nach Kreisen")],
+  ["Zensus", t("Statistische Ämter des Bundes und der Länder, Zensus 2022")],
+  ["BaFin", t("BaFin, Beschwerdestatistik 2025")],
+  ["GDV", t("GDV-Musterbedingungen VHB 2022, VGB 2022 und AVB PHV")],
+  ["OpenStreetMap", t("Postleitzahlgebiete © OpenStreetMap-Mitwirkende (ODbL)")],
+  ["GeoNames", t("Postleitzahlen und Kreise: GeoNames (CC BY 4.0)")],
+] as const;
 
 export function PageTitle({ eyebrow, title, lead }: { eyebrow: string; title: string; lead?: string }) {
   return (

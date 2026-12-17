@@ -528,8 +528,18 @@ export const EN: Record<string, string> = {
   Vergleich: "Compare",
   Verträge: "Policies",
   Hauptnavigation: "Main navigation",
-  "Demo mit erfundenen Versicherern · kein Versicherungsvermittler":
-    "Demo with made-up insurers · not an insurance broker",
+  "Versicherer und Tarife sind erfunden": "Insurers and plans are fictional",
+  "Daten:": "Data:",
+  "kein Versicherungsvermittler": "not an insurance broker",
+  "Deutscher Wetterdienst, Starkregen KOSTRA-DWD-2020 (CC BY 4.0)":
+    "Deutscher Wetterdienst, heavy rain KOSTRA-DWD-2020 (CC BY 4.0)",
+  "Bundeskriminalamt, Polizeiliche Kriminalstatistik 2025, Wohnungseinbruch nach Kreisen":
+    "Federal Criminal Police Office (BKA), Polizeiliche Kriminalstatistik 2025, home burglary by district",
+  "Statistische Ämter des Bundes und der Länder, Zensus 2022": "Federal and State Statistical Offices, Zensus 2022",
+  "BaFin, Beschwerdestatistik 2025": "BaFin, complaints statistics 2025",
+  "GDV-Musterbedingungen VHB 2022, VGB 2022 und AVB PHV": "GDV model wordings VHB 2022, VGB 2022 and AVB PHV",
+  "Postleitzahlgebiete © OpenStreetMap-Mitwirkende (ODbL)": "Postcode areas © OpenStreetMap contributors (ODbL)",
+  "Postleitzahlen und Kreise: GeoNames (CC BY 4.0)": "Postcodes and districts: GeoNames (CC BY 4.0)",
   Systemstatus: "System status",
   "Was Ihre Versicherung zahlt, wissen Sie vorher.": "Know what your policy pays before you need it.",
 };

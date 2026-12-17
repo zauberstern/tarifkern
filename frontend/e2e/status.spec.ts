@@ -43,3 +43,22 @@ test("a malformed quote request is rejected with a problem document", async ({ r
   expect(response.headers()["content-type"]).toContain("application/problem+json");
   expect((await response.json()).errorCode).toBe("INVALID_RISK_PROFILE");
 });
+
+test("the footer says the insurers are invented and names where every figure comes from", async ({ page }) => {
+  await page.goto("/");
+  const footer = page.getByRole("contentinfo");
+  await expect(footer).toContainText("Versicherer und Tarife sind erfunden");
+  await expect(footer).toContainText("kein Versicherungsvermittler");
+  // Each source is a short name; the full citation is one hover (or focus) away.
+  for (const [short, full] of [
+    ["DWD", "KOSTRA-DWD-2020"],
+    ["BKA", "Polizeiliche Kriminalstatistik"],
+    ["Zensus", "Zensus 2022"],
+    ["BaFin", "Beschwerdestatistik"],
+    ["GDV", "Musterbedingungen"],
+    ["OpenStreetMap", "OpenStreetMap-Mitwirkende"],
+    ["GeoNames", "CC BY 4.0"],
+  ] as const) {
+    await expect(footer.getByText(short, { exact: true })).toHaveAttribute("title", new RegExp(full));
+  }
+});
