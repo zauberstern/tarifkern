@@ -1,13 +1,14 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { t } from "../i18n";
 import { reportAdvisory } from "../transport/advisory";
+import { ApiProblem } from "../transport/api";
 import { type ChaosState, fetchChaos, setChaos } from "../transport/chaos";
 import type { Quote, RiskPayload } from "../transport/quoteSearch";
 import { ChaosDrawer } from "../ui/ChaosDrawer";
 import { QuoteList, type SortKey } from "../ui/QuoteList";
 import { buttonQuiet, PageTitle } from "../ui/Shell";
-import { CARRIER } from "../ui/text";
+import { CARRIER, problemText } from "../ui/text";
 import { type View, ViewSwitch } from "../ui/ViewSwitch";
 import { toQuoteViews } from "./quoteViews";
 import { describeRisk } from "./riskText";
@@ -17,6 +18,7 @@ import { advisorySession, recallRisk, rememberSelection } from "./session";
 
 /** Its own chunk: the house and, behind it, three.js load only when "Ihr Zuhause" is shown. */
 const HousePage = lazy(() => import("./HousePage"));
+const RERUN_AFTER_MS = 700;
 
 /** Eight carriers, three tiers each. */
 const EXPECTED_QUOTES = 24;
@@ -53,6 +55,8 @@ function Results({ risk }: { risk: RiskPayload }) {
   const [sort, setSort] = useState<SortKey>("price");
   const [onlyBest, setOnlyBest] = useState(false);
   const [chaos, setChaosState] = useState<ChaosState | null>(null);
+  const [chaosError, setChaosError] = useState<string | null>(null);
+  const rerun = useRef<ReturnType<typeof setTimeout>>(undefined);
   const search = useQuoteSearch(risk, attempt);
   const [sceneOk] = useState(canShowScene);
   const [calm] = useState(prefersCalm);
@@ -76,7 +80,21 @@ function Results({ risk }: { risk: RiskPayload }) {
     });
   useEffect(() => {
     fetchChaos().then(setChaosState, () => undefined);
+    return () => clearTimeout(rerun.current);
   }, []);
+  // A changed switch shows its effect at once: the comparison starts again once the switches
+  // have been still for a moment, so changing three of them costs one search, not three.
+  const disturb = (carrier: string, mode: string) => {
+    setChaos(carrier, mode).then(
+      (next) => {
+        setChaosState(next);
+        setChaosError(null);
+        clearTimeout(rerun.current);
+        rerun.current = setTimeout(() => setAttempt((n) => n + 1), RERUN_AFTER_MS);
+      },
+      (error) => setChaosError(problemText(error instanceof ApiProblem ? error.errorCode : "NETWORK")),
+    );
+  };
 
   const select = (tariffId: string) => {
     const quote = search.quotes.find((q) => q.tariffId === tariffId);
@@ -103,6 +121,16 @@ function Results({ risk }: { risk: RiskPayload }) {
           </button>
         )}
       </p>
+
+      {chaos === null ? null : (
+        <ChaosDrawer
+          carriers={Object.keys(CARRIER)}
+          modes={chaos.modes}
+          active={chaos.active}
+          error={chaosError}
+          onSet={disturb}
+        />
+      )}
 
       {hasHouse ? <ViewSwitch value={view} onChange={setView} /> : null}
 
@@ -141,17 +169,6 @@ function Results({ risk }: { risk: RiskPayload }) {
             />
           </Suspense>
         </div>
-      )}
-
-      {chaos === null ? null : (
-        <ChaosDrawer
-          carriers={Object.keys(CARRIER)}
-          modes={chaos.modes}
-          active={chaos.active}
-          onSet={(carrier, mode) => {
-            setChaos(carrier, mode).then(setChaosState, () => undefined);
-          }}
-        />
       )}
     </>
   );

@@ -425,8 +425,8 @@ export const EN: Record<string, string> = {
   "Störungen simulieren": "Simulate faults",
   "alle Versicherer normal": "all insurers normal",
   "{count} gestört": "{count} faulty",
-  "Nur in der Demo. Die Einstellung gilt nur in diesem Browser und erlischt nach 30 Minuten. Solange eine Störung eingestellt ist, läuft jeder Vergleich neu, ohne gemerkte Antworten.":
-    "Demo only. The setting applies only in this browser and expires after 30 minutes. While a fault is set, every comparison runs afresh, without remembered answers.",
+  "Stellen Sie einen Versicherer auf „langsam“, „fehlerhaft“ oder „fällt aus“. Der Vergleich startet sofort neu: Die übrigen Angebote kommen trotzdem, und ein Hinweis nennt, wer fehlt und warum. Gilt nur in diesem Browser und für 30 Minuten.":
+    "Set an insurer to “slow”, “faulty” or “failing”. The comparison starts again at once: the other quotes still arrive, and a note says who is missing and why. Applies only in this browser, for 30 minutes.",
   "Für deutsche Haushalte gibt es keine öffentlichen Schadendaten, an denen sich ein Modell eichen ließe. Die Zahlen unten sind deshalb **Annahmen**, keine Statistik. Nur die Einbruchhäufigkeit stammt aus Daten: den gemeldeten Wohnungseinbrüchen Ihres Kreises (BKA, Polizeiliche Kriminalstatistik), umgerechnet auf einen Haushalt mit zwei Personen.":
     "There is no public claims data for German households against which a model could be calibrated. The figures below are therefore **assumptions**, not statistics. Only the burglary frequency comes from data: the reported home burglaries in your district (BKA, police crime statistics), converted to a household of two people.",
   "Die Empfehlung ist eine Rechenhilfe und keine Beratung. Sie zeigt, wie Beitrag und Eigenanteil unter diesen Annahmen zusammenwirken.":

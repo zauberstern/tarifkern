@@ -3,7 +3,7 @@ import { COMPLETE, fillIntake, randomSumEuro, watch } from "./support";
 
 const DISTURBED = { nordlicht: "slow", elbkiesel: "dirty", kranichfeld: "flaky" } as const;
 
-test("with three carriers disturbed from the drawer, the comparison still completes and says who is missing", async ({
+test("disturbing three carriers in the drawer reruns the comparison at once, and it still completes and says who is missing", async ({
   page,
 }) => {
   const { errors } = await watch(page);
@@ -26,12 +26,8 @@ test("with three carriers disturbed from the drawer, the comparison still comple
   }
   await expect(page.getByTestId("chaos")).toContainText("3 gestört");
 
-  // The switches belong to this browser (its tk_visitor cookie) and lapse on their own.
-  // New figures, so no remembered answer is reused.
-  await page.getByRole("link", { name: "Angaben ändern" }).click();
-  await fillIntake(page, 70, randomSumEuro() + 500);
-  await page.getByRole("button", { name: "Tarife vergleichen" }).click();
-
+  // No new form: the comparison starts again on its own once the switches settle, and a
+  // disturbed comparison never reuses a remembered answer.
   await expect(page.getByTestId("quote-progress")).toContainText("15 Angebote", { timeout: 10_000 });
   await expect(page.getByTestId("quote-row")).toHaveCount(15);
   const notice = page.getByTestId("degraded");
