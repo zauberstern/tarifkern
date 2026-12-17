@@ -76,7 +76,11 @@ function Tariff({ risk }: { risk: RiskPayload }) {
           {t("Zurück zum Vergleich")}
         </Link>
       </p>
-      <PageTitle eyebrow={`${LINE[risk.line] ?? risk.line} · ${tierName(view.tier)}`} title={view.carrierName} />
+      <PageTitle
+        eyebrow={`${LINE[risk.line] ?? risk.line} · ${tierName(view.tier)}`}
+        title={view.carrierName}
+        lead={t("Wie sich der Preis zusammensetzt, was die Bedingungen abdecken und wo sie Lücken haben.")}
+      />
       <TariffDetail
         quote={view}
         advisor={

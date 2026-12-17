@@ -117,7 +117,9 @@ export function IntakeScreen() {
       <PageTitle
         eyebrow={EYEBROW[line]}
         title={t("Was Ihre Versicherung zahlt, wissen Sie vorher.")}
-        lead={t("Wenige Angaben genügen. Die Angebote erscheinen, sobald die Versicherer antworten.")}
+        lead={t(
+          "Wenige Angaben genügen, und acht Versicherer antworten in Sekunden. Danach sehen Sie für jeden Tarif, was er bei einem Schaden zahlt und wo er kürzt.",
+        )}
       />
       <IntakeForm
         values={values}

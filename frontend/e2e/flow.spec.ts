@@ -6,6 +6,8 @@ test("from four answers to a contract and a verifiable receipt", async ({ page }
 
   // Intake: the rain class appears from the local table once five digits are typed.
   await page.goto("/");
+  // Each screen says in one plain sentence what the visitor is looking at and what comes next.
+  await expect(page.getByText(/Danach sehen Sie für jeden Tarif/)).toBeVisible();
   await expect(page.getByTestId("rain-badge")).toHaveAttribute("data-rain", "");
   await page.getByLabel("Postleitzahl").fill("6031");
   await expect(page.getByTestId("rain-badge")).toHaveAttribute("data-rain", "");
@@ -26,6 +28,8 @@ test("from four answers to a contract and a verifiable receipt", async ({ page }
   await page.getByRole("button", { name: "Tarife vergleichen" }).click();
   await expect(page.getByTestId("quote-progress")).toContainText(COMPLETE);
   await expect(page.getByTestId("quote-row")).toHaveCount(24);
+  await expect(page.getByTestId("how-to-read")).toContainText("Leistung");
+  await expect(page.getByTestId("how-to-read")).toContainText("Beste Wahl");
 
   // Sorted by price; "Beste Wahl" marks the undominated ones.
   const prices = (await page.getByTestId("quote-price").allInnerTexts()).map((t) => Number(t.replace(/[^\d]/g, "")));
@@ -42,6 +46,7 @@ test("from four answers to a contract and a verifiable receipt", async ({ page }
   const row = page.getByTestId("quote-row").first();
   const listPrice = await row.getByTestId("quote-price").innerText();
   await row.getByRole("link", { name: /Details/ }).click();
+  await expect(page.getByText(/Wie sich der Preis zusammensetzt/)).toBeVisible();
   await expect(page.getByTestId("price-gross")).toHaveText(listPrice);
   await expect(page.getByTestId("explain-tree")).toContainText("Grundbeitrag laut Tarif");
   await expect(page.getByTestId("explain-tree")).toContainText("Versicherungsteuer");

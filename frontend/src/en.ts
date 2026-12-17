@@ -215,8 +215,12 @@ export const EN: Record<string, string> = {
   "Tarife vergleichen": "Compare plans",
   "Bitte {min} bis 1.000 m² angeben.": "Please enter {min} to 1,000 m².",
   "Bitte 5.000 bis 1.000.000 Euro angeben.": "Please enter 5,000 to 1,000,000 euros.",
-  "Wenige Angaben genügen. Die Angebote erscheinen, sobald die Versicherer antworten.":
-    "A few details are enough. The quotes appear as soon as the insurers reply.",
+  "Wenige Angaben genügen, und acht Versicherer antworten in Sekunden. Danach sehen Sie für jeden Tarif, was er bei einem Schaden zahlt und wo er kürzt.":
+    "A few answers are enough, and eight insurers reply within seconds. Then you see, for each plan, what it pays for a claim and where it cuts back.",
+  "„Leistung“ zeigt von 0 bis 100, wie viel ein Tarif abdeckt. „Beste Wahl“ heißt: Kein anderes Angebot ist bei Preis, Leistung, Hinweisen und Selbstbeteiligung zugleich besser. „Besser:“ nennt ein Angebot, das in jedem dieser Punkte mindestens gleich gut ist. Ein Hinweis zeigt eine Lücke in den Bedingungen.":
+    "“Cover” rates from 0 to 100 how much a plan covers. “Best choice” means no other quote is better on price, cover, warnings and deductible at once. “Better:” names a quote that is at least as good on each of these points. A warning points to a gap in the terms.",
+  "Wie sich der Preis zusammensetzt, was die Bedingungen abdecken und wo sie Lücken haben.":
+    "How the price is made up, what the terms cover and where they leave gaps.",
   Hausratversicherung: "Home contents insurance",
   Wohngebäudeversicherung: "Buildings insurance",
   Privathaftpflichtversicherung: "Personal liability insurance",

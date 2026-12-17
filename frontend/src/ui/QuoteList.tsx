@@ -69,6 +69,11 @@ export function QuoteList({
         </div>
       </div>
 
+      <p data-testid="how-to-read" className="mt-2 max-w-prose text-sm text-muted">
+        {t(
+          "„Leistung“ zeigt von 0 bis 100, wie viel ein Tarif abdeckt. „Beste Wahl“ heißt: Kein anderes Angebot ist bei Preis, Leistung, Hinweisen und Selbstbeteiligung zugleich besser. „Besser:“ nennt ein Angebot, das in jedem dieser Punkte mindestens gleich gut ist. Ein Hinweis zeigt eine Lücke in den Bedingungen.",
+        )}
+      </p>
       <p data-testid="quote-progress" aria-live="polite" className="mt-1 min-h-5 text-sm text-muted">
         {streaming
           ? t("{count} von {expected} Angeboten eingetroffen …", { count: quotes.length, expected })
