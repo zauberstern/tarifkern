@@ -18,7 +18,9 @@ function withStaticImports(chunk, seen = new Set()) {
   }
   seen.add(chunk);
   const code = readFileSync(new URL(chunk, dir), "utf8");
-  const imported = [...code.matchAll(/(?:^|;)\s*import\s*(?:[^"'();]*?from\s*)?["']\.\/([^"']+\.js)["']/g)].map((m) => m[1]);
+  const imported = [...code.matchAll(/(?:^|;)\s*import\s*(?:[^"'();]*?from\s*)?["']\.\/([^"']+\.js)["']/g)].map(
+    (m) => m[1],
+  );
   return [chunk, ...imported.flatMap((next) => withStaticImports(next, seen))];
 }
 let failed = false;
